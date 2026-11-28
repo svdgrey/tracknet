@@ -21,7 +21,7 @@ public sealed class VehicleVisibilityTests
         var vehicles = await db.Vehicles.OrderBy(v => v.Id).Select(v => v.Id).Take(3).ToArrayAsync();
         Assert.Equal(3, vehicles.Length);
         var prefix = "visibility-" + Guid.NewGuid().ToString("N");
-        var group = new UserGroup { Name = prefix, Rights = "{}", System = false };
+        var group = new UserGroup { Name = prefix, Rights = "{}", System = false, VehiclePattern = "{Name} / {License}" };
         var visible = new VehicleGroup { Name = prefix + "-visible" };
         var hidden = new VehicleGroup { Name = prefix + "-hidden" };
         var empty = new VehicleGroup { Name = prefix + "-empty" };
@@ -51,6 +51,11 @@ public sealed class VehicleVisibilityTests
         var monitoring = new MonitoringReader(db, reader);
         var map = JsonSerializer.SerializeToElement(await monitoring.Read(actor.Id, default), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Equal(vehicles.Take(2).Order(), map.GetProperty("vehicles").EnumerateArray().Select(v => v.GetProperty("id").GetInt32()).Order());
+        foreach (var row in map.GetProperty("vehicles").EnumerateArray())
+        {
+            Assert.Equal(row.GetProperty("name").GetString() + " / " + row.GetProperty("licenseNo").GetString(), row.GetProperty("displayName").GetString());
+            Assert.False(row.TryGetProperty("labelValues", out _));
+        }
         Assert.Equal(new[] { visible.Id, empty.Id }.Order(), map.GetProperty("groups").EnumerateArray().Select(g => g.GetProperty("id").GetInt32()).Order());
         var link = Assert.Single(map.GetProperty("memberships").EnumerateArray());
         Assert.Equal(visible.Id, link.GetProperty("groupId").GetInt32());

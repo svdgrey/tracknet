@@ -11,12 +11,18 @@ public sealed class MonitoringReader(TrackNetDbContext db, VehicleReader visibil
     public async Task<object> Read(int actor, CancellationToken ct)
     {
         var visible = visibility.VisibleVehicles(actor);
+        var pattern = await db.Principals.Where(p => p.Id == actor && p.Enabled)
+            .Select(p => p.Group == null ? null : p.Group.VehiclePattern).SingleOrDefaultAsync(ct);
         var groups = await visibility.Groups(actor, ct);
         var groupIds = groups.Select(g => g.Id).ToArray();
         var rows = await visible.OrderBy(v => v.Name).ThenBy(v => v.Id).Select(v => new {
             v.Id, v.Name, v.LicenseNo, v.Latitude, v.Longitude, v.Direction, v.Speed, v.LatestPosTime, v.ImageId,
             moduleState = v.Module == null ? (bool?)null : v.Module.State,
-            moduleUpdateTime = v.Module == null ? null : v.Module.UpdateTime
+            moduleUpdateTime = v.Module == null ? null : v.Module.UpdateTime,
+            labelValues = new string?[] { v.Name, v.Module == null ? null : v.Module.SerialNo, v.AssembleYear, v.Vincode,
+                v.LicenseNo, v.DriverFullname, v.DriverPhone, v.Brand == null ? null : v.Brand.Value,
+                v.Type == null ? null : v.Type.Value, v.Dept == null ? null : v.Dept.Value,
+                v.Area == null ? null : v.Area.Value, v.Color == null ? null : v.Color.Value, v.Motorcade == null ? null : v.Motorcade.Value }
         }).ToArrayAsync(ct);
         var links = await db.VehicleGroupLinks.Where(l => groupIds.Contains(l.GroupId) && visible.Any(v => v.Id == l.VehicleId))
             .Select(l => new { l.VehicleId, l.GroupId }).Distinct().ToArrayAsync(ct);
@@ -28,6 +34,9 @@ public sealed class MonitoringReader(TrackNetDbContext db, VehicleReader visibil
             catch (ManagementException) { shapes = null; }
             return new { g.Id, g.Name, shapes };
         }).ToArray();
-        return new { vehicles = rows, groups, memberships = links, geozones };
+        var vehicles = rows.Select(v => new { v.Id, v.Name, v.LicenseNo, v.Latitude, v.Longitude, v.Direction,
+            v.Speed, v.LatestPosTime, v.ImageId, v.moduleState, v.moduleUpdateTime,
+            displayName = VehicleTreeLabel.Format(pattern, v.labelValues) }).ToArray();
+        return new { vehicles, groups, memberships = links, geozones };
     }
 }

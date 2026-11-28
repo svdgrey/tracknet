@@ -11,25 +11,26 @@ import { SensorsPanel } from './sensors';
 import { RulerControl } from './ruler';
 import { AddressSearchControl } from './address-search';
 import { MapPrintControl } from './map-print';
+import { TransportTree } from './transport-tree';
 
 interface Vehicle { id: number; name: string; licenseNo: string | null; latitude: number | null; longitude: number | null; direction: number | null; speed: number | null; latestPosTime: string | null; imageId: number; moduleState: boolean | null; moduleUpdateTime: string | null }
 interface Geozone { id: number; name: string; shapes: string | null }
 interface Snapshot { vehicles: Vehicle[]; groups: { id: number; name: string }[]; memberships: { vehicleId: number; groupId: number }[]; geozones?: Geozone[] }
 
-@Component({ selector: 'app-monitoring', imports: [RouterLink, HistoryPanel, GeozoneHistoryPanel, SensorsPanel], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss'] })
+@Component({ selector: 'app-monitoring', imports: [RouterLink, HistoryPanel, GeozoneHistoryPanel, SensorsPanel, TransportTree], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss'] })
 export class MonitoringPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly canvas = viewChild.required<ElementRef<HTMLDivElement>>('map');
+  private readonly transportTree = viewChild(TransportTree);
   readonly menuOpen = signal(false);
   readonly loading = signal(false);
   readonly error = signal('');
   readonly tileError = signal(false);
   readonly snapshot = signal<Snapshot>({ vehicles: [], groups: [], memberships: [] });
   readonly search = signal('');
-  readonly group = signal<number | null>(null);
   readonly selectedId = signal<number | null>(null);
   readonly followingId = signal<number | null>(null);
   readonly vehicleMenu = signal<{id:number;x:number;y:number}|null>(null);
@@ -45,10 +46,10 @@ export class MonitoringPage {
   private readonly geozoneLayers = new Map<number, L.GeoJSON>();
   readonly selected = computed(() => this.snapshot().vehicles.find(v => v.id === this.selectedId()) ?? null);
   readonly filtered = computed(() => {
-    const term = this.search().trim().toLocaleLowerCase(), group = this.group(), snapshot = this.snapshot();
-    const members = new Set(snapshot.memberships.filter(m => m.groupId === group).map(m => m.vehicleId));
-    return snapshot.vehicles.filter(v => (group === null || members.has(v.id)) && (!term || `${v.name} ${v.licenseNo ?? ''}`.toLocaleLowerCase().includes(term)));
+    const term = this.search().trim().toLocaleLowerCase();
+    return this.snapshot().vehicles.filter(v => !term || `${v.name} ${v.licenseNo ?? ''}`.toLocaleLowerCase().includes(term));
   });
+  readonly matchingIds=computed(()=>this.filtered().map(v=>v.id));
   readonly located = computed(() => this.filtered().filter(v => this.hasPosition(v)));
   private map?: L.Map;
   private ruler?: RulerControl;
@@ -122,14 +123,13 @@ export class MonitoringPage {
       if(this.map && !this.ruler) this.ruler=new RulerControl().addTo(this.map);
       if(this.map && !this.mapPrint) this.mapPrint=new MapPrintControl(()=>this.authorizePrint(),message=>this.error.set(message)).addTo(this.map);
       this.hiddenGeozones.update(hidden => new Set([...hidden].filter(id => value.geozones?.some(g => g.id === id))));
-      if (this.group() !== null && !value.groups.some(g => g.id === this.group())) this.group.set(null);
       if (!value.vehicles.some(v => v.id === this.selectedId())) this.selectedId.set(null);
     } catch (error) {
       if (this.disposed) return;
       this.ruler?.remove(); this.ruler=undefined;
       this.addressSearch?.remove(); this.addressSearch=undefined;
       this.mapPrint?.remove(); this.mapPrint=undefined;
-      this.snapshot.set({ vehicles: [], groups: [], memberships: [] }); this.selectedId.set(null); this.group.set(null);
+      this.snapshot.set({ vehicles: [], groups: [], memberships: [] }); this.selectedId.set(null);
       if (error instanceof HttpErrorResponse && error.status === 401) { void this.router.navigate(['/login']); return; }
       this.error.set(error instanceof HttpErrorResponse && error.status === 403 ? 'Недостатньо прав для перегляду карти.' : 'Не вдалося оновити позиції. Повторіть спробу.');
     } finally { this.loading.set(false); }
@@ -138,8 +138,8 @@ export class MonitoringPage {
   status(v: Vehicle): string { return v.moduleState === null ? 'Немає даних модуля' : !v.moduleState ? 'Не в мережі' : v.speed === null ? 'Немає даних руху' : v.speed > 0 ? 'Рухається' : 'Стоїть'; }
   color(v: Vehicle): string { return v.moduleState !== true || v.speed === null ? 'grey' : v.speed > 0 ? 'green' : 'orange'; }
   timestamp(value: string | null): string { return value ? value.replace('T', ' ').substring(0, 19) : 'відсутнє'; }
-  count(groupId: number): number { return this.snapshot().memberships.filter(m => m.groupId === groupId).length; }
-  selectGroup(id: number | null): void { this.group.set(id); this.selectedId.set(null); }
+  selectTreeVehicle(id:number):void {const vehicle=this.filtered().find(v=>v.id===id);if(vehicle)this.select(vehicle);}
+  treeContext(value:{event:MouseEvent|KeyboardEvent;id:number}):void {const vehicle=this.filtered().find(v=>v.id===value.id);if(vehicle)this.openVehicleMenu(value.event,vehicle);}
   private followRequest=0;
   stopFollowing():void {++this.followRequest;this.followingId.set(null);}
   private menuTrigger?:HTMLElement;
@@ -189,6 +189,7 @@ export class MonitoringPage {
     if(action==='history'){this.zoneHistoryOpen.set(false);this.historyOpen.set(true);}
   }
   select(v: Vehicle): void {
+    this.transportTree()?.folderSelection.set(null);
     this.stopFollowing();this.vehicleMenu.set(null);
     this.selectedId.set(v.id);
     if (this.hasPosition(v)) { this.map?.setView([v.latitude!, v.longitude!], Math.max(this.map.getZoom(), 15), { animate: false }); this.markers.get(v.id)?.openPopup(); }
@@ -209,7 +210,7 @@ export class MonitoringPage {
       const content = document.createElement('div');
       const name = document.createElement('strong'); name.textContent = row.name; content.append(name);
       for (const text of [`Останній стан: ${this.status(row)}`, `Швидкість: ${row.speed ?? '—'} км/год`, `Позиція: ${this.timestamp(row.latestPosTime)}`]) { const line = document.createElement('div'); line.textContent = text; content.append(line); }
-      marker.bindPopup(content).on('click', () => {this.stopFollowing();this.selectedId.set(row.id);}).addTo(this.layer); this.markers.set(row.id, marker);
+      marker.bindPopup(content).on('click', () => {this.stopFollowing();this.transportTree()?.folderSelection.set(null);this.selectedId.set(row.id);}).addTo(this.layer); this.markers.set(row.id, marker);
     }
     if (!this.fitted && rows.length) { this.fit(); this.fitted = true; }
   }

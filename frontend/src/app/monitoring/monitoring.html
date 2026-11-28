@@ -21,12 +21,8 @@
           } @empty { <small>Геозон немає.</small> }
         </details>
         <label class="search">Пошук<input type="search" class="ui-inputtext ui-widget" placeholder="Назва або номер" [value]="search()" (input)="search.set($any($event.target).value); selectedId.set(null)"></label>
-        <div class="groups"><button [class.active]="group() === null" (click)="selectGroup(null)">Увесь транспорт <span class="count-box">{{ snapshot().vehicles.length }}</span></button>
-          @for (item of snapshot().groups; track item.id) { <button [class.active]="group() === item.id" (click)="selectGroup(item.id)">▸ {{ item.name }} <span class="count-box">{{ count(item.id) }}</span></button> }
-        </div>
-        <div class="vehicle-tree" role="list" aria-label="Доступний транспорт">@for (vehicle of filtered(); track vehicle.id) {
-          <div role="listitem"><button class="vehicle" [class.active]="selectedId() === vehicle.id" (click)="select(vehicle)" (contextmenu)="openVehicleMenu($event, vehicle)" (keydown)="openVehicleMenu($event, vehicle)" aria-haspopup="menu"><span class="state-dot" [class]="'state-dot ' + color(vehicle)"></span>{{ vehicle.name }}<small>{{ vehicle.licenseNo || '' }} · {{ hasPosition(vehicle) ? timestamp(vehicle.latestPosTime) : 'Немає координат' }}</small></button></div>
-        } @empty { <p role="status">{{ loading() ? 'Завантаження…' : 'Немає доступного транспорту за цим запитом.' }}</p> }</div>
+        <app-transport-tree [vehicles]="snapshot().vehicles" [groups]="snapshot().groups" [memberships]="snapshot().memberships" [matching]="matchingIds()" [selectedId]="selectedId()" (selected)="selectTreeVehicle($event)" (context)="treeContext($event)" />
+        @if (!filtered().length) { <p role="status">{{ loading() ? 'Завантаження…' : 'Немає доступного транспорту за цим запитом.' }}</p> }
       </aside>
       <div class="map-container"><div #map class="leaflet-map" role="region" aria-label="Карта транспорту"></div></div>@if (historyOpen() && selected() && historyMap()) { <app-history [vehicle]="selected()!" [map]="historyMap()!" (closed)="historyOpen.set(false)" (loadingStarted)="stopFollowing()" (accessLost)="refresh()" /> }@if (zoneHistoryOpen() && selected() && historyMap()) { <app-geozone-history [vehicle]="selected()!" [map]="historyMap()!" [zones]="geozones()" (closed)="zoneHistoryOpen.set(false)" (accessLost)="refresh()" /> }
     </div>
