@@ -10,6 +10,7 @@ public static class MonitoringEndpoints
         services.AddScoped<MonitoringReader>();
         services.AddScoped<SensorReader>();
         services.AddScoped<FuelCalibration>();
+        services.AddScoped<FuelHistory>();
         services.AddScoped<HistoryReader>();
         services.AddScoped<GeozoneHistoryReader>();
         services.AddScoped<GeozoneReport>();
@@ -22,6 +23,22 @@ public static class MonitoringEndpoints
     }
     public static void MapMonitoring(this WebApplication app)
     {
+        app.MapGet("/api/monitoring/vehicles/{id:int}/fuel-history", async (int id, int? sensor, string from, string to, FuelHistory history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct); deadline.CancelAfter(TimeSpan.FromSeconds(30));
+                var result = await history.Read(actor.Id,id,sensor,from,to,deadline.Token);
+                var current = await directory.FindEnabledAsync(actor.Id, ct);
+                if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
+                if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
+                return Results.Ok(result);
+            }
+            catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Results.Json(new { message = "Скоротіть період і повторіть запит." }, statusCode: 422); }
+        }).RequireAuthorization("map.read");
         app.MapGet("/api/monitoring/vehicles/{id:int}/sensors", async (int id, SensorReader reader, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";

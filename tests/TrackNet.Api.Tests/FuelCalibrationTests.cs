@@ -60,15 +60,28 @@ public sealed class FuelCalibrationTests
             await db.Database.ExecuteSqlAsync($"INSERT INTO public.tracknet_gps_io(mobile_id,time,source,payload) VALUES ({vehicle.Id},'2001-12-15','teltonika',CAST({payload} AS jsonb))");
             var sensor=new SensorReader(db,new VehicleReader(db));
             Assert.Equal(30,Assert.Single((await sensor.Read(actor.Id,vehicle.Id,default)).Sensors).Value);
+            var history = new FuelHistory(db,service);
+            Assert.Equal(30,Assert.Single((await history.Read(actor.Id,vehicle.Id,201,"2001-12-15","2001-12-15",default)).Points).Litres);
+            var missing="{\"Values\":[]}"; var invalid="{\"Values\":[{\"Id\":201,\"Hex\":\"FFFF\"}]}";
+            await db.Database.ExecuteSqlAsync($"INSERT INTO public.tracknet_gps_io(mobile_id,time,source,payload) VALUES ({vehicle.Id},'2001-12-15 12:00','teltonika',CAST({missing} AS jsonb)),({vehicle.Id},'2001-12-15 18:00','teltonika',CAST({invalid} AS jsonb)),({vehicle.Id},'2001-12-16','teltonika',CAST({payload} AS jsonb)),({vehicle.Id},'2001-12-17','teltonika',CAST({payload} AS jsonb))");
+            var day=await history.Read(actor.Id,vehicle.Id,null,"2001-12-15","2001-12-15",default);
+            Assert.Equal(3,day.Points.Length); Assert.Equal("missing",day.Points[1].Status); Assert.Null(day.Points[1].Litres); Assert.Equal("out-of-range",day.Points[2].Status);
+            Assert.Equal(4,(await history.Read(actor.Id,vehicle.Id,201,"2001-12-15","2001-12-16",default)).Points.Length);
+            Assert.Empty((await history.Read(actor.Id,vehicle.Id,201,"2001-12-14","2001-12-14",default)).Points);
+            Assert.Equal(422,(await Assert.ThrowsAsync<ManagementException>(()=>history.Read(actor.Id,vehicle.Id,999,"2001-12-15","2001-12-15",default))).Status);
+            await db.Database.ExecuteSqlAsync($"INSERT INTO public.tracknet_gps_io(mobile_id,time,source,payload) SELECT {vehicle.Id},TIMESTAMP '2001-12-18' + n * interval '1 second','teltonika',CAST({payload} AS jsonb) FROM generate_series(0,20000) n");
+            Assert.Equal(422,(await Assert.ThrowsAsync<ManagementException>(()=>history.Read(actor.Id,vehicle.Id,201,"2001-12-18","2001-12-18",default))).Status);
             var cleared=await service.Save(actor.Id,vehicle.Id,new(saved.Version,[]),default);
             Assert.Equal("unknown",Assert.Single((await sensor.Read(actor.Id,vehicle.Id,default)).Sensors).Status);
             saved=await service.Save(actor.Id,vehicle.Id,new(cleared.Version,[Curve]),default);
             await db.Vehicles.Where(v=>v.Id==vehicle.Id).ExecuteUpdateAsync(s=>s.SetProperty(v=>v.ModuleId,(int?)null));
             Assert.Empty((await service.Read(actor.Id,vehicle.Id,default)).Curves);
+            Assert.Equal(422,(await Assert.ThrowsAsync<ManagementException>(()=>history.Read(actor.Id,vehicle.Id,201,"2001-12-15","2001-12-15",default))).Status);
             Assert.Equal("unknown",Assert.Single((await sensor.Read(actor.Id,vehicle.Id,default)).Sensors).Status);
             Assert.Equal(409,(await Assert.ThrowsAsync<ManagementException>(()=>service.Save(actor.Id,vehicle.Id,new(saved.Version,[Curve]),default))).Status);
             await db.Database.ExecuteSqlAsync($"DELETE FROM public.vehicle_visibility WHERE user_id={actor.Id}");
             Assert.Equal(404,(await Assert.ThrowsAsync<ManagementException>(()=>service.Save(actor.Id,vehicle.Id,new(saved.Version,[]),default))).Status);
+            Assert.Equal(404,(await Assert.ThrowsAsync<ManagementException>(()=>history.Read(actor.Id,vehicle.Id,201,"2001-12-15","2001-12-15",default))).Status);
         }
         finally
         {

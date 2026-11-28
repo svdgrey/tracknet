@@ -1,6 +1,7 @@
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { AuthService } from '../auth/auth.service';
 import { FuelCalibrationEditor } from './fuel-calibration';
+import { FuelHistoryPanel } from './fuel-history';
 import { HttpClient } from '@angular/common/http';
 import { timeout } from 'rxjs';
 
@@ -8,11 +9,13 @@ interface Sensors { time: string | null; profile: string; sensors: { id: number;
 
 @Component({
   selector: 'app-sensors',
-  imports: [FuelCalibrationEditor],
+  imports: [FuelCalibrationEditor, FuelHistoryPanel],
   template: `
     <h3>Датчики</h3>
+    <button class="ui-button ui-widget ui-state-default ui-corner-all" (click)="historyOpen.set(!historyOpen())"><span class="ui-button-text">Графік пального</span></button>
+    @if (historyOpen()) { @for (id of [vehicleId()]; track id) { <app-fuel-history [vehicleId]="id" [initialDate]="data()?.time?.slice(0,10) || ''" (closed)="historyOpen.set(false)" /> } }
     @if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" (click)="editing.set(!editing())"><span class="ui-button-text">Калібрування пального</span></button> }
-    @if (editing() && canEdit()) { @for (id of [vehicleId()]; track id) { <app-fuel-calibration [vehicleId]="id" (closed)="editing.set(false)" (saved)="editing.set(false); revision.set(revision()+1)" /> } }
+    @if (editing() && canEdit()) { @for (id of [vehicleId()]; track id) { <app-fuel-calibration [vehicleId]="id" (closed)="editing.set(false)" (saved)="editing.set(false); historyOpen.set(false); revision.set(revision()+1)" /> } }
     @if (loading()) { <p role="status">Завантаження датчиків…</p> }
     @if (error()) { <p role="alert">{{ error() }}</p> }
     @if (data(); as snapshot) {
@@ -35,6 +38,7 @@ export class SensorsPanel {
   private readonly auth = inject(AuthService);
   readonly canEdit = computed(() => { const rights = this.auth.user()?.rights['vehicles'] as {view?: boolean; edit?: boolean} | undefined; return rights?.view === true && rights?.edit === true; });
   readonly editing = signal(false);
+  readonly historyOpen = signal(false);
   readonly revision = signal(0);
   private readonly http = inject(HttpClient);
   readonly data = signal<Sensors | null>(null);
