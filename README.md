@@ -1,12 +1,12 @@
 # TrackNet
 
-Каркас миграции Java / Angular 6 → ASP.NET Core (.NET 10) / Angular 22 с запуском через Aspire 17.
+Каркас миграции Java / Angular 6 → ASP.NET Core (.NET 11) / Angular 22 с запуском через Aspire 17.
 Старая система находится в соседней папке `tracknet.old` и не изменяется.
 Рабочие функции старого приложения пока не перенесены: [план миграции](docs/migration.md).
 
 ## Требования
 
-- .NET SDK 10 или 11 (target framework — .NET 10), runtime ASP.NET Core 10.
+- .NET SDK 11 (target framework — .NET 11), runtime ASP.NET Core 11.
 - Node.js 22.22.3+, 24.15+ или 26.x, npm.
 - Docker нужен только для режима отдельной контейнерной БД; для существующей PostgreSQL не требуется.
 

@@ -2,7 +2,7 @@
 
 ## Что готово
 
-Каркас Aspire 17: ASP.NET Core на .NET 10, новый Angular 22, PostgreSQL через Npgsql,
+Каркас Aspire 17: ASP.NET Core на .NET 11, новый Angular 22, PostgreSQL через Npgsql,
 health checks и OpenTelemetry. Совместный запуск без Java. Проверка существующей БД
 не меняет схему и данные. Это не полная замена старого приложения.
 

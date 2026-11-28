@@ -7,7 +7,7 @@
     <div class="section-heading"><h2 id="services-heading">Состояние сервисов</h2><button (click)="refresh()" [disabled]="loading()">{{ loading() ? 'Проверяем…' : 'Обновить' }}</button></div>
     <div class="services" aria-live="polite" [attr.aria-busy]="loading()">
       <article><span class="label">Интерфейс</span><h3>Angular 22</h3><p class="good">Работает</p></article>
-      <article><span class="label">Backend</span><h3>{{ status()?.runtime ?? '.NET 10' }}</h3><p [class.good]="status()">{{ loading() ? 'Проверяем…' : status() ? 'Соединение установлено' : 'Нет соединения' }}</p></article>
+      <article><span class="label">Backend</span><h3>{{ status()?.runtime ?? '.NET 11' }}</h3><p [class.good]="status()">{{ loading() ? 'Проверяем…' : status() ? 'Соединение установлено' : 'Нет соединения' }}</p></article>
       <article><span class="label">База данных</span><h3>PostgreSQL</h3><p [class.good]="status()?.database === 'ready'">{{ loading() ? 'Проверяем…' : status() ? databaseLabels[status()!.database] : 'Не проверена' }}</p></article>
     </div>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
