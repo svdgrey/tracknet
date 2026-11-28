@@ -56,6 +56,7 @@ CSRF и защитой от конфликтов сохранения. См. [п
 Раздел `/reports/geozones`: [отчёты по геозонам](docs/geozone-reports.md), печать и оформленный Excel через ClosedXML.
 Раздел `/reports/trips`: [отчёты по поездкам и стоянкам](docs/trip-reports.md) за день и период, печать и Excel через ClosedXML.
 Раздел `/reports/geozone-stops`: [стоянки в геозонах](docs/geozone-stop-reports.md), итоги по зонам, печать и Excel через ClosedXML.
+Раздел `/reports/module-state`: [состояние GPS-модулей на выбранный момент](docs/module-state-reports.md), печать и Excel через ClosedXML.
 
 Раздел `/geozones`: [управление геозонами](docs/geozones.md), рисование и редактирование границ на карте,
 создание, сохранение и удаление с проверкой прав и защитой от конфликтов.

@@ -1,0 +1,29 @@
+<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
+  <header class="topbar clearfix"><div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div><div class="topbar-right">
+    <button id="menu-button" type="button" aria-label="Меню" (click)="menuOpen.set(!menuOpen())"><i></i></button>
+    <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button class="ui-button ui-widget" (click)="logout()">Вийти</button></div>
+  </div></header>
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/reports/geozones">Звіти по геозонах</a><a routerLink="/reports/trips">Поїздки і стоянки</a><a routerLink="/reports/module-state">Стан GPS-модулів</a><a routerLink="/reports/geozone-stops">Стоянки в геозонах</a><a routerLink="/">Головна</a></nav> }
+  <main class="layout-main"><div class="layout-content"><section class="card">
+    <h1>Звіт по стану GPS-модулів</h1>
+    <div class="report-controls">
+      <aside aria-label="Вибір транспорту"><h2>Транспорт</h2><label><input type="checkbox" [checked]="vehicles().length > 0 && vehicleIds().length === vehicles().length" (change)="all($any($event.target).checked)">Увесь доступний транспорт</label>
+        @for (vehicle of vehicles(); track vehicle.id) { <label><input type="checkbox" [checked]="vehicleIds().includes(vehicle.id)" (change)="toggle(vehicle.id, $any($event.target).checked)">{{ vehicle.name }}</label> }
+      </aside>
+      <div class="parameters"><div class="toolbar"><label>Час<input class="ui-inputtext" type="datetime-local" [value]="at()" (change)="setTime($any($event.target).value)"></label></div>
+        <p class="count">До 50 автомобілів. Час — як у GPS, без конвертації часового поясу.</p>
+        <div class="toolbar actions"><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('view')">Сформувати звіт</button><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('xlsx')">Сформувати Excel файл</button><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('print')">Друк</button>@if (busy()) { <button class="ui-button ui-widget" (click)="clear()">Скасувати</button> }</div>
+      </div>
+    </div>
+    @if (busy()) { <p role="status">Формування звіту…</p> } @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
+    @if (report(); as result) { <section class="report-output" aria-label="Готовий звіт">
+      <h2>Станом на: {{ time(result.at) }}</h2><p class="totals">Транспорт: {{ result.rows.length }}</p>
+      <p>Останнє GPS-повідомлення не пізніше обраного часу. Застаріле: рух &gt; 5 км/год — понад 15 хв; стоянка — понад 10 год. Це оцінка давності, а не перевірка зв’язку. Призначення модулів і межі зон — поточні.</p>
+      <p>Живлення/АКБ — збережені значення пристрою; масштаб до вольтів не підтверджено. Немає модуля зараз — не означає відсутність старих GPS-даних.</p>
+      @if (result.skippedZoneIds.length) { <p class="notice">Пропущені порожні/некоректні геозони: {{ result.skippedZoneIds.join(', ') }}</p> }
+      <div class="report-table"><table aria-label="Стан GPS-модулів"><thead><tr><th>Транспорт / держ. номер</th><th>Модуль зараз / IMEI</th><th>Остання GPS-активність</th><th>Вік повідомлення</th><th>Стан за GPS</th><th>Швидкість, км/год</th><th>Супутники</th><th>Координати / геозони зараз</th><th>Живлення / АКБ (значення)</th></tr></thead><tbody>
+        @for (row of result.rows; track row.vehicle.id) { <tr><td>{{ row.vehicle.name }} {{ row.vehicle.licenseNo }}</td><td>{{ row.module.id === null ? 'Не призначено' : row.module.serialNo }} {{ row.module.imei }}</td><td>{{ time(row.lastTime) }}</td><td>{{ duration(row.ageSeconds) }}</td><td>{{ row.status }}</td><td>{{ row.speed ?? '—' }}</td><td>{{ row.satellites ?? '—' }}</td><td>{{ row.latitude ?? '—' }}, {{ row.longitude ?? '—' }}<br>{{ row.zones.join('; ') }}</td><td>{{ row.onboard ?? '—' }} / {{ row.battery ?? '—' }}</td></tr> }
+      </tbody></table></div>
+    </section> }
+  </section></div></main>
+</div></div>

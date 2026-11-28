@@ -123,6 +123,8 @@ public sealed class AuthenticationTests
     [InlineData("/api/modules/0/edit")]
     [InlineData("/api/modules/1/deletion")]
     [InlineData("/api/monitoring")]
+    [InlineData("/api/reports/module-state?at=2001-12-15T12:00&vehicles=1")]
+    [InlineData("/api/reports/module-state?at=2001-12-15T12:00&vehicles=1&format=xlsx")]
     [InlineData("/api/reports/geozone-stops?from=2001-12-15&to=2001-12-15&vehicles=1&zones=2")]
     [InlineData("/api/reports/geozone-stops?from=2001-12-15&to=2001-12-15&vehicles=1&zones=2&format=xlsx")]
     [InlineData("/api/reports/trips?from=2001-12-15&to=2001-12-15&vehicles=1")]

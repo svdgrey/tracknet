@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from './auth/auth.guard';
 
 export const routes: Routes = [
+  { path: 'reports/module-state', canActivate: [authGuard], loadComponent: () => import('./reports/module-state-report').then(m => m.ModuleStateReportPage) },
   { path: 'reports/geozone-stops', canActivate: [authGuard], loadComponent: () => import('./reports/geozone-stop-report').then(m => m.GeozoneStopReportPage) },
   { path: 'reports/trips', canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
   { path: 'reports/geozones', canActivate: [authGuard], loadComponent: () => import('./reports/geozone-report').then(m => m.GeozoneReportPage) },

@@ -78,6 +78,12 @@ public sealed class HistoryTests
             Assert.Equal(3, (await history.Read(actor.Id, vehicle.Id, "2001-12-15", "2001-12-15", default)).PointCount);
             Assert.Equal(4, (await history.Read(actor.Id, vehicle.Id, "2001-12-15", "2001-12-16", default)).PointCount);
             Assert.Equal(0, (await history.Read(actor.Id, vehicle.Id, "2001-12-14", "2001-12-14", default)).PointCount);
+            var lastReader = new PositionReader(source);
+            Assert.Null((await lastReader.ReadLastAsync(vehicle.Id, Start.AddSeconds(-1))).Point);
+            var last = await lastReader.ReadLastAsync(vehicle.Id, Start.AddSeconds(60));
+            Assert.Equal(Start.AddSeconds(60), last.Point!.Time); Assert.False(last.Ambiguous);
+            Assert.Equal(0, last.Point.Battery); Assert.Equal(0, last.Point.Onboard);
+            Assert.Equal(Start.AddSeconds(120), (await lastReader.ReadLastAsync(vehicle.Id, Start.AddSeconds(86399))).Point!.Time);
             await db.Database.ExecuteSqlAsync($"INSERT INTO public.position_y2001m12(time,mobile_id,state,latitude,longitude,speed,distance,digital_im,digital_is,digital_os,analog_is1,analog_is2,analog_is3) SELECT '2001-12-17'::timestamp + n * interval '0.1 second',{vehicle.Id},0,50,30,20,1,0,0,0,0,0,0 FROM generate_series(0,100000) n");
             Assert.Equal(422, (await Assert.ThrowsAsync<ManagementException>(() => history.Read(actor.Id, vehicle.Id, "2001-12-17", "2001-12-17", default))).Status);
             await db.Database.ExecuteSqlAsync($"DELETE FROM public.vehicle_visibility WHERE user_id={actor.Id}");

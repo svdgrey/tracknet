@@ -1,0 +1,30 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+test('module state report uses the selected cutoff, exports and prints, clears cancelled and forbidden data', async ({ page, context }) => {
+  test.skip(!process.env.TRACKNET_LOGIN_USERNAME || !process.env.TRACKNET_EDIT_VEHICLE_ID, 'Run Test-Login.ps1.');
+  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/');
+  const vehicle = (await (await context.request.get('/api/monitoring')).json()).vehicles.find(v => v.id === Number(process.env.TRACKNET_EDIT_VEHICLE_ID));
+  const response = await context.request.get(`/api/reports/module-state?at=2001-12-15T00:01&vehicles=${vehicle.id}`);
+  expect(response.status()).toBe(200); expect(response.headers()['cache-control']).toBe('no-store'); const data = await response.json();
+  expect(data.rows).toHaveLength(1); expect(data.rows[0]).toMatchObject({ lastTime: '2001-12-15T00:01:00', ageSeconds: 0, status: 'Рух (останні дані)', speed: 20, battery: 0, onboard: 0, module: { id: null } });
+  expect((await context.request.get(`/api/reports/module-state?at=bad&vehicles=${vehicle.id}`)).status()).toBe(400);
+  await page.goto('/reports/module-state'); await page.getByRole('checkbox', { name: vehicle.name, exact: true }).check();
+  await page.getByLabel('Час', { exact: true }).fill('2001-12-15T00:01'); const show = page.getByRole('button', { name: 'Сформувати звіт', exact: true }); await show.click();
+  const output = page.getByRole('region', { name: 'Готовий звіт' }); await expect(output.getByText('Рух (останні дані)', { exact: true })).toBeVisible();
+  await expect(output.getByText('Не призначено', { exact: true })).toBeVisible();
+  await page.getByLabel('Час', { exact: true }).fill('2001-12-15T12:00'); await expect(output).toHaveCount(0); await show.click();
+  await expect(output.getByText('Застарілі GPS-дані', { exact: true })).toBeVisible(); await expect(output.getByText('11:48:00', { exact: true })).toBeVisible();
+  await page.screenshot({ path: '.local/screenshots/module-state-report-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 375, height: 812 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375); await page.screenshot({ path: '.local/screenshots/module-state-report-mobile.png', fullPage: true });
+  const pending = page.waitForEvent('download'); await page.getByRole('button', { name: 'Сформувати Excel файл', exact: true }).click(); const download = await pending;
+  expect(download.suggestedFilename()).toBe('module-state-2001-12-15T12-00.xlsx'); await download.saveAs('.local/module-state-report-test.xlsx'); expect((await readFile('.local/module-state-report-test.xlsx')).subarray(0,2).toString()).toBe('PK');
+  await page.evaluate(() => { window.print = () => { window.printCalled = true; }; }); await page.getByRole('button', { name: 'Друк', exact: true }).click(); await expect.poll(() => page.evaluate(() => window.printCalled)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 }); await page.emulateMedia({ media: 'print' }); await expect(page.locator('.report-controls')).toBeHidden(); await expect(output).toBeVisible(); await page.screenshot({ path: '.local/screenshots/module-state-report-print.png', fullPage: true }); await page.emulateMedia({ media: 'screen' });
+  await page.getByLabel('Час', { exact: true }).fill('2001-12-14T00:00'); await show.click(); await expect(output.getByText('Немає GPS-даних', { exact: true })).toBeVisible(); await expect(page.getByRole('table', { name: 'Стан GPS-модулів' }).locator('tbody tr')).toHaveCount(1);
+  let release; const gate = new Promise(resolve => { release = resolve; }); let started; const incoming = new Promise(resolve => { started = resolve; });
+  await page.route('**/api/reports/module-state?*', async route => { started(); await gate; try { await route.fulfill({ json: data }); } catch {} });
+  await show.click(); await incoming; await page.getByLabel('Час', { exact: true }).fill('2001-12-15T00:01'); release(); await expect(output).toHaveCount(0); await page.unroute('**/api/reports/module-state?*');
+  await show.click(); await expect(output).toBeVisible(); await page.route('**/api/reports/module-state?*', route => route.fulfill({ status: 403 }));
+  await page.getByRole('button', { name: 'Сформувати Excel файл', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Недостатньо прав'); await expect(output).toHaveCount(0); await expect(page.getByRole('checkbox', { name: vehicle.name, exact: true })).toHaveCount(0);
+});

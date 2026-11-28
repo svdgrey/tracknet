@@ -7,10 +7,26 @@ public sealed record PositionPoint(DateTime Time, int MobileId, int State, decim
     decimal? Longitude, int? Speed, int? Direction, int? Satellites, int Distance);
 
 public sealed record PositionPage(IReadOnlyList<PositionPoint> Points, bool HasMore);
+public sealed record TelemetryPoint(DateTime Time, decimal? Latitude, decimal? Longitude, int? Speed, int? Satellites, int? Battery, int? Onboard);
+public sealed record LastTelemetry(TelemetryPoint? Point, bool Ambiguous);
 
 /// <summary>Reads the inherited position table and its monthly children without mapping millions of rows into EF.</summary>
 public sealed class PositionReader(NpgsqlDataSource source)
 {
+    public async Task<LastTelemetry> ReadLastAsync(int vehicle, DateTime at, CancellationToken ct = default)
+    {
+        if (vehicle <= 0 || at.Kind != DateTimeKind.Unspecified) throw new ArgumentException("Use a visible vehicle and a legacy timestamp.");
+        await using var command = source.CreateCommand("""
+            SELECT time, latitude, longitude, speed, sattelits, analog_is2, analog_is3
+            FROM public.position WHERE mobile_id=@vehicle AND time<=@at ORDER BY time DESC LIMIT 2
+            """);
+        command.Parameters.AddWithValue("vehicle",NpgsqlDbType.Integer,vehicle); command.Parameters.AddWithValue("at",NpgsqlDbType.Timestamp,at); command.CommandTimeout=30;
+        await using var reader=await command.ExecuteReaderAsync(ct);
+        if (!await reader.ReadAsync(ct)) return new(null,false);
+        var point=new TelemetryPoint(reader.GetDateTime(0),reader.IsDBNull(1)?null:reader.GetDecimal(1),reader.IsDBNull(2)?null:reader.GetDecimal(2),
+            reader.IsDBNull(3)?null:reader.GetInt32(3),reader.IsDBNull(4)?null:reader.GetInt32(4),reader.IsDBNull(5)?null:reader.GetInt32(5),reader.IsDBNull(6)?null:reader.GetInt32(6));
+        return new(point,await reader.ReadAsync(ct) && reader.GetDateTime(0)==point.Time);
+    }
     public Task<PositionPage> ReadHistoryAsync(int mobileId, DateTime from, DateTime until, CancellationToken cancellationToken = default) =>
         ReadCore(mobileId, from, until, 100000, cancellationToken);
 
