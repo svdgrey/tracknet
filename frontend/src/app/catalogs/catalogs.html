@@ -7,13 +7,13 @@
   <main class="layout-main"><div class="layout-content"><section class="card">
     <h1>Довідники</h1><div class="toolbar"><label>Довідник<select aria-label="Довідник" class="ui-inputtext" [value]="catalog()" [disabled]="busy()" (change)="choose($any($event.target).value)">@for (entry of catalogs(); track entry.id) { <option [value]="entry.id" [selected]="entry.id === catalog()">{{ entry.localizedName || entry.name }} ({{ entry.locale }})</option> }</select></label><button class="ui-button ui-widget" [disabled]="busy() || loading()" (click)="load()">Оновити</button></div>
     @if (error()) { <p role="alert" class="message">{{ error() }}</p> } @if (loading()) { <p role="status">Завантаження…</p> }
-    <div class="catalog-list"><table aria-label="Значення довідника"><thead><tr><th>{{ title() }}</th></tr></thead><tbody>
+    <div class="catalog-grid"><div class="catalog-column"><div class="catalog-list"><table aria-label="Значення довідника"><thead><tr><th>{{ title() }}</th></tr></thead><tbody class="catalog-scroll" tabindex="0" aria-label="Прокрутка значень довідника">
       @for (row of rows(); track row.id) { <tr [class.selected]="selected()?.id === row.id"><td><button class="row-choice" [disabled]="busy()" [attr.aria-pressed]="selected()?.id === row.id" (click)="selected.set(row)">{{ row.value }}</button></td></tr> }
       @empty { <tr><td>Немає значень.</td></tr> }
-    </tbody></table><div class="toolbar catalog-actions">
+    </tbody></table>@if (canEdit() || canDelete()) {<div class="toolbar catalog-actions">
       @if (canEdit()) { <button class="ui-button ui-widget" [disabled]="busy() || loading() || !catalog()" (click)="open('edit', null)">Додати</button><button class="ui-button ui-widget" [disabled]="busy() || !selected()" (click)="open('edit', selected())">Змінити</button> }
       @if (canDelete()) { <button class="ui-button ui-widget" [disabled]="busy() || !selected()" (click)="open('delete', selected())">Видалити</button> }
-    </div></div>
+    </div>}</div></div></div>
   </section></div></main>
   <dialog #dialog (cancel)="close($event)" aria-labelledby="catalog-dialog-title"><form (submit)="submit($event)"><h2 id="catalog-dialog-title">{{ action() === 'delete' ? 'Підтвердження видалення' : item() ? 'Змінити значення' : 'Додати значення' }}</h2>
     @if (action() === 'delete') { <p>Видалити «{{ item()?.value }}»?</p><p>Значення, що використовується, видалити неможливо.</p> } @else { <label>Значення<input class="ui-inputtext" required maxlength="200" [disabled]="busy()" [value]="value()" (input)="value.set($any($event.target).value)"></label> }
