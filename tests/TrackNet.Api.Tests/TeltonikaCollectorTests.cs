@@ -20,6 +20,81 @@ public sealed class TeltonikaCollectorTests
     private static readonly DateTimeOffset Start = new(2001, 12, 15, 0, 0, 0, TimeSpan.Zero);
 
     [Fact]
+    public void DecodesOfficialExtendedVectorWithoutLosingIoWidths()
+    {
+        var frame = Convert.FromHexString("000000000000004A8E010000016B412CEE000100000000000000000000000000000000010005000100010100010011001D00010010015E2C880002000B000000003544C87A000E000000001DD7E06A00000100002994");
+        var record = Assert.Single(Decode(frame));
+        Assert.Equal(1560166592000, record.Time.ToUnixTimeMilliseconds());
+        var io = record.Telemetry!;
+        Assert.Equal(1, io.EventId); Assert.Equal(5, io.Values.Count);
+        Assert.Contains(new GpsIoValue(1, "01"), io.Values);
+        Assert.Contains(new GpsIoValue(17, "001D"), io.Values);
+        Assert.Contains(new GpsIoValue(16, "015E2C88"), io.Values);
+        Assert.Contains(new GpsIoValue(11, "000000003544C87A"), io.Values);
+    }
+
+    [Fact]
+    public void ExtendedPreservesHighIdsVariableBytesAndUnsigned64BitValues()
+    {
+        var telemetry = Assert.Single(Decode(ExtendedFrame(Start))).Telemetry!;
+        Assert.Equal(500, telemetry.EventId);
+        Assert.Contains(new GpsIoValue(500, "AB00FF"), telemetry.Values);
+        Assert.Contains(new GpsIoValue(78, "FFFFFFFFFFFFFFFF"), telemetry.Values);
+        Assert.Contains(new GpsIoValue(66, "2EE0"), telemetry.Values);
+        Assert.Equal(5, telemetry.Values.Count);
+    }
+
+    [Theory]
+    [InlineData("duplicate")]
+    [InlineData("length")]
+    [InlineData("total")]
+    [InlineData("count")]
+    [InlineData("crc")]
+    [InlineData("trailing")]
+    public void ExtendedRejectsMalformedIo(string kind)
+    {
+        var data = ExtendedFrame(Start, duplicate: kind == "duplicate", claimedLength: kind == "length" ? 65535 : 3)[8..^4];
+        if (kind == "total") data[29]++;
+        if (kind == "count") data[^1]++;
+        if (kind == "trailing") data = [..data, 0];
+        uint crc = Codec8.Crc(data);
+        if (kind == "crc") crc ^= 1;
+        Assert.Throws<InvalidDataException>(() => Codec8.Decode(data, crc));
+    }
+
+    [Fact]
+    public void ExtendedRejectsEveryTruncatedPrefix()
+    {
+        var data = ExtendedFrame(Start)[8..^4];
+        for (var n = 0; n < data.Length; n++)
+        {
+            var prefix = data[..n];
+            Assert.Throws<InvalidDataException>(() => Codec8.Decode(prefix, Codec8.Crc(prefix)));
+        }
+    }
+
+    [Theory]
+    [InlineData("odd")]
+    [InlineData("hex")]
+    [InlineData("duplicate")]
+    [InlineData("source")]
+    [InlineData("oversize")]
+    public void CommonStoreValidatesTelemetryBeforeOpeningDatabase(string kind)
+    {
+        var record = Assert.Single(Decode(ExtendedFrame(Start)));
+        var telemetry = record.Telemetry!;
+        telemetry = kind switch
+        {
+            "odd" => telemetry with { Values = [new(1, "F")] },
+            "hex" => telemetry with { Values = [new(1, "XX")] },
+            "duplicate" => telemetry with { Values = [new(1, "01"), new(1, "00")] },
+            "source" => telemetry with { Source = "invalid source" },
+            _ => telemetry with { Values = [new(1, new string('F', 131074))] }
+        };
+        Assert.Throws<InvalidDataException>(() => PostgresGpsStore.Validate(record with { Telemetry = telemetry }));
+    }
+
+    [Fact]
     public void DecodesOfficialVectorAndSignedCoordinates()
     {
         var record = Assert.Single(Decode(Example));
@@ -44,7 +119,7 @@ public sealed class TeltonikaCollectorTests
         var data = Example[8..^4];
         switch (kind)
         {
-            case "codec": data[0] = 0x8e; break;
+            case "codec": data[0] = 0x10; break;
             case "count": data[^1] = 2; break;
             case "io": data[27]++; break;
             case "angle": data[21] = 0xff; break;
@@ -62,7 +137,7 @@ public sealed class TeltonikaCollectorTests
         var store = new TestStore();
         await using var peer = await Peer.Open(store);
         await Handshake(peer.Stream, "356307042441013", peer.Token);
-        var frame = Frame(Start);
+        var frame = ExtendedFrame(Start);
         foreach (var value in frame) await peer.Stream.WriteAsync(new byte[] { value }, peer.Token);
         var reply = new byte[4];
         var pending = peer.Stream.ReadExactlyAsync(reply, peer.Token).AsTask();
@@ -119,23 +194,70 @@ public sealed class TeltonikaCollectorTests
             await Handshake(peer.Stream, module.Imei!, peer.Token);
             foreach (var time in new[] { Start, Start, Start.AddMinutes(2), Start.AddMinutes(1) })
             {
-                await peer.Stream.WriteAsync(Frame(time), peer.Token);
+                await peer.Stream.WriteAsync(time == Start ? Frame(time) : ExtendedFrame(time), peer.Token);
                 var reply = new byte[4]; await peer.Stream.ReadExactlyAsync(reply, peer.Token);
                 Assert.Equal(1, BinaryPrimitives.ReadInt32BigEndian(reply));
             }
             Assert.Equal(3, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM public.position WHERE mobile_id={vehicle.Id} AND time >= '2001-12-15' AND time < '2001-12-16'").SingleAsync());
             Assert.Equal(Start.AddMinutes(2).DateTime, await db.Vehicles.Where(v => v.Id == vehicle.Id).Select(v => v.LatestPosTime).SingleAsync());
+            Assert.Equal(3, await IoCount(db, vehicle.Id));
+            var json = await db.Database.SqlQuery<string>($"SELECT payload::text AS \"Value\" FROM public.tracknet_gps_io WHERE mobile_id={vehicle.Id} AND time=TIMESTAMP '2001-12-15 00:02:00'").SingleAsync();
+            using (var document = System.Text.Json.JsonDocument.Parse(json))
+            {
+                Assert.Equal(500, document.RootElement.GetProperty("EventId").GetInt32());
+                Assert.Contains(document.RootElement.GetProperty("Values").EnumerateArray(), v => v.GetProperty("Id").GetInt32() == 500 && v.GetProperty("Hex").GetString() == "AB00FF");
+            }
+            // IO is preserved without GPS fix, too.
+            var noFix = ExtendedFrame(Start.AddMinutes(3)); noFix[8 + 23] = 0; SetCrc(noFix);
+            await peer.Stream.WriteAsync(noFix, peer.Token);
+            var noFixAck = new byte[4]; await peer.Stream.ReadExactlyAsync(noFixAck, peer.Token);
+            Assert.Equal(1, BinaryPrimitives.ReadInt32BigEndian(noFixAck));
+            Assert.Null(await db.Vehicles.Where(v => v.Id == vehicle.Id).Select(v => v.Latitude).SingleAsync());
+            Assert.Equal(4, await IoCount(db, vehicle.Id));
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);
+            var device = (await store.Resolve(new(IdentityKind.Imei, module.Imei!), default))!;
+            var repeated = Assert.Single(Decode(ExtendedFrame(Start.AddMinutes(2))));
+            // Same values in different order/case are an identical repeat.
+            await store.Save(device, [repeated with { Telemetry = repeated.Telemetry! with { Values = repeated.Telemetry!.Values.Reverse().Select(v => v with { Hex = v.Hex.ToLowerInvariant() }).ToArray() } }], default);
+            Assert.Equal(4, await IoCount(db, vehicle.Id));
+            var conflict = Assert.Single(Decode(ExtendedFrame(Start.AddMinutes(2), variable: 0xcd)));
+            var earlier = Assert.Single(Decode(ExtendedFrame(Start.AddSeconds(-1))));
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.Save(device, [earlier, conflict], default));
+            Assert.Equal(4, await IoCount(db, vehicle.Id));
+            Assert.Equal(0, await db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM public.position WHERE mobile_id={vehicle.Id} AND time=TIMESTAMP '2001-12-14 23:59:59'").SingleAsync());
             await db.Vehicles.Where(v => v.Id == vehicle.Id).ExecuteUpdateAsync(s => s.SetProperty(v => v.ModuleId, (int?)null));
-            await peer.Stream.WriteAsync(Frame(Start.AddMinutes(3)), peer.Token);
+            await peer.Stream.WriteAsync(ExtendedFrame(Start.AddMinutes(4)), peer.Token);
             Assert.Equal(0, await peer.Stream.ReadAsync(new byte[4], peer.Token));
         }
         finally
         {
-            await db.Database.ExecuteSqlAsync($"DELETE FROM public.position WHERE mobile_id={vehicle.Id} AND time >= '2001-12-15' AND time < '2001-12-16'");
+            await db.Database.ExecuteSqlAsync($"DELETE FROM public.tracknet_gps_io WHERE mobile_id={vehicle.Id}");
+            await db.Database.ExecuteSqlAsync($"DELETE FROM public.position WHERE mobile_id={vehicle.Id} AND time >= '2001-12-14' AND time < '2001-12-16'");
             await db.Vehicles.Where(v => v.Id == vehicle.Id).ExecuteDeleteAsync();
             await db.Modules.Where(m => m.Id == module.Id).ExecuteDeleteAsync();
         }
     }
+
+    private static Task<int> IoCount(TrackNetDbContext db, int vehicleId) => db.Database.SqlQuery<int>($"SELECT count(*)::int AS \"Value\" FROM public.tracknet_gps_io WHERE mobile_id={vehicleId}").SingleAsync();
+
+    private static byte[] ExtendedFrame(DateTimeOffset time, byte variable = 0xab, bool duplicate = false, int claimedLength = 3)
+    {
+        using var body = new MemoryStream();
+        body.Write(Frame(time).AsSpan(8, 26));
+        body.Position = 0; body.WriteByte(0x8e); body.Position = body.Length;
+        void Word(int value) { var bytes = new byte[2]; BinaryPrimitives.WriteUInt16BigEndian(bytes, (ushort)value); body.Write(bytes); }
+        Word(500); Word(5);
+        Word(1); Word(239); body.WriteByte(1);
+        Word(1); Word(66); Word(12000);
+        Word(1); Word(16); body.Write(Convert.FromHexString("00000100"));
+        Word(1); Word(78); body.Write(Convert.FromHexString("FFFFFFFFFFFFFFFF"));
+        Word(1); Word(duplicate ? 239 : 500); Word(claimedLength); body.Write([variable, 0, 255]);
+        body.WriteByte(1);
+        var payload = body.ToArray(); var frame = new byte[payload.Length + 12];
+        BinaryPrimitives.WriteInt32BigEndian(frame.AsSpan(4), payload.Length); payload.CopyTo(frame, 8);
+        SetCrc(frame); return frame;
+    }
+    private static void SetCrc(byte[] frame) => BinaryPrimitives.WriteUInt32BigEndian(frame.AsSpan(frame.Length - 4), Codec8.Crc(frame.AsSpan(8, frame.Length - 12)));
 
     private static GpsRecord[] Decode(byte[] frame) => Codec8.Decode(frame.AsSpan(8, frame.Length - 12), BinaryPrimitives.ReadUInt32BigEndian(frame.AsSpan(frame.Length - 4)));
     private static byte[] Frame(DateTimeOffset time)

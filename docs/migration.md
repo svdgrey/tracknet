@@ -35,7 +35,7 @@ SQL: `doc/database/tracknet.sql`. Это исходная схема, а не п
 | Фотографии | uploading, getimage, caravatar | Просмотр старых JPEG/PNG, загрузка, кадрирование и удаление с проверкой видимости |
 | Отчёты | ReportController, reports/*.jasper | Семь активных видов перенесены: печать и ClosedXML, [особенности расчётов](report-coverage.md) |
 | Геокодирование / привязка к дорогам | Nominatim :4545, OSRM :5000 | OSRM и поиск адресов Nominatim подключены к сохранённым маршрутам |
-| Приём GPS-пакетов | collectors, отдельные старые .NET-проекты | Отдельные Vitex Proto2 и Teltonika Codec 8 в Aspire с общей записью GPS; датчики IO и остальные протоколы ещё переносятся |
+| Приём GPS-пакетов | collectors, отдельные старые .NET-проекты | Отдельные Vitex Proto2 и Teltonika Codec 8/8E в Aspire с общей записью GPS; Teltonika IO сохраняются без потерь, интерпретация датчиков и остальные протоколы ещё переносятся |
 
 ## Совместимость базы
 

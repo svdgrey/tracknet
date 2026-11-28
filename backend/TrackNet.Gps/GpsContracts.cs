@@ -4,7 +4,10 @@ public enum IdentityKind { Imei, SerialNumber }
 public sealed record GpsIdentity(IdentityKind Kind, string Value);
 public sealed record GpsDevice(GpsIdentity Identity, int ModuleId, int VehicleId);
 public sealed record GpsRecord(DateTimeOffset Time, decimal Latitude, decimal Longitude, int Direction, int Satellites, int? Speed,
-    int? DistanceMeters = null);
+    int? DistanceMeters = null, GpsTelemetry? Telemetry = null);
+// Raw hexadecimal values retain byte width, signed representation and vendor-specific data.
+public sealed record GpsIoValue(int Id, string Hex);
+public sealed record GpsTelemetry(string Source, int EventId, int Priority, int Altitude, IReadOnlyList<GpsIoValue> Values);
 public interface IGpsStore
 {
     Task<GpsDevice?> Resolve(GpsIdentity identity, CancellationToken ct);

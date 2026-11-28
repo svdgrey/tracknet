@@ -1,4 +1,5 @@
 using Npgsql;
+using System.Text.Json;
 
 namespace TrackNet.Gps;
 
@@ -51,6 +52,7 @@ public sealed class PostgresGpsStore(NpgsqlDataSource source, TimeZoneInfo legac
         {
             var local = TimeZoneInfo.ConvertTime(record.Time, legacyZone).DateTime;
             var time = DateTime.SpecifyKind(new DateTime(local.Ticks - local.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Unspecified);
+            if (record.Telemetry is { } telemetry) await SaveTelemetry(connection, tx, device.VehicleId, time, telemetry, ct);
             // Different UTC instants can share a wall-clock time at DST fallback. Conflicts are rejected, never overwritten.
             await using (var duplicate = Command(connection, tx, """
                 SELECT latitude,longitude,speed,direction,sattelits,distance FROM public.position WHERE mobile_id=@vehicle AND time=@time LIMIT 2
@@ -110,10 +112,42 @@ public sealed class PostgresGpsStore(NpgsqlDataSource source, TimeZoneInfo legac
             """));
         await create.ExecuteNonQueryAsync(ct);
     }
+    private static async Task SaveTelemetry(NpgsqlConnection connection, NpgsqlTransaction tx, int vehicleId, DateTime time, GpsTelemetry telemetry, CancellationToken ct)
+    {
+        // Canonical order/casing makes repeats independent of IO grouping or order on the wire.
+        var payload = JsonSerializer.Serialize(new
+        {
+            telemetry.EventId, telemetry.Priority, telemetry.Altitude,
+            Values = telemetry.Values.OrderBy(v => v.Id).Select(v => new { v.Id, Hex = v.Hex.ToUpperInvariant() })
+        });
+        await using var insert = Command(connection, tx, """
+            INSERT INTO public.tracknet_gps_io(mobile_id,time,source,payload)
+            VALUES(@vehicle,@time,@source,CAST(@payload AS jsonb)) ON CONFLICT DO NOTHING
+            """, ("vehicle", vehicleId), ("time", time), ("source", telemetry.Source), ("payload", payload));
+        await insert.ExecuteNonQueryAsync(ct);
+        await using var check = Command(connection, tx, """
+            SELECT payload=CAST(@payload AS jsonb) FROM public.tracknet_gps_io
+            WHERE mobile_id=@vehicle AND time=@time AND source=@source
+            """, ("vehicle", vehicleId), ("time", time), ("source", telemetry.Source), ("payload", payload));
+        if (await check.ExecuteScalarAsync(ct) is not true) throw new InvalidDataException("Conflicting IO timestamp.");
+    }
     public static void Validate(GpsRecord record)
     {
         if (record.Time < new DateTimeOffset(2000,1,1,0,0,0,TimeSpan.Zero) || record.Time > DateTimeOffset.UtcNow.AddDays(1) || record.Latitude is < -90 or > 90 || record.Longitude is < -180 or > 180 || record.Direction is < 0 or > 360 || record.Speed is < 0 or > 65535 || record.Satellites is < 0 or > 255 || record.DistanceMeters is < 0)
             throw new InvalidDataException("Invalid GPS record.");
+        if (record.Telemetry is { } telemetry)
+        {
+            if (string.IsNullOrEmpty(telemetry.Source) || telemetry.Source.Length > 64 || telemetry.Source.Any(c => !(c is >= 'a' and <= 'z' or >= '0' and <= '9' or '-' or '_')) || telemetry.EventId is < 0 or > 65535 || telemetry.Priority is < 0 or > 2 || telemetry.Values == null || telemetry.Values.Count > 65535)
+                throw new InvalidDataException("Invalid telemetry metadata.");
+            var ids = new HashSet<int>(); var bytes = 0;
+            foreach (var value in telemetry.Values)
+            {
+                if (value == null || value.Id is < 0 or > 65535 || !ids.Add(value.Id) || value.Hex == null || value.Hex.Length % 2 != 0 || value.Hex.Length > 131072 || value.Hex.Any(c => !Uri.IsHexDigit(c)))
+                    throw new InvalidDataException("Invalid IO value.");
+                bytes += value.Hex.Length / 2;
+                if (bytes > 65536) throw new InvalidDataException("IO data exceeds record limit.");
+            }
+        }
     }
     public static int Distance(decimal lat1, decimal lon1, decimal lat2, decimal lon2)
     {
