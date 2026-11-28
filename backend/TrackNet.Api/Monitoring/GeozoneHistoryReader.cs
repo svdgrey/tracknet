@@ -14,14 +14,16 @@ public sealed record ZoneHistoryResult(int PointCount, int InvalidPointCount, in
 
 public sealed class GeozoneHistoryReader(TrackNetDbContext db, VehicleReader visibility, PositionReader positions)
 {
-    public async Task<ZoneHistoryResult> Read(int actor, int vehicle, string from, string to, int? zoneId, CancellationToken ct)
+    public Task<ZoneHistoryResult> Read(int actor, int vehicle, string from, string to, int? zoneId, CancellationToken ct) =>
+        ReadSelected(actor, vehicle, from, to, zoneId.HasValue ? [zoneId.Value] : null, ct);
+    public async Task<ZoneHistoryResult> ReadSelected(int actor, int vehicle, string from, string to, int[]? zoneIds, CancellationToken ct)
     {
         async Task CheckVehicle() { if (!await visibility.VisibleVehicles(actor).AnyAsync(v => v.Id == vehicle, ct)) throw new ManagementException(404, "Транспорт не знайдено або він недоступний."); }
         await CheckVehicle();
         var range = HistoryReader.Range(from, to);
-        var query = db.Geozones.AsNoTracking().Where(g => zoneId == null || g.Id == zoneId).OrderBy(g => g.Id).Select(g => new HistoryZone(g.Id, g.Name, g.Shapes));
+        var query = db.Geozones.AsNoTracking().Where(g => zoneIds == null || zoneIds.Contains(g.Id)).OrderBy(g => g.Id).Select(g => new HistoryZone(g.Id, g.Name, g.Shapes));
         var zones = await query.Take(201).ToArrayAsync(ct);
-        if (zoneId != null && zones.Length == 0) throw new ManagementException(404, "Геозону не знайдено.");
+        if (zoneIds != null && zones.Length != zoneIds.Distinct().Count()) throw new ManagementException(404, "Геозону не знайдено.");
         if (zones.Length > 200) throw new ManagementException(422, "Забагато геозон. Оберіть одну геозону.");
         var page = await positions.ReadHistoryAsync(vehicle, range.From, range.Until, ct);
         var precedingFrom = range.From > DateTime.MinValue.AddMinutes(15) ? range.From.AddMinutes(-15) : DateTime.MinValue;

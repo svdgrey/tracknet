@@ -1,0 +1,37 @@
+<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
+  <header class="topbar clearfix"><div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div><div class="topbar-right">
+    <button id="menu-button" type="button" aria-label="Меню" (click)="menuOpen.set(!menuOpen())"><i></i></button>
+    <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button class="ui-button ui-widget" (click)="logout()">Вийти</button></div>
+  </div></header>
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/geozones">Геозони</a><a routerLink="/reports/geozones">Звіти по геозонах</a><a routerLink="/">Головна</a></nav> }
+  <main class="layout-main"><div class="layout-content"><section class="card">
+    <h1>Звіт по контрольним зонам</h1>
+    <div class="report-controls">
+      <aside aria-label="Вибір геозон"><h2>Геозони</h2><label><input type="checkbox" [checked]="zones().length > 0 && zoneIds().length === zones().length" (change)="all('zone', $any($event.target).checked)">Усі геозони</label>
+        @for (zone of zones(); track zone.id) { <label><input type="checkbox" [checked]="zoneIds().includes(zone.id)" (change)="toggle('zone', zone.id, $any($event.target).checked)">{{ zone.name || '[Без назви]' }}</label> }
+      </aside>
+      <div class="parameters"><div class="ui-tabview-nav" role="tablist"><button role="tab" [attr.aria-selected]="mode() === 'day'" [class.active]="mode() === 'day'" (click)="setMode('day')">День</button><button role="tab" [attr.aria-selected]="mode() === 'period'" [class.active]="mode() === 'period'" (click)="setMode('period')">Період</button></div>
+        <div class="toolbar"><label>{{ mode() === 'day' ? 'Дата' : 'Час початку' }}<input class="ui-inputtext" type="date" [value]="from()" (change)="setDate('from', $any($event.target).value)"></label>
+          @if (mode() === 'period') { <label>Час закінчення<input class="ui-inputtext" type="date" [value]="to()" (change)="setDate('to', $any($event.target).value)"></label> }
+        </div>
+        <details open><summary>Вибір транспорту ({{ vehicleIds().length }})</summary><div class="vehicle-options"><label><input type="checkbox" [checked]="vehicles().length > 0 && vehicleIds().length === vehicles().length" (change)="all('vehicle', $any($event.target).checked)">Увесь доступний транспорт</label>
+          @for (vehicle of vehicles(); track vehicle.id) { <label><input type="checkbox" [checked]="vehicleIds().includes(vehicle.id)" (change)="toggle('vehicle', vehicle.id, $any($event.target).checked)">{{ vehicle.name }}</label> }
+        </div></details>
+        <p class="count">До 31 дня, 50 автомобілів та 100 геозон. Межі геозон — поточні.</p>
+        <div class="toolbar actions"><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('view')">Сформувати звіт</button><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('xlsx')">Сформувати Excel файл</button><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('print')">Друк</button>@if (busy()) { <button class="ui-button ui-widget" (click)="clear()">Скасувати</button> }</div>
+      </div>
+    </div>
+    @if (busy()) { <p role="status">Формування звіту…</p> } @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
+    @if (report(); as result) { <section class="report-output" aria-label="Готовий звіт">
+      <h2>Період: {{ result.from }} — {{ result.to }} (включно)</h2><p>Геозони: @for (zone of result.zones; track zone.id) { <span>{{ zone.name || '[Без назви]' }}; </span> }</p>
+      <p class="totals">В’їзди: {{ entries() }} · Виїзди: {{ exits() }}</p>
+      <p>Час — як у GPS. Перехід відбувся між двома точками; точний час невідомий. Перерви понад 15 хвилин не з’єднуються. Межі геозон — поточні.</p>
+      @if (warning()) { <p class="notice">Є пропуски GPS або некоректні дані. Пропущені геозони: {{ result.skippedZoneIds.join(', ') || 'немає' }}. Подробиці — у підсумках.</p> }
+      <div class="report-table"><table aria-label="Події геозон"><thead><tr><th>Транспорт</th><th>Держ. номер</th><th>Марка / тип</th><th>Автоколона</th><th>Геозона</th><th>Подія</th><th>Попередня GPS-точка</th><th>Час події (GPS)</th></tr></thead><tbody>
+        @for (row of result.rows; track $index) { <tr><td>{{ row.vehicle.name }}</td><td>{{ row.vehicle.licenseNo }}</td><td>{{ row.vehicle.brand }} / {{ row.vehicle.type }}</td><td>{{ row.vehicle.motorcade }}</td><td>{{ row.event.zoneName }}</td><td>{{ label(row.event.kind) }}</td><td>{{ time(row.event.previousTime) }}</td><td>{{ time(row.event.time) }}</td></tr> }
+        @empty { <tr><td colspan="8">Подій за цей період немає.</td></tr> }
+      </tbody></table></div>
+      <h2>Підсумки</h2><div class="report-table"><table aria-label="Підсумки"><thead><tr><th>Транспорт</th><th>В’їзди</th><th>Виїзди</th><th>Спостереження в зоні</th><th>GPS-позиції</th><th>Некоректні позиції</th><th>Розриви GPS</th></tr></thead><tbody>@for (total of result.totals; track total.vehicle.id) { <tr><td>{{ total.vehicle.name }}</td><td>{{ total.entries }}</td><td>{{ total.exits }}</td><td>{{ total.observations }}</td><td>{{ total.points }}</td><td>{{ total.invalidPoints }}</td><td>{{ total.gaps }}</td></tr> }</tbody></table></div>
+    </section> }
+  </section></div></main>
+</div></div>
