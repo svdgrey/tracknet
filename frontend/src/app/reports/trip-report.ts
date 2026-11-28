@@ -1,17 +1,22 @@
 import { Component, DestroyRef, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { firstValueFrom, Subject, takeUntil, timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth/auth.service';
 
 interface Item { id: number; name: string }
-interface Vehicle extends Item { licenseNo: string | null; brand: string | null; type: string | null; motorcade: string | null }
-interface Row { vehicle: Vehicle; kind: string; begin: string; end: string; durationSeconds: number; distanceMeters: number; latitude: number; longitude: number; openStart: boolean; openEnd: boolean }
-interface Report { from: string; to: string; rows: Row[]; totals: { vehicle: Vehicle; trips: number; stops: number; tripSeconds: number; stopSeconds: number; distanceMeters: number; points: number; invalidPoints: number; gaps: number }[] }
+interface Vehicle extends Item { licenseNo: string | null; brand: string | null; type: string | null; motorcade: string | null; workTime: string | null; dept: string | null }
+interface Row { vehicle: Vehicle; kind: string; begin: string; end: string; durationSeconds: number; distanceMeters: number; latitude: number; longitude: number; openStart: boolean; openEnd: boolean; location: string | null }
+interface Summary { vehicle: Vehicle; windowFrom: string; windowUntil: string; begin: string | null; end: string | null; beginLocation: string; endLocation: string; distanceMeters: number }
+interface Report { view: string; summary: Summary[]; from: string; to: string; rows: Row[]; totals: { vehicle: Vehicle; trips: number; stops: number; tripSeconds: number; stopSeconds: number; distanceMeters: number; points: number; invalidPoints: number; gaps: number; averageSpeed: number | null; maxSpeed: number | null }[] }
 @Component({ selector: 'app-trip-report', imports: [RouterLink], templateUrl: './trip-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
 export class TripReportPage {
   readonly auth = inject(AuthService); private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
+  readonly view = signal<string>(inject(ActivatedRoute).snapshot.data['view'] ?? 'combined');
+  readonly title = computed(() => ({ daily: 'Добовий звіт по транспорту', summary: 'Зведений звіт по транспорту', stops: 'Звіт по стоянках', combined: 'Звіт по поїздках і стоянках' }[this.view()] ?? 'Звіт'));
+  readonly isSummary = computed(() => ['daily', 'summary'].includes(this.view()));
+  setView(value: string): void { this.clear(); this.view.set(value); if (value === 'daily') this.mode.set('day'); }
   readonly menuOpen = signal(false); readonly vehicles = signal<Item[]>([]);
   readonly vehicleIds = signal<number[]>([]);
   readonly mode = signal<'day' | 'period'>('day'); readonly from = signal(this.today()); readonly to = signal(this.today());
@@ -36,7 +41,7 @@ export class TripReportPage {
   async generate(action: 'view' | 'xlsx' | 'print'): Promise<void> {
     this.clear(); const generation = this.generation;
     if (!this.vehicleIds().length) { this.error.set('Оберіть транспорт.'); return; }
-    const params = { from: this.from(), to: this.mode() === 'day' ? this.from() : this.to(), vehicles: this.vehicleIds().join(','), format: action === 'xlsx' ? 'xlsx' : 'json' };
+    const params = { view: this.view(), from: this.from(), to: this.view() === 'daily' || this.mode() === 'day' ? this.from() : this.to(), vehicles: this.vehicleIds().join(','), format: action === 'xlsx' ? 'xlsx' : 'json' };
     this.busy.set(true);
     try {
       if (action === 'xlsx') {

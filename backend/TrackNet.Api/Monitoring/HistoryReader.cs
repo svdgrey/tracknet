@@ -22,9 +22,13 @@ public sealed class HistoryReader(VehicleReader visibility, PositionReader posit
     }
     public async Task<HistoryResult> Read(int actor, int id, string from, string to, CancellationToken ct)
     {
-        if (!await visibility.VisibleVehicles(actor).AnyAsync(v => v.Id == id, ct)) throw new ManagementException(404, "Транспорт не знайдено або він недоступний.");
         var range = Range(from, to);
-        var page = await positions.ReadHistoryAsync(id, range.From, range.Until, ct);
+        return await ReadWindow(actor, id, range.From, range.Until, ct);
+    }
+    public async Task<HistoryResult> ReadWindow(int actor, int id, DateTime from, DateTime until, CancellationToken ct)
+    {
+        if (!await visibility.VisibleVehicles(actor).AnyAsync(v => v.Id == id, ct)) throw new ManagementException(404, "Транспорт не знайдено або він недоступний.");
+        var page = await positions.ReadHistoryAsync(id, from, until, ct);
         if (!await visibility.VisibleVehicles(actor).AnyAsync(v => v.Id == id, ct)) throw new ManagementException(404, "Транспорт більше недоступний.");
         if (page.HasMore) throw new ManagementException(422, "За цей період понад 100 000 позицій. Скоротіть період: неповний трек не відображається.");
         return Analyze(page.Points);

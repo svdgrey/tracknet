@@ -6,7 +6,7 @@ using TrackNet.Data;
 
 namespace TrackNet.Api.Monitoring;
 
-public sealed record ReportVehicle(int Id, string Name, string? LicenseNo, string? Brand, string? Type, string? Motorcade);
+public sealed record ReportVehicle(int Id, string Name, string? LicenseNo, string? Brand, string? Type, string? Motorcade, string? WorkTime = null, string? Dept = null);
 public sealed record ReportZone(int Id, string Name);
 public sealed record ReportEvent(ReportVehicle Vehicle, ZoneEvent Event);
 public sealed record ReportTotal(ReportVehicle Vehicle, int Entries, int Exits, int Observations, int Points, int InvalidPoints, int Gaps);
@@ -22,7 +22,7 @@ public sealed class GeozoneReport(TrackNetDbContext db, VehicleReader visibility
         return parts.Select(int.Parse).Distinct().Order().ToArray();
     }
     public IQueryable<ReportVehicle> Vehicles(int actor, int[] ids) => visibility.VisibleVehicles(actor).Where(v => ids.Contains(v.Id)).OrderBy(v => v.Id)
-        .Select(v => new ReportVehicle(v.Id, v.Name, v.LicenseNo, v.Brand == null ? null : v.Brand.Value, v.Type == null ? null : v.Type.Value, v.Motorcade == null ? null : v.Motorcade.Value));
+        .Select(v => new ReportVehicle(v.Id, v.Name, v.LicenseNo, v.Brand == null ? null : v.Brand.Value, v.Type == null ? null : v.Type.Value, v.Motorcade == null ? null : v.Motorcade.Value, v.DriverWorkTime, v.Dept == null ? null : v.Dept.Value));
     public async Task<GeozoneReportData> Read(int actor, string from, string to, int[] vehicleIds, int[] zoneIds, CancellationToken ct)
     {
         HistoryReader.Range(from, to);

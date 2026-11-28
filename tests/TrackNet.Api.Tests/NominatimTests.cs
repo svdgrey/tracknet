@@ -9,6 +9,22 @@ namespace TrackNet.Api.Tests;
 public sealed class NominatimTests
 {
     public const string Response = """[{"display_name":"Хрещатик, Київ","lat":"50.45","lon":"30.52"}]""";
+    [Fact]
+    public async Task ReportLocationsCacheAddressesAndFallBackWithoutCallingPublicService()
+    {
+        var calls = 0;
+        var resolver = new TrackNet.Api.Monitoring.ReportLocations(Client(request => {
+            calls++; Assert.Contains("/reverse?", request.RequestUri!.OriginalString); Assert.Contains("lat=0&lon=0", request.RequestUri.OriginalString);
+            return new(HttpStatusCode.OK) { Content = new StringContent("{\"display_name\":\"Place\"}") };
+        }));
+        Assert.Equal("Place (0, 0)", await resolver.Resolve("0, 0", default));
+        Assert.Equal("Place (0, 0)", await resolver.Resolve("0, 0", default)); Assert.Equal(1, calls);
+        Assert.Null(await Client(_ => throw new Exception(), "https://nominatim.openstreetmap.org").Reverse(0, 0, default));
+        Assert.Null(await Client(_ => new(HttpStatusCode.OK) { Content = new StringContent("[]") }).Reverse(0, 0, default));
+        Assert.Null(await Client(_ => throw new HttpRequestException()).Reverse(0, 0, default));
+        var unavailable = new TrackNet.Api.Monitoring.ReportLocations(Client(_ => { calls++; return new(HttpStatusCode.ServiceUnavailable); }));
+        Assert.Equal("1, 2", await unavailable.Resolve("1, 2", default)); Assert.Equal("3, 4", await unavailable.Resolve("3, 4", default)); Assert.Equal(2, calls);
+    }
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> send) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct) => Task.FromResult(send(request));

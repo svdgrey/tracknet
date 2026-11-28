@@ -2,6 +2,13 @@ import { Routes } from '@angular/router';
 import { authGuard } from './auth/auth.guard';
 
 export const routes: Routes = [
+  { path: 'reports/vehicles-trip-report', data: { view: 'daily' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
+  { path: 'reports/vehicles-period-trip-report', data: { view: 'summary' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
+  { path: 'reports/vehicles-period-trip-stops', data: { view: 'stops' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
+  { path: 'reports/vehicles-period-trip-sadm', data: { view: 'combined' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
+  { path: 'reports/trackers-state-report', redirectTo: 'reports/module-state', pathMatch: 'full' },
+  { path: 'reports/geozone-vehicle-departure-arrival', redirectTo: 'reports/geozones', pathMatch: 'full' },
+  { path: 'reports/geozone-vehicle-stops', redirectTo: 'reports/geozone-stops', pathMatch: 'full' },
   { path: 'reports/module-state', canActivate: [authGuard], loadComponent: () => import('./reports/module-state-report').then(m => m.ModuleStateReportPage) },
   { path: 'reports/geozone-stops', canActivate: [authGuard], loadComponent: () => import('./reports/geozone-stop-report').then(m => m.GeozoneStopReportPage) },
   { path: 'reports/trips', canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },

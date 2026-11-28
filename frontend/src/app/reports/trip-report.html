@@ -5,12 +5,12 @@
   </div></header>
   @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/reports/geozones">Звіти по геозонах</a><a routerLink="/reports/trips">Поїздки і стоянки</a><a routerLink="/reports/module-state">Стан GPS-модулів</a><a routerLink="/reports/geozone-stops">Стоянки в геозонах</a><a routerLink="/">Головна</a></nav> }
   <main class="layout-main"><div class="layout-content"><section class="card">
-    <h1>Звіт по поїздках і стоянках</h1>
+    <h1>{{ title() }}</h1>
     <div class="report-controls">
       <aside aria-label="Вибір транспорту"><h2>Транспорт</h2><label><input type="checkbox" [checked]="vehicles().length > 0 && vehicleIds().length === vehicles().length" (change)="all($any($event.target).checked)">Увесь доступний транспорт</label>
         @for (vehicle of vehicles(); track vehicle.id) { <label><input type="checkbox" [checked]="vehicleIds().includes(vehicle.id)" (change)="toggle(vehicle.id, $any($event.target).checked)">{{ vehicle.name }}</label> }
       </aside>
-      <div class="parameters"><div class="ui-tabview-nav" role="tablist"><button role="tab" [attr.aria-selected]="mode() === 'day'" [class.active]="mode() === 'day'" (click)="setMode('day')">День</button><button role="tab" [attr.aria-selected]="mode() === 'period'" [class.active]="mode() === 'period'" (click)="setMode('period')">Період</button></div>
+      <div class="parameters"><label>Вид звіту<select class="ui-inputtext" [value]="view()" (change)="setView($any($event.target).value)"><option value="combined">Поїздки і стоянки</option><option value="daily">Добовий звіт по транспорту</option><option value="summary">Зведений звіт по транспорту</option><option value="stops">Стоянки</option></select></label><div class="ui-tabview-nav" role="tablist"><button role="tab" [attr.aria-selected]="mode() === 'day'" [class.active]="mode() === 'day'" (click)="setMode('day')">День</button><button role="tab" [disabled]="view() === 'daily'" [attr.aria-selected]="mode() === 'period'" [class.active]="mode() === 'period'" (click)="setMode('period')">Період</button></div>
         <div class="toolbar"><label>{{ mode() === 'day' ? 'Дата' : 'Час початку' }}<input class="ui-inputtext" type="date" [value]="from()" (change)="setDate('from', $any($event.target).value)"></label>
           @if (mode() === 'period') { <label>Час закінчення<input class="ui-inputtext" type="date" [value]="to()" (change)="setDate('to', $any($event.target).value)"></label> }
         </div>
@@ -24,11 +24,19 @@
       <p class="totals">Поїздки: {{ trips() }} · Стоянки: {{ stops() }}</p>
       <p>Рух &gt; 4 км/год, початок поїздки — від 60 с; стоянка — понад 5 хв. Короткі зупинки входять у поїздку. Перерви GPS понад 15 хв не є стоянками. Невідомі межі не продовжуються до початку або кінця дня. Короткий рух може не утворити поїздку.</p>
       @if (warning()) { <p class="notice">Є пропуски або некоректні GPS-дані. Тривалість і пробіг охоплюють лише наявні спостереження.</p> }
+      @if (isSummary()) {
+        <p>Добовий звіт враховує поточний робочий графік; зведений — увесь обраний період. Інтервал включає початок і не включає кінець. Адреси — за поточними даними Nominatim; за відсутності адреси показано координати.</p>
+        <div class="report-table"><table aria-label="Зведення транспорту"><thead><tr><th>Транспорт / держ. номер</th><th>Марка / тип</th><th>Автоколона / зміна</th><th>Робочий графік</th><th>Інтервал розрахунку</th><th>Початок (GPS)</th><th>Місце початку</th><th>Кінець (GPS)</th><th>Місце кінця</th><th>Пробіг, км</th></tr></thead><tbody>
+        @for (row of result.summary; track row.vehicle.id) { <tr><td>{{ row.vehicle.name }} {{ row.vehicle.licenseNo }}</td><td>{{ row.vehicle.brand }} / {{ row.vehicle.type }}</td><td>{{ row.vehicle.motorcade }} / {{ row.vehicle.dept }}</td><td>{{ row.vehicle.workTime || 'Весь день' }}</td><td>{{ time(row.windowFrom) }} — {{ time(row.windowUntil) }}</td><td>{{ row.begin ? time(row.begin) : 'Поїздок не виявлено' }}</td><td>{{ row.beginLocation }}</td><td>{{ time(row.end) }}</td><td>{{ row.endLocation }}</td><td>{{ km(row.distanceMeters) }}</td></tr> }
+        </tbody></table></div>
+      } @else {
+      @if (view() === 'stops') { <p>Адреси — за поточними даними Nominatim; за відсутності адреси показано координати.</p> }
       <div class="report-table"><table aria-label="Поїздки і стоянки"><thead><tr><th>Транспорт / держ. номер</th><th>Подія</th><th>Початок (GPS)</th><th>Кінець (GPS)</th><th>Тривалість</th><th>Пробіг, км</th><th>Координати початку</th><th>Межі спостереження</th></tr></thead><tbody>
-        @for (row of result.rows; track $index) { <tr><td>{{ row.vehicle.name }} {{ row.vehicle.licenseNo }}</td><td>{{ label(row.kind) }}</td><td>{{ time(row.begin) }}</td><td>{{ time(row.end) }}</td><td>{{ duration(row.durationSeconds) }}</td><td>{{ km(row.distanceMeters) }}</td><td>{{ row.latitude }}, {{ row.longitude }}</td><td>{{ bounds(row) }}</td></tr> }
+        @for (row of result.rows; track $index) { <tr><td>{{ row.vehicle.name }} {{ row.vehicle.licenseNo }}</td><td>{{ label(row.kind) }}</td><td>{{ time(row.begin) }}</td><td>{{ time(row.end) }}</td><td>{{ duration(row.durationSeconds) }}</td><td>{{ km(row.distanceMeters) }}</td><td>{{ row.location || (row.latitude + ', ' + row.longitude) }}</td><td>{{ bounds(row) }}</td></tr> }
         @empty { <tr><td colspan="8">Подій за цей період немає.</td></tr> }
       </tbody></table></div>
-      <h2>Підсумки</h2><div class="report-table"><table aria-label="Підсумки"><thead><tr><th>Транспорт</th><th>Поїздки</th><th>Стоянки</th><th>Час поїздок</th><th>Час стоянок</th><th>Пробіг, км</th><th>GPS-позиції</th><th>Некоректні / розриви</th></tr></thead><tbody>@for (total of result.totals; track total.vehicle.id) { <tr><td>{{ total.vehicle.name }}</td><td>{{ total.trips }}</td><td>{{ total.stops }}</td><td>{{ duration(total.tripSeconds) }}</td><td>{{ duration(total.stopSeconds) }}</td><td>{{ km(total.distanceMeters) }}</td><td>{{ total.points }}</td><td>{{ total.invalidPoints }} / {{ total.gaps }}</td></tr> }</tbody></table></div>
+      }
+      <h2>Підсумки</h2><p>Середня швидкість — середнє за коректними GPS-точками, включно з нульовою швидкістю.</p><div class="report-table"><table aria-label="Підсумки"><thead><tr><th>Транспорт</th><th>Поїздки</th><th>Стоянки</th><th>Час поїздок</th><th>Час стоянок</th><th>Пробіг, км</th><th>GPS-позиції</th><th>Некоректні / розриви</th><th>Середня швидкість GPS, км/год</th><th>Максимальна швидкість, км/год</th></tr></thead><tbody>@for (total of result.totals; track total.vehicle.id) { <tr><td>{{ total.vehicle.name }}</td><td>{{ total.trips }}</td><td>{{ total.stops }}</td><td>{{ duration(total.tripSeconds) }}</td><td>{{ duration(total.stopSeconds) }}</td><td>{{ km(total.distanceMeters) }}</td><td>{{ total.points }}</td><td>{{ total.invalidPoints }} / {{ total.gaps }}</td><td>{{ total.averageSpeed?.toFixed(1) ?? 'Невідомо' }}</td><td>{{ total.maxSpeed ?? 'Невідомо' }}</td></tr> }</tbody></table></div>
     </section> }
   </section></div></main>
 </div></div>

@@ -10,6 +10,24 @@ public sealed record AddressResult(string Name, double Lat, double Lng);
 
 public sealed class NominatimClient(HttpClient http, IConfiguration configuration)
 {
+    public async Task<string?> Reverse(decimal latitude, decimal longitude, CancellationToken ct)
+    {
+        if (!Uri.TryCreate(configuration["Geocoding:BaseUrl"], UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https") ||
+            !string.IsNullOrEmpty(endpoint.UserInfo) || !string.IsNullOrEmpty(endpoint.Query) || !string.IsNullOrEmpty(endpoint.Fragment) ||
+            endpoint.Host.Equals("nominatim.openstreetmap.org", StringComparison.OrdinalIgnoreCase)) return null;
+        var url = new Uri(endpoint.AbsoluteUri.TrimEnd('/') + FormattableString.Invariant($"/reverse?format=jsonv2&accept-language=uk&lat={latitude}&lon={longitude}"));
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct); timeout.CancelAfter(TimeSpan.FromSeconds(2));
+        try
+        {
+            using var response = await http.GetAsync(url, timeout.Token);
+            if (!response.IsSuccessStatusCode) return null;
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(timeout.Token));
+            if (!document.RootElement.TryGetProperty("display_name", out var value) || value.ValueKind != JsonValueKind.String) return null;
+            var name = value.GetString(); return string.IsNullOrWhiteSpace(name) || name.Length > 1000 ? null : name;
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        catch (Exception ex) when (ex is HttpRequestException or JsonException or InvalidOperationException) { return null; }
+    }
     public async Task<AddressResult[]> Search(AddressQuery input, CancellationToken ct)
     {
         var query = input.Query?.Trim();
