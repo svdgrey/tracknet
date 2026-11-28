@@ -59,3 +59,18 @@ test('denied address request clears both the history and previously loaded addre
   await page.locator('app-history').getByLabel('Дата',{exact:true}).fill('2026-11-23');
   await expect(page.locator('app-history')).toHaveCount(0);await expect(page.locator('.history-track')).toHaveCount(0);
 });
+
+test('only newest day starts open; expanding loads addresses once and preserves track selection',async({page})=>{
+  await setup(page);const calls=[];
+  const older=structuredClone(result.trips[0]);older.id=2;older.begin=older.begin.replace('28T','27T');older.end=older.end.replace('28T','27T');older.points.forEach(p=>p.time=p.time.replace('28T','27T'));
+  await page.route('**/api/monitoring/vehicles/1/history?*',r=>r.fulfill({json:{...result,trips:[older,result.trips[0]]}}));
+  await page.route('**/api/monitoring/vehicles/1/history/address?*',r=>{const time=new URL(r.request().url()).searchParams.get('time');calls.push(time);return r.fulfill({json:{address:'Адреса '+time}});});
+  await page.getByRole('tab',{name:'Период',exact:true}).click();
+  const days=page.locator('app-history details');await expect(days).toHaveCount(2);
+  await expect(days.nth(0).locator('summary')).toContainText('28.11.2026 (суббота)');await expect(days.nth(1).locator('summary')).toContainText('27.11.2026 (пятница)');
+  await expect(days.nth(0)).toHaveAttribute('open','');await expect(days.nth(1)).not.toHaveAttribute('open');await expect.poll(()=>calls.length).toBe(2);expect(calls.every(t=>t.startsWith('2026-11-28'))).toBe(true);
+  await days.nth(1).locator('summary').click();await expect(days.nth(1).locator('.event-text').first()).toContainText('Адреса 2026-11-27');expect(calls.length).toBe(4);
+  await days.nth(1).locator('summary').click();await expect(days.nth(1)).not.toHaveAttribute('open');await days.nth(1).locator('summary').press('Enter');await expect(days.nth(1)).toHaveAttribute('open','');expect(calls.length).toBe(4);
+  await expect(days.nth(1).getByRole('checkbox',{name:'Поїздка 2',exact:true})).toBeChecked();await expect(page.locator('.history-track')).toHaveCount(1);
+  await page.screenshot({path:'.local/screenshots/history-days.png'});
+});

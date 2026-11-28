@@ -22,7 +22,7 @@
       @if (!value.pointCount) {<p role="status">За цей період позицій немає.</p>}
       @else if (!value.trips.length) {<p role="status">Поїздок за заданими критеріями не знайдено.</p>}
       <div class="timeline">@for (entry of days(); track entry.date) {
-        <details open><summary><input type="checkbox" [attr.aria-label]="'Усі поїздки '+entry.date" [checked]="dayChecked(entry.trips)" (click)="$event.stopPropagation()" (change)="toggleDay(entry.trips)">{{entry.date}}<span class="material-icons" aria-hidden="true">keyboard_arrow_down</span></summary>
+        <details [open]="expandedDays().includes(entry.date)" ><summary tabindex="0" (keydown)="dayKey($event,entry.date)" (click)="$event.preventDefault(); expandDay(entry.date,!expandedDays().includes(entry.date))"><input type="checkbox" [attr.aria-label]="'Усі поїздки '+entry.date" [checked]="dayChecked(entry.trips)" (click)="$event.stopPropagation()" (change)="toggleDay(entry.trips)">{{dayLabel(entry.date)}}<span class="material-icons" aria-hidden="true">keyboard_arrow_down</span></summary>
           @for (trip of entry.trips; track trip.id) {
             <div class="trip">
               <div class="timeline-row"><label><input type="checkbox" [attr.aria-label]="'Поїздка '+trip.id" [checked]="checked().includes(trip.id)" (change)="toggle(trip)"></label>

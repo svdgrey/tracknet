@@ -32,7 +32,7 @@ test('day and period history render tracks and trips, survive refresh and clear 
   await panel.getByLabel('По', { exact: true }).fill('2001-12-16');
   await expect(panel.locator('.trip')).toHaveCount(3);
   await expect(page.locator('.history-track')).toHaveCount(2);
-  await expect(panel.locator('summary')).toContainText(['2001-12-16', '2001-12-15']);
+  await expect(panel.locator('summary')).toContainText(['16.12.2001 (воскресенье)', '15.12.2001 (суббота)']);
   await page.screenshot({ path: '.local/screenshots/history-desktop.png', fullPage: true });
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);

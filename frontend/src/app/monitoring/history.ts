@@ -42,6 +42,20 @@ export class HistoryPanel {
   readonly loading = signal(false);
   readonly error = signal('');
   readonly result = signal<Result | null>(null);
+  readonly expandedDays = signal<string[]>([]);
+  private addressQueue = { generation: 0, times: [] as string[], pending: new Set<string>(), active: 0 };
+  private readonly weekday = new Intl.DateTimeFormat('ru', { weekday: 'long', timeZone: 'UTC' });
+  dayLabel(date: string): string { return `${date.slice(8,10)}.${date.slice(5,7)}.${date.slice(0,4)} (${this.weekday.format(new Date(date+'T00:00:00Z'))})`; }
+  dayKey(event: KeyboardEvent, date: string): void {
+    if(event.target===event.currentTarget && ['Enter',' '].includes(event.key)) {
+      event.preventDefault();this.expandDay(date,!this.expandedDays().includes(date));
+    }
+  }
+  expandDay(date: string, open: boolean): void {
+    if(this.expandedDays().includes(date)===open)return;
+    this.expandedDays.update(days => open ? [...new Set([...days,date])] : days.filter(day=>day!==date));
+    if(open) this.loadAddresses(this.days().find(day=>day.date===date)?.trips ?? []);
+  }
   readonly addresses = signal<Record<string,string | null>>({});
   readonly full = signal(true);
   readonly checked = signal<number[]>([]);
@@ -65,7 +79,7 @@ export class HistoryPanel {
     effect(() => { this.draw(this.paths()); });
     this.destroyRef.onDestroy(() => { ++this.generation; this.cancel.next(); this.cancel.complete(); this.layer?.remove(); });
   }
-  clear(): void { ++this.generation; this.cancel.next(); this.loading.set(false); this.result.set(null); this.addresses.set({}); this.error.set(''); this.layer?.clearLayers(); }
+  clear(): void { ++this.generation; this.cancel.next(); this.loading.set(false); this.result.set(null); this.addresses.set({}); this.expandedDays.set([]); this.addressQueue={generation:this.generation,times:[],pending:new Set<string>(),active:0}; this.error.set(''); this.layer?.clearLayers(); }
   changeMode(mode: 'day' | 'period'): void { if(this.mode()===mode)return;this.mode.set(mode);void this.load(); }
   changeDate(field: 'day'|'from' | 'to', value: string): void { this[field].set(value);void this.load(); }
   tabKey(event:KeyboardEvent):void {if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();this.changeMode(event.key==='Home'?'day':event.key==='End'?'period':this.mode()==='day'?'period':'day');(event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(`[data-mode="${this.mode()}"]`)?.focus();}}
@@ -79,7 +93,7 @@ export class HistoryPanel {
       const value = await firstValueFrom(this.http.get<Result>(`/api/monitoring/vehicles/${id}/history`, { params: { from, to } }).pipe(timeout(40000), takeUntil(this.cancel), takeUntilDestroyed(this.destroyRef)));
       if (generation !== this.generation) return;
       this.full.set(true); this.checked.set(value.trips.map(t => t.id)); this.result.set(value); this.fitPaths(value.tracks);
-      void this.loadAddresses(value.trips, id, generation);
+      const first=this.days()[0]; if(first) this.expandDay(first.date,true);
     } catch (error) {
       if (generation !== this.generation) return;
       this.error.set(error instanceof HttpErrorResponse ? error.error?.message ?? (error.status === 403 ? 'Недостатньо прав для перегляду історії.' : error.status === 404 ? 'Транспорт більше недоступний.' : 'Не вдалося завантажити історію. Повторіть спробу.') : 'Не вдалося завантажити історію. Повторіть спробу.');
@@ -87,25 +101,35 @@ export class HistoryPanel {
     } finally { if (generation === this.generation) this.loading.set(false); }
   }
   toggle(trip: Trip): void { this.full.set(false); this.checked.update(ids => ids.includes(trip.id) ? ids.filter(id => id !== trip.id) : [...ids, trip.id]); }
-  private async loadAddresses(trips:Trip[],id:number,generation:number):Promise<void> {
-    const times=[...new Set(trips.flatMap(t=>t.points.length?[t.points[0].time,t.points.at(-1)!.time]:[]))];
+  private loadAddresses(trips:Trip[]):void {
+    const queue=this.addressQueue;
+    for(const trip of trips) for(const point of [trip.points[0],trip.points.at(-1)]) {
+      if(!point || this.addresses()[point.time] != null || queue.pending.has(point.time))continue;
+      queue.pending.add(point.time);queue.times.push(point.time);
+    }
+    const id=this.vehicle().id;
     const worker=async()=>{
-      while(generation===this.generation && times.length){
-        const time=times.shift()!;
-        try {
-          const value=await firstValueFrom(this.http.get<{address:string|null}>(`/api/monitoring/vehicles/${id}/history/address`,{params:{time}}).pipe(timeout(40000),takeUntil(this.cancel),takeUntilDestroyed(this.destroyRef)));
-          if(generation!==this.generation)return;
-          this.addresses.update(values=>({...values,[time]:value.address}));
-        } catch(error) {
-          if(generation!==this.generation)return;
-          if(error instanceof HttpErrorResponse && [401,403,404].includes(error.status)){
-            this.clear();this.error.set('Транспорт або історія більше недоступні.');this.accessLost.emit();return;
-          }
-          this.addresses.update(values=>({...values,[time]:null}));
+      queue.active++;
+      try {
+        while(queue.generation===this.generation && queue.times.length){
+          const time=queue.times.shift()!;
+          const visible=this.days().some(day=>this.expandedDays().includes(day.date) && day.trips.some(trip=>trip.points[0]?.time===time || trip.points.at(-1)?.time===time));
+          if(!visible){queue.pending.delete(time);continue;}
+          try {
+            const value=await firstValueFrom(this.http.get<{address:string|null}>(`/api/monitoring/vehicles/${id}/history/address`,{params:{time}}).pipe(timeout(40000),takeUntil(this.cancel),takeUntilDestroyed(this.destroyRef)));
+            if(queue.generation!==this.generation)return;
+            this.addresses.update(values=>({...values,[time]:value.address}));
+          } catch(error) {
+            if(queue.generation!==this.generation)return;
+            if(error instanceof HttpErrorResponse && [401,403,404].includes(error.status)){
+              this.clear();this.error.set('Транспорт або історія більше недоступні.');this.accessLost.emit();return;
+            }
+            this.addresses.update(values=>({...values,[time]:null}));
+          } finally {queue.pending.delete(time);}
         }
-      }
+      } finally {queue.active--;}
     };
-    await Promise.all([worker(),worker()]);
+    while(queue.active<2 && queue.times.length)void worker();
   }
   dayChecked(trips:Trip[]):boolean {return trips.length>0 && trips.every(t=>this.checked().includes(t.id));}
   toggleDay(trips:Trip[]):void {const remove=this.dayChecked(trips);this.full.set(false);this.checked.update(ids=>{const next=new Set(ids);for(const trip of trips)if(remove)next.delete(trip.id);else next.add(trip.id);return [...next];});}
