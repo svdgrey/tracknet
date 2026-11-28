@@ -1,0 +1,52 @@
+<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
+  <header class="topbar clearfix">
+    <div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div>
+    <div class="topbar-right">
+      <button id="menu-button" type="button" aria-label="Меню" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"><i></i></button>
+      <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="logout()"><span class="ui-button-text">Вийти</span></button></div>
+    </div>
+  </header>
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/vehicles">Керування транспортом</a><a routerLink="/users">Керування користувачами</a><a routerLink="/">Головна</a></nav> }
+  <main class="layout-main"><div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card card-w-title">
+    <h1>Керування транспортом</h1>
+    <div class="ui-tabview ui-widget ui-widget-content ui-corner-all ui-tabview-top">
+      <div class="ui-tabview-nav ui-widget-header ui-corner-all" role="tablist" aria-label="Керування транспортом">
+        <button id="vehicles-tab" role="tab" aria-controls="vehicles-panel" [attr.aria-selected]="tab() === 'vehicles'" [class.active]="tab() === 'vehicles'" (click)="tab.set('vehicles')">Транспорт</button>
+        <button id="groups-tab" role="tab" aria-controls="groups-panel" [attr.aria-selected]="tab() === 'groups'" [class.active]="tab() === 'groups'" (click)="tab.set('groups')">Групи транспорту</button>
+      </div>
+      <div class="ui-tabview-panels"><div class="ui-tabview-panel ui-widget-content" role="tabpanel" [id]="tab() === 'vehicles' ? 'vehicles-panel' : 'groups-panel'" [attr.aria-labelledby]="tab() === 'vehicles' ? 'vehicles-tab' : 'groups-tab'" [attr.aria-busy]="loading()">
+        <div class="toolbar">
+          @if (tab() === 'vehicles') {
+            <label class="search">Пошук<input type="search" class="ui-inputtext ui-widget ui-state-default ui-corner-all" placeholder="Введіть тег для пошуку" maxlength="200" [value]="search()" (input)="search.set($any($event.target).value)"></label>
+            <label>Група<select aria-label="Група транспорту" class="ui-inputtext ui-widget" [disabled]="loading()" (change)="selectGroup($any($event.target).value === '' ? null : +$any($event.target).value)"><option value="" [selected]="groupId() === null">Усі доступні</option>@for (group of groups(); track group.id) { <option [value]="group.id" [selected]="groupId() === group.id">{{ group.name }}</option> }</select></label>
+          }
+          <button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button>
+        </div>
+        @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
+        @if (loading()) { <p role="status">Завантаження…</p> }
+        @if (!loading() && !error()) {
+          @if (tab() === 'vehicles') {
+            <div class="ui-datatable ui-widget"><div class="table-scroll" tabindex="0" role="region" aria-label="Список транспорту">
+              <table class="vehicles-table" aria-label="Транспорт"><thead class="ui-datatable-thead"><tr>
+                @for (column of columns; track column.key) { <th scope="col" [attr.aria-sort]="sortColumn() === column.key ? (descending() ? 'descending' : 'ascending') : 'none'"><button (click)="sort(column.key)">{{ column.label }} @if (sortColumn() === column.key) { <span aria-hidden="true">{{ descending() ? '▾' : '▴' }}</span> }</button></th> }
+              </tr></thead><tbody class="ui-datatable-data ui-widget-content">
+                @for (row of filteredVehicles(); track row.id) { <tr tabindex="0" [class.ui-state-highlight]="selectedVehicle() === row.id" [attr.aria-selected]="selectedVehicle() === row.id" (click)="selectedVehicle.set(row.id)" (keydown.enter)="selectedVehicle.set(row.id)" (keydown.space)="$event.preventDefault(); selectedVehicle.set(row.id)">
+                  @for (column of columns; track column.key) { <td>{{ row[column.key] ?? '—' }}</td> }
+                </tr> } @empty { <tr><td colspan="8">{{ search().trim() ? 'За вашим запитом нічого не знайдено.' : 'Немає доступного транспорту.' }}</td></tr> }
+              </tbody></table>
+            </div></div>
+            <p class="count" role="status">Транспорт: {{ filteredVehicles().length }} @if (groupId() !== null) { · {{ selectedGroupName() }} }</p>
+          } @else {
+            <div class="ui-datatable ui-widget"><div class="table-scroll" tabindex="0" role="region" aria-label="Список груп транспорту">
+              <table aria-label="Групи транспорту"><thead class="ui-datatable-thead"><tr><th scope="col" [attr.aria-sort]="groupsDescending() ? 'descending' : 'ascending'"><button (click)="groupsDescending.set(!groupsDescending())">Им'я группы <span aria-hidden="true">{{ groupsDescending() ? '▾' : '▴' }}</span></button></th></tr></thead>
+                <tbody class="ui-datatable-data ui-widget-content">@for (group of sortedGroups(); track group.id) {
+                  <tr tabindex="0" [class.ui-state-highlight]="selectedGroup() === group.id" [attr.aria-selected]="selectedGroup() === group.id" (click)="selectedGroup.set(group.id)" (dblclick)="selectGroup(group.id)" (keydown.enter)="selectGroup(group.id)" (keydown.space)="$event.preventDefault(); selectedGroup.set(group.id)"><td>{{ group.name }}</td></tr>
+                } @empty { <tr><td>Немає доступних груп транспорту.</td></tr> }</tbody>
+              </table>
+            </div><div class="ui-datatable-footer ui-widget-header"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="selectGroup(selectedGroup())"><span class="ui-button-text">Переглянути транспорт</span></button></div></div>
+          }
+        }
+      </div></div>
+    </div>
+  </section></div></div></div></main>
+</div></div>

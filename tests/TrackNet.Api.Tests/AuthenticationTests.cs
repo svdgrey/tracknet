@@ -70,6 +70,10 @@ public sealed class AuthenticationTests
     [InlineData("/api/auth/me")]
     [InlineData("/api/system")]
     [InlineData("/api/auth/csrf")]
+    [InlineData("/api/vehicles")]
+    [InlineData("/api/vehicles/1")]
+    [InlineData("/api/vehicle-groups")]
+    [InlineData("/api/vehicle-groups/1/vehicles")]
     public async Task AnonymousRequestsGet401NotHtmlRedirect(string path)
     {
         await using var factory = Create(new Directory());
@@ -107,6 +111,17 @@ public sealed class AuthenticationTests
         forged.DefaultRequestHeaders.Add("Cookie", "tracknet-session=forged");
         foreach (var client in new[] { expired, unlinked, forged })
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task AdminRoleWithoutVehicleViewRightCannotReadTransport()
+    {
+        var directory = new Directory();
+        directory.User = directory.User! with { Role = "ROLE_ADMIN" };
+        await using var factory = Create(directory);
+        using var client = Client(factory);
+        foreach (var path in new[] { "/api/vehicles", "/api/vehicles/1", "/api/vehicle-groups", "/api/vehicle-groups/1/vehicles" })
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
     }
 
     [Fact]

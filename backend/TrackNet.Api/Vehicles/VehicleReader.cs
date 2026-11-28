@@ -1,0 +1,54 @@
+using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
+using TrackNet.Data;
+using TrackNet.Data.Entities;
+
+namespace TrackNet.Api.Vehicles;
+
+public sealed record VehicleRow(int Id, string Name, string? Module, string? Type, string? Brand,
+    string? LicenseNo, string? Motorcade, string? Dept, string? Area);
+public sealed record VehicleGroupRow(int Id, string Name);
+
+public sealed class VehicleReader(TrackNetDbContext db)
+{
+    // The flag comes from the current database profile, never a client-supplied role or group id.
+    private IQueryable<Principal> SystemUsers(int userId) => db.Principals.Where(p => p.Id == userId && p.Enabled && p.Group != null && p.Group.System);
+
+    public IQueryable<VehicleGroup> VisibleGroups(int userId)
+    {
+        var system = SystemUsers(userId);
+        return db.VehicleGroups.AsNoTracking().Where(g => system.Any() ||
+            db.VehicleGroupVisibilities.Any(access => access.UserId == userId && access.VehicleGroupId == g.Id));
+    }
+
+    public IQueryable<Vehicle> VisibleVehicles(int userId)
+    {
+        var system = SystemUsers(userId);
+        return db.Vehicles.AsNoTracking().Where(v => system.Any() ||
+            db.VehicleVisibilities.Any(access => access.UserId == userId && access.VehicleId == v.Id) ||
+            db.VehicleGroupLinks.Any(link => link.VehicleId == v.Id && db.VehicleGroupVisibilities.Any(access =>
+                access.UserId == userId && access.VehicleGroupId == link.GroupId)));
+    }
+
+    private static readonly Expression<Func<Vehicle, VehicleRow>> Projection = v => new(v.Id, v.Name,
+        v.Module == null ? null : v.Module.SerialNo, v.Type == null ? null : v.Type.Value,
+        v.Brand == null ? null : v.Brand.Value, v.LicenseNo, v.Motorcade == null ? null : v.Motorcade.Value,
+        v.Dept == null ? null : v.Dept.Value, v.Area == null ? null : v.Area.Value);
+
+    public Task<VehicleRow[]> List(int userId, int? groupId, CancellationToken ct)
+    {
+        var vehicles = VisibleVehicles(userId);
+        var groups = VisibleGroups(userId);
+        if (groupId.HasValue)
+            vehicles = vehicles.Where(v => groups.Any(g => g.Id == groupId.Value) &&
+                db.VehicleGroupLinks.Any(link => link.VehicleId == v.Id && link.GroupId == groupId.Value));
+        // EXISTS instead of joining access tables: duplicate links must not duplicate vehicles.
+        return vehicles.OrderBy(v => v.Name).ThenBy(v => v.Id).Select(Projection).ToArrayAsync(ct);
+    }
+
+    public Task<VehicleRow?> Find(int userId, int id, CancellationToken ct) =>
+        VisibleVehicles(userId).Where(v => v.Id == id).Select(Projection).SingleOrDefaultAsync(ct);
+
+    public Task<VehicleGroupRow[]> Groups(int userId, CancellationToken ct) => VisibleGroups(userId)
+        .OrderBy(g => g.Name).ThenBy(g => g.Id).Select(g => new VehicleGroupRow(g.Id, g.Name)).ToArrayAsync(ct);
+}
