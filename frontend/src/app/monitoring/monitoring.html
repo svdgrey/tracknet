@@ -1,0 +1,25 @@
+<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
+  <header class="topbar clearfix"><div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div><div class="topbar-right">
+    <button id="menu-button" type="button" aria-label="Меню" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"><i></i></button>
+    <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="logout()"><span class="ui-button-text">Вийти</span></button></div>
+  </div></header>
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/vehicles">Керування транспортом</a><a routerLink="/modules">GPS-модулі</a><a routerLink="/users">Керування користувачами</a><a routerLink="/">Головна</a></nav> }
+  <main class="layout-main"><div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card monitoring">
+    <div class="map-toolbar"><h1>Моніторинг</h1><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!located().length" (click)="fit()"><span class="ui-button-text">Показати всі</span></button><span class="note">Останні дані з бази · оновлення кожні 30 с</span></div>
+    @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
+    @if (tileError()) { <p class="tile-message" role="status">Підкладка карти недоступна. Координати транспорту залишаються у списку.</p> }
+    <div class="split-box">
+      <aside class="enterprise-tree" aria-label="Транспорт і групи">
+        <label class="search">Пошук<input type="search" class="ui-inputtext ui-widget" placeholder="Назва або номер" [value]="search()" (input)="search.set($any($event.target).value); selectedId.set(null)"></label>
+        <div class="groups"><button [class.active]="group() === null" (click)="selectGroup(null)">Увесь транспорт <span class="count-box">{{ snapshot().vehicles.length }}</span></button>
+          @for (item of snapshot().groups; track item.id) { <button [class.active]="group() === item.id" (click)="selectGroup(item.id)">▸ {{ item.name }} <span class="count-box">{{ count(item.id) }}</span></button> }
+        </div>
+        <div class="vehicle-tree" role="list" aria-label="Доступний транспорт">@for (vehicle of filtered(); track vehicle.id) {
+          <div role="listitem"><button class="vehicle" [class.active]="selectedId() === vehicle.id" (click)="select(vehicle)"><span class="state-dot" [class]="'state-dot ' + color(vehicle)"></span>{{ vehicle.name }}<small>{{ vehicle.licenseNo || '' }} · {{ hasPosition(vehicle) ? timestamp(vehicle.latestPosTime) : 'Немає координат' }}</small></button></div>
+        } @empty { <p role="status">{{ loading() ? 'Завантаження…' : 'Немає доступного транспорту за цим запитом.' }}</p> }</div>
+      </aside>
+      <div class="map-container"><div #map class="leaflet-map" role="region" aria-label="Карта транспорту"></div></div>
+    </div>
+    @if (selected(); as vehicle) { <section class="position-card" aria-label="Остання позиція"><button class="close" aria-label="Закрити картку" (click)="selectedId.set(null)">×</button><h2>{{ vehicle.name }}</h2><p>Останній стан: <span [class]="color(vehicle)">{{ status(vehicle) }}</span> · Швидкість: {{ vehicle.speed ?? '—' }} км/год</p><p>Позиція: {{ timestamp(vehicle.latestPosTime) }}</p><p>Оновлення модуля: {{ timestamp(vehicle.moduleUpdateTime) }}</p><p>Координати: {{ hasPosition(vehicle) ? vehicle.latitude + ', ' + vehicle.longitude : 'відсутні або некоректні' }} · Напрямок: {{ vehicle.direction ?? '—' }}°</p></section> }
+  </section></div></div></div></main>
+</div></div>

@@ -1,5 +1,16 @@
 param([Parameter(Mandatory)][string] $DatabaseContainer)
 $ErrorActionPreference = 'Stop'
+$deadline = [DateTime]::UtcNow.AddSeconds(45)
+$ready = $false
+do {
+    try {
+        $apiReady = Invoke-WebRequest 'http://localhost:4200/api/auth/me' -SkipHttpErrorCheck -TimeoutSec 2
+        $identityReady = Invoke-WebRequest 'http://localhost:18080/realms/tracknet/.well-known/openid-configuration' -SkipHttpErrorCheck -TimeoutSec 2
+        $ready = $apiReady.StatusCode -eq 401 -and $identityReady.StatusCode -eq 200
+    } catch { $ready = $false }
+    if (-not $ready) { Start-Sleep -Milliseconds 500 }
+} while (-not $ready -and [DateTime]::UtcNow -lt $deadline)
+if (-not $ready) { throw 'Aspire frontend/API/identity are not ready for browser tests.' }
 $info = docker inspect $DatabaseContainer | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0 -or -not ($info[0].Mounts | Where-Object { $_.Name -like 'tracknet.apphost-*-postgres-data' })) { throw 'Only the restored TrackNet container is allowed.' }
 $row = docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -Atc "SELECT row_to_json(u) FROM (SELECT p.username,p.password FROM principal p JOIN user_group g ON g.id=p.group_id WHERE p.enabled AND g.system AND p.password NOT LIKE '!oidc:%' ORDER BY p.id LIMIT 1) u;"

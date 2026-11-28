@@ -115,6 +115,16 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     await expect(memberPage.getByRole('table')).toHaveCount(0);
     expect((await member.request.get(`/api/vehicles/${expected[0].id}`)).status()).toBe(403);
     expect((await member.request.get('/api/modules')).status()).toBe(403);
+    rights.map.view = true;
+    await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
+    const map = await (await member.request.get('/api/monitoring')).json();
+    expect(map.vehicles.map(v => v.id).sort()).toEqual(expected.map(v => v.id).sort());
+    expect(map.groups).toEqual([visibleGroup]);
+    expect(map.memberships.every(m => m.groupId === visibleGroup.id)).toBe(true);
+    expect((await member.request.get('/api/monitoring/config')).status()).toBe(200);
+    rights.map.view = false;
+    await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
+    expect((await member.request.get('/api/monitoring')).status()).toBe(403);
   } finally {
     // Clean up only this test's uniquely named profile and group, even after a partial create.
     const response = await context.request.get('/api/management/users');

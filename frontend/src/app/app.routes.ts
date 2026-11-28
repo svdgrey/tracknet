@@ -5,6 +5,7 @@ export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./auth/login').then(m => m.LoginPage) },
   { path: 'vehicles', canActivate: [authGuard], loadComponent: () => import('./vehicles/vehicles').then(m => m.VehiclesPage) },
   { path: 'modules', canActivate: [authGuard], loadComponent: () => import('./modules/modules').then(m => m.ModulesPage) },
+  { path: 'monitoring', canActivate: [authGuard], loadComponent: () => import('./monitoring/monitoring').then(m => m.MonitoringPage) },
   { path: 'module/:id', canActivate: [authGuard], loadComponent: () => import('./modules/modules').then(m => m.ModulesPage) },
   { path: 'vehicle/:id', canActivate: [authGuard], loadComponent: () => import('./vehicles/vehicle-editor').then(m => m.VehicleEditorPage) },
   { path: 'vehiclegroup/:id', canActivate: [authGuard], loadComponent: () => import('./vehicles/vehicle-editor').then(m => m.VehicleEditorPage), data: { group: true } },

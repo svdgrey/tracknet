@@ -1,0 +1,110 @@
+import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Router, RouterLink } from '@angular/router';
+import { firstValueFrom, timeout } from 'rxjs';
+import * as L from 'leaflet/dist/leaflet-src.esm.js';
+import { AuthService } from '../auth/auth.service';
+
+interface Vehicle { id: number; name: string; licenseNo: string | null; latitude: number | null; longitude: number | null; direction: number | null; speed: number | null; latestPosTime: string | null; imageId: number; moduleState: boolean | null; moduleUpdateTime: string | null }
+interface Snapshot { vehicles: Vehicle[]; groups: { id: number; name: string }[]; memberships: { vehicleId: number; groupId: number }[] }
+
+@Component({ selector: 'app-monitoring', imports: [RouterLink], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss'] })
+export class MonitoringPage {
+  readonly auth = inject(AuthService);
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
+  private readonly canvas = viewChild.required<ElementRef<HTMLDivElement>>('map');
+  readonly menuOpen = signal(false);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  readonly tileError = signal(false);
+  readonly snapshot = signal<Snapshot>({ vehicles: [], groups: [], memberships: [] });
+  readonly search = signal('');
+  readonly group = signal<number | null>(null);
+  readonly selectedId = signal<number | null>(null);
+  readonly selected = computed(() => this.snapshot().vehicles.find(v => v.id === this.selectedId()) ?? null);
+  readonly filtered = computed(() => {
+    const term = this.search().trim().toLocaleLowerCase(), group = this.group(), snapshot = this.snapshot();
+    const members = new Set(snapshot.memberships.filter(m => m.groupId === group).map(m => m.vehicleId));
+    return snapshot.vehicles.filter(v => (group === null || members.has(v.id)) && (!term || `${v.name} ${v.licenseNo ?? ''}`.toLocaleLowerCase().includes(term)));
+  });
+  readonly located = computed(() => this.filtered().filter(v => this.hasPosition(v)));
+  private map?: L.Map;
+  private layer?: L.LayerGroup;
+  private readonly markers = new Map<number, L.Marker>();
+  private disposed = false;
+  private fitted = false;
+  constructor() {
+    effect(() => { const rows = this.located(); this.paint(rows); });
+    afterNextRender(() => { void this.initialize(); });
+    const timer = setInterval(() => { if (!document.hidden) void this.refresh(); }, 30000);
+    const focus = () => { if (!document.hidden) void this.refresh(); };
+    document.addEventListener('visibilitychange', focus);
+    this.destroyRef.onDestroy(() => { this.disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', focus); this.resize?.disconnect(); this.map?.remove(); });
+  }
+  private resize?: ResizeObserver;
+  private async initialize(): Promise<void> {
+    this.map = L.map(this.canvas().nativeElement, { zoomControl: true, fadeAnimation: false }).setView([50.45, 30.52], 11);
+    this.layer = L.layerGroup().addTo(this.map);
+    this.resize = new ResizeObserver(() => { this.map?.invalidateSize({ pan: false }); this.markers.get(this.selectedId() ?? -1)?.getPopup()?.update(); }); this.resize.observe(this.canvas().nativeElement);
+    try {
+      const config = await firstValueFrom(this.http.get<{ tileUrl: string; attribution: string; attributionUrl: string }>('/api/monitoring/config').pipe(timeout(10000), takeUntilDestroyed(this.destroyRef)));
+      if (this.disposed) return;
+      if (config.tileUrl) {
+        const link = document.createElement('a'); link.textContent = config.attribution;
+        if (/^https?:\/\//.test(config.attributionUrl)) { link.href = config.attributionUrl; link.target = '_blank'; link.rel = 'noopener'; }
+        L.tileLayer(config.tileUrl, { maxZoom: 19, attribution: link.outerHTML }).on('tileerror', () => this.tileError.set(true)).addTo(this.map);
+      }
+    } catch { if (!this.disposed) this.tileError.set(true); }
+    if (!this.disposed) await this.refresh();
+  }
+  async refresh(): Promise<void> {
+    if (this.loading() || this.disposed) return;
+    this.loading.set(true); this.error.set('');
+    try {
+      const value = await firstValueFrom(this.http.get<Snapshot>('/api/monitoring').pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
+      if (this.disposed) return;
+      this.snapshot.set(value);
+      if (this.group() !== null && !value.groups.some(g => g.id === this.group())) this.group.set(null);
+      if (!value.vehicles.some(v => v.id === this.selectedId())) this.selectedId.set(null);
+    } catch (error) {
+      if (this.disposed) return;
+      this.snapshot.set({ vehicles: [], groups: [], memberships: [] }); this.selectedId.set(null); this.group.set(null);
+      if (error instanceof HttpErrorResponse && error.status === 401) { void this.router.navigate(['/login']); return; }
+      this.error.set(error instanceof HttpErrorResponse && error.status === 403 ? 'Недостатньо прав для перегляду карти.' : 'Не вдалося оновити позиції. Повторіть спробу.');
+    } finally { this.loading.set(false); }
+  }
+  hasPosition(v: Vehicle): boolean { return v.latitude !== null && v.longitude !== null && Number.isFinite(v.latitude) && Number.isFinite(v.longitude) && Math.abs(v.latitude) <= 90 && Math.abs(v.longitude) <= 180; }
+  status(v: Vehicle): string { return v.moduleState === null ? 'Немає даних модуля' : !v.moduleState ? 'Не в мережі' : v.speed === null ? 'Немає даних руху' : v.speed > 0 ? 'Рухається' : 'Стоїть'; }
+  color(v: Vehicle): string { return v.moduleState !== true || v.speed === null ? 'grey' : v.speed > 0 ? 'green' : 'orange'; }
+  timestamp(value: string | null): string { return value ? value.replace('T', ' ').substring(0, 19) : 'відсутнє'; }
+  count(groupId: number): number { return this.snapshot().memberships.filter(m => m.groupId === groupId).length; }
+  selectGroup(id: number | null): void { this.group.set(id); this.selectedId.set(null); }
+  select(v: Vehicle): void {
+    this.selectedId.set(v.id);
+    if (this.hasPosition(v)) { this.map?.setView([v.latitude!, v.longitude!], Math.max(this.map.getZoom(), 15), { animate: false }); this.markers.get(v.id)?.openPopup(); }
+  }
+  fit(): void {
+    const bounds = L.latLngBounds(this.located().map(v => [v.latitude!, v.longitude!] as L.LatLngTuple));
+    if (bounds.isValid()) this.map?.fitBounds(bounds, { padding: [30, 30], maxZoom: 15, animate: false });
+  }
+  private paint(rows: Vehicle[]): void {
+    if (!this.map || !this.layer) return;
+    this.map.closePopup();
+    this.layer.clearLayers(); this.markers.clear();
+    for (const row of rows) {
+      const imageId = row.imageId >= 1 && row.imageId <= 8 ? row.imageId : 1;
+      const frame = Math.max(1, Math.min(45, Math.round((row.direction ?? 0) / 8)));
+      const state = row.moduleState !== true ? 'off' : (row.speed ?? 0) > 0 ? 'move' : 'stay';
+      const marker = L.marker([row.latitude!, row.longitude!], { title: row.name, alt: row.name, icon: L.icon({ iconUrl: `/assets/images/cars/${imageId}/${state}/${frame}.png`, iconSize: [50, 50], iconAnchor: [25, 25] }) });
+      const content = document.createElement('div');
+      const name = document.createElement('strong'); name.textContent = row.name; content.append(name);
+      for (const text of [`Останній стан: ${this.status(row)}`, `Швидкість: ${row.speed ?? '—'} км/год`, `Позиція: ${this.timestamp(row.latestPosTime)}`]) { const line = document.createElement('div'); line.textContent = text; content.append(line); }
+      marker.bindPopup(content).on('click', () => this.selectedId.set(row.id)).addTo(this.layer); this.markers.set(row.id, marker);
+    }
+    if (!this.fitted && rows.length) { this.fit(); this.fitted = true; }
+  }
+  async logout(): Promise<void> { try { await this.auth.logout(); } catch { this.error.set('Не вдалося завершити сеанс.'); } }
+}

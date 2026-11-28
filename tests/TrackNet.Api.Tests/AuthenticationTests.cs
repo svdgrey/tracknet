@@ -82,6 +82,8 @@ public sealed class AuthenticationTests
     [InlineData("/api/modules")]
     [InlineData("/api/modules/0/edit")]
     [InlineData("/api/modules/1/deletion")]
+    [InlineData("/api/monitoring")]
+    [InlineData("/api/monitoring/config")]
     public async Task AnonymousRequestsGet401NotHtmlRedirect(string path)
     {
         await using var factory = Create(new Directory());
@@ -146,6 +148,20 @@ public sealed class AuthenticationTests
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path + "/deletion")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync(path)).StatusCode);
         }
+    }
+
+    [Fact]
+    public async Task MonitoringUsesMapPermissionIndependentlyFromVehicleManagement()
+    {
+        var directory = new Directory();
+        directory.User = directory.User! with { Rights = JsonSerializer.Deserialize<JsonElement>("{\"map\":{\"view\":true},\"vehicles\":{},\"users\":{}}") };
+        await using var factory = Create(directory);
+        using var client = Client(factory);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/monitoring/config")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/vehicles")).StatusCode);
+        directory.User = directory.User with { Role = "ROLE_ADMIN", Rights = JsonSerializer.Deserialize<JsonElement>("{\"map\":{},\"vehicles\":{\"view\":true},\"users\":{}}") };
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/config")).StatusCode);
     }
 
     [Fact]

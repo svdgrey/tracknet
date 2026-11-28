@@ -1,4 +1,6 @@
 using Microsoft.EntityFrameworkCore;
+using System.Text.Json;
+using TrackNet.Api.Monitoring;
 using TrackNet.Api.Vehicles;
 using TrackNet.Data;
 using TrackNet.Data.Entities;
@@ -46,10 +48,20 @@ public sealed class VehicleVisibilityTests
         Assert.Empty(await reader.List(actor.Id, hidden.Id, default)); // Direct vehicle access must not expose its hidden group.
         Assert.Null(await reader.Find(actor.Id, vehicles[2], default));
         Assert.Null(await reader.Find(actor.Id, int.MaxValue, default));
+        var monitoring = new MonitoringReader(db, reader);
+        var map = JsonSerializer.SerializeToElement(await monitoring.Read(actor.Id, default), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Equal(vehicles.Take(2).Order(), map.GetProperty("vehicles").EnumerateArray().Select(v => v.GetProperty("id").GetInt32()).Order());
+        Assert.Equal(new[] { visible.Id, empty.Id }.Order(), map.GetProperty("groups").EnumerateArray().Select(g => g.GetProperty("id").GetInt32()).Order());
+        var link = Assert.Single(map.GetProperty("memberships").EnumerateArray());
+        Assert.Equal(visible.Id, link.GetProperty("groupId").GetInt32());
+        Assert.Equal(vehicles[0], link.GetProperty("vehicleId").GetInt32());
         await db.Database.ExecuteSqlAsync($"DELETE FROM public.vehicle_visibility WHERE user_id = {actor.Id}");
         Assert.Single(await reader.List(actor.Id, null, default));
         await db.Database.ExecuteSqlAsync($"DELETE FROM public.vehicle_group_visibility WHERE user_id = {actor.Id}");
         Assert.Empty(await reader.List(actor.Id, null, default));
+        var revoked = JsonSerializer.SerializeToElement(await monitoring.Read(actor.Id, default), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        Assert.Empty(revoked.GetProperty("vehicles").EnumerateArray());
+        Assert.Empty(revoked.GetProperty("memberships").EnumerateArray());
         group.System = true; await db.SaveChangesAsync();
         Assert.Equal(await db.Vehicles.CountAsync(), (await reader.List(actor.Id, null, default)).Length);
         Assert.Equal(await db.VehicleGroups.CountAsync(), (await reader.Groups(actor.Id, default)).Length);

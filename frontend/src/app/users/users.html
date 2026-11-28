@@ -6,7 +6,7 @@
       <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="logout()"><span class="ui-button-text">Вийти</span></button></div>
     </div>
   </header>
-  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/vehicles">Керування транспортом</a><a routerLink="/modules">GPS-модулі</a><a routerLink="/users">Керування користувачами</a><a routerLink="/">Головна</a></nav> }
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/vehicles">Керування транспортом</a><a routerLink="/modules">GPS-модулі</a><a routerLink="/users">Керування користувачами</a><a routerLink="/">Головна</a></nav> }
   <main class="layout-main"><div class="layout-content">
     @if (error()) { <div class="message" role="alert">{{ error() }}</div> }
     @if (!loaded() && !error()) { <p role="status">Завантаження…</p> }
