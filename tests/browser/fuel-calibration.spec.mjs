@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 test('fuel calibration edits points, refreshes litres, handles conflict and stays within mobile width', async ({ page }) => {
   await page.route('**/api/auth/me', r => r.fulfill({ json:{id:1,firstname:'Тест',rights:{map:{view:true},vehicles:{view:true,edit:true}}} }));
   await page.route('**/api/auth/csrf', r => r.fulfill({ json:{} }));
+  await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config', r => r.fulfill({ json:{tileUrl:''} }));
   await page.route('**/api/monitoring', r => r.fulfill({json:{vehicles:[{id:1,name:'Паливозаправник',latitude:50,longitude:30,speed:0}],groups:[],memberships:[],geozones:[]}}));
   let card={version:'1:none',moduleId:1,curves:[]}, conflict=false;

@@ -15,11 +15,38 @@ using TrackNet.Api.Authentication;
 using Xunit;
 using TrackNet.Api.SavedRoutes;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using TrackNet.Data;
 
 namespace TrackNet.Api.Tests;
 
+[Collection("Database")]
 public sealed class AuthenticationTests
 {
+    [ManagementDatabaseFact]
+    public async Task VehicleWindowEndpointsCheckVisibilityAndRevokeRightsAfterGeocoding()
+    {
+        var connection=Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION");
+        await using var db=new TrackNetDbContext(new DbContextOptionsBuilder<TrackNetDbContext>().UseNpgsql(connection).Options);
+        var actor=await db.Principals.Where(p=>p.Enabled && p.Group!=null && p.Group.System).Select(p=>p.Id).FirstAsync();
+        var vehicle=await db.Vehicles.Where(v=>v.Latitude!=null && v.Longitude!=null && v.ImageViewId==null).Select(v=>v.Id).FirstAsync();
+        var directory=new Directory();
+        directory.User=directory.User! with {Id=actor,Rights=JsonSerializer.Deserialize<JsonElement>("{\"map\":{\"view\":true},\"vehicles\":{},\"users\":{}}")};
+        var revoke=false;var calls=0;
+        using var upstream=new HttpClient(new RoutingHandler(()=>{calls++;if(revoke)directory.User=directory.User! with {Rights=JsonSerializer.Deserialize<JsonElement>("{\"map\":{},\"vehicles\":{},\"users\":{}}")};},"{\"display_name\":\"Test address\"}"));
+        var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?> { ["Geocoding:BaseUrl"]="http://nominatim.test" }).Build();
+        await using var factory=Create(directory).WithWebHostBuilder(b=>{
+            b.ConfigureAppConfiguration((_,c)=>c.AddInMemoryCollection(new Dictionary<string,string?> { ["ConnectionStrings:tracknet"]=connection }));
+            b.ConfigureServices(s=>s.AddScoped(_=>new NominatimClient(upstream,config)));
+        });
+        using var client=Client(factory,id:actor.ToString());
+        Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync("/api/monitoring/vehicles/2147483647/address")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync("/api/monitoring/vehicles/2147483647/photo")).StatusCode);Assert.Equal(0,calls);
+        Assert.Equal(HttpStatusCode.NoContent,(await client.GetAsync($"/api/monitoring/vehicles/{vehicle}/photo")).StatusCode);
+        var address=await client.GetAsync($"/api/monitoring/vehicles/{vehicle}/address");Assert.Equal(HttpStatusCode.OK,address.StatusCode);Assert.Contains("Test address",await address.Content.ReadAsStringAsync());Assert.True(address.Headers.CacheControl!.NoStore);
+        revoke=true;Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/monitoring/vehicles/{vehicle}/address")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/monitoring/vehicles/{vehicle}/photo")).StatusCode);
+    }
     private sealed class RoutingHandler(Action sent, string response) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -95,7 +122,7 @@ public sealed class AuthenticationTests
     {
         public CurrentUser? User { get; set; } = new(42, "test-user", "Test", "User", "ROLE_USER", 1,
             JsonSerializer.Deserialize<JsonElement>("{\"map\":{\"view\":true}}"));
-        public Task<CurrentUser?> FindEnabledAsync(int id, CancellationToken ct) => Task.FromResult(id == 42 ? User : null);
+        public Task<CurrentUser?> FindEnabledAsync(int id, CancellationToken ct) => Task.FromResult(id == User?.Id ? User : null);
     }
 
     private static WebApplicationFactory<Program> Create(Directory directory) => new WebApplicationFactory<Program>()
@@ -135,6 +162,8 @@ public sealed class AuthenticationTests
     [InlineData("/api/modules/1/deletion")]
     [InlineData("/api/monitoring")]
     [InlineData("/api/monitoring/vehicles/1/sensors")]
+    [InlineData("/api/monitoring/vehicles/1/address")]
+    [InlineData("/api/monitoring/vehicles/1/photo")]
     [InlineData("/api/monitoring/vehicles/1/fuel-history?from=2001-12-15&to=2001-12-15")]
     [InlineData("/api/vehicles/1/fuel-calibration")]
     [InlineData("/api/reports/module-state?at=2001-12-15T12:00&vehicles=1")]
@@ -236,6 +265,8 @@ public sealed class AuthenticationTests
         directory.User = directory.User with { Role = "ROLE_ADMIN", Rights = JsonSerializer.Deserialize<JsonElement>("{\"map\":{},\"vehicles\":{\"view\":true},\"users\":{}}") };
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/vehicles/1/sensors")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/vehicles/1/address")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/vehicles/1/photo")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/vehicles/1/fuel-history?from=2001-12-15&to=2001-12-15")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/vehicles/1/geozone-history?from=2024-01-01&to=2024-01-01")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/config")).StatusCode);

@@ -3,6 +3,7 @@ import {test,expect} from '@playwright/test';
 const snapshot={vehicles:[],groups:[],memberships:[],geozones:[{id:1,name:'Зона',shapes:JSON.stringify({type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[[[30.51,50.44],[30.53,50.44],[30.53,50.46],[30.51,50.44]]]}}]})}]};
 async function setup(page, reply=()=>({json:snapshot})) {
   await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{view:true},vehicles:{},users:{}}}}));
+  await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
   let calls=0;await page.route('**/api/monitoring',r=>r.fulfill(reply(++calls)));
   await page.addInitScript(()=>{window.prints=[];window.print=()=>{
@@ -68,6 +69,7 @@ test('changed object visibility cancels an already prepared print map',async({pa
 
 test('no print control when the map is denied initially',async({page})=>{
   await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{},vehicles:{},users:{}}}}));
+  await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({status:403,json:{}}));
   await page.route('**/api/monitoring',r=>r.fulfill({status:403,json:{}}));
   await page.goto('/monitoring');await expect(page.getByRole('alert')).toContainText('Недостатньо прав');
@@ -76,6 +78,7 @@ test('no print control when the map is denied initially',async({page})=>{
 
 test('failed map images prevent incomplete printing and restore the page',async({page})=>{
   await setup(page);
+  await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:'http://localhost:4200/test-tiles/{z}/{x}/{y}.png',attribution:'Test'}}));
   await page.route('**/test-tiles/**',r=>r.abort());await page.reload();
   await choose(page,'Книжкова орієнтація');

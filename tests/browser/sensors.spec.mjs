@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('sensors keep legacy card layout, clear on selection and revoke access', async ({ page }) => {
   await page.route('**/api/auth/me', r => r.fulfill({ json: { id: 1, firstname: 'Тест', lastname: '', rights: { map: { view: true } } } }));
+  await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config', r => r.fulfill({ json: { tileUrl: '' } }));
   const vehicles = [1, 2].map(id => ({ id, name: `Автомобіль ${id}`, latitude: 50, longitude: 30, speed: 0, direction: 0, latestPosTime: '2024-06-24T12:00:00', moduleState: false }));
   await page.route('**/api/monitoring', r => r.fulfill({ json: { vehicles, groups: [], memberships: [], geozones: [] } }));

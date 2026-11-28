@@ -12,6 +12,7 @@ import { RulerControl } from './ruler';
 import { AddressSearchControl } from './address-search';
 import { MapPrintControl } from './map-print';
 import { TransportTree } from './transport-tree';
+import { VehicleWindow } from './vehicle-window';
 
 interface Vehicle { id: number; name: string; licenseNo: string | null; latitude: number | null; longitude: number | null; direction: number | null; speed: number | null; latestPosTime: string | null; imageId: number; moduleState: boolean | null; moduleUpdateTime: string | null }
 interface Geozone { id: number; name: string; shapes: string | null }
@@ -57,6 +58,7 @@ export class MonitoringPage {
   private mapPrint?: MapPrintControl;
   private layer?: L.LayerGroup;
   private readonly markers = new Map<number, L.Marker>();
+  private readonly windows = new Map<number, VehicleWindow>();
   private disposed = false;
   private fitted = false;
   constructor() {
@@ -77,7 +79,7 @@ export class MonitoringPage {
     const dismiss=()=>this.vehicleMenu.set(null);
     const escape=(event:KeyboardEvent)=>{if(event.key==='Escape')this.closeVehicleMenu(true);};
     document.addEventListener('click',dismiss);document.addEventListener('keydown',escape);window.addEventListener('resize',dismiss);document.addEventListener('scroll',dismiss,true);
-    this.destroyRef.onDestroy(() => { this.disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', focus);document.removeEventListener('click',dismiss);document.removeEventListener('keydown',escape);window.removeEventListener('resize',dismiss);document.removeEventListener('scroll',dismiss,true); this.resize?.disconnect(); this.map?.remove(); });
+    this.destroyRef.onDestroy(() => { this.disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', focus);document.removeEventListener('click',dismiss);document.removeEventListener('keydown',escape);window.removeEventListener('resize',dismiss);document.removeEventListener('scroll',dismiss,true); this.resize?.disconnect(); for(const window of this.windows.values())window.destroy();this.windows.clear(); this.map?.remove(); });
   }
   private resize?: ResizeObserver;
   private async initialize(): Promise<void> {
@@ -200,17 +202,23 @@ export class MonitoringPage {
   }
   private paint(rows: Vehicle[]): void {
     if (!this.map || !this.layer) return;
-    this.map.closePopup();
-    this.layer.clearLayers(); this.markers.clear();
+    const ids=new Set(rows.map(v=>v.id));
+    for(const [id,marker] of this.markers)if(!ids.has(id)){this.windows.get(id)?.destroy();this.windows.delete(id);this.layer.removeLayer(marker);this.markers.delete(id);}
     for (const row of rows) {
       const imageId = row.imageId >= 1 && row.imageId <= 8 ? row.imageId : 1;
       const frame = Math.max(1, Math.min(45, Math.round((row.direction ?? 0) / 8)));
       const state = row.moduleState !== true ? 'off' : (row.speed ?? 0) > 0 ? 'move' : 'stay';
-      const marker = L.marker([row.latitude!, row.longitude!], { title: row.name, alt: row.name, icon: L.icon({ iconUrl: `/assets/images/cars/${imageId}/${state}/${frame}.png`, iconSize: [50, 50], iconAnchor: [25, 25] }) });
-      const content = document.createElement('div');
-      const name = document.createElement('strong'); name.textContent = row.name; content.append(name);
-      for (const text of [`Останній стан: ${this.status(row)}`, `Швидкість: ${row.speed ?? '—'} км/год`, `Позиція: ${this.timestamp(row.latestPosTime)}`]) { const line = document.createElement('div'); line.textContent = text; content.append(line); }
-      marker.bindPopup(content).on('click', () => {this.stopFollowing();this.transportTree()?.folderSelection.set(null);this.selectedId.set(row.id);}).addTo(this.layer); this.markers.set(row.id, marker);
+      const icon=L.icon({iconUrl:`/assets/images/cars/${imageId}/${state}/${frame}.png`,iconSize:[50,50],iconAnchor:[25,25]});
+      const groups=this.snapshot().groups.filter(g=>this.snapshot().memberships.some(m=>m.vehicleId===row.id && m.groupId===g.id));
+      const group=groups[0]?.name;
+      let marker=this.markers.get(row.id);
+      if(marker){marker.setLatLng([row.latitude!,row.longitude!]);marker.setIcon(icon);this.windows.get(row.id)?.update(row,group);}
+      else {
+        marker=L.marker([row.latitude!,row.longitude!],{title:row.name,alt:row.name,icon}).addTo(this.layer);this.markers.set(row.id,marker);
+        this.windows.set(row.id,new VehicleWindow(this.map,marker,row,group,this.http,()=>{this.stopFollowing();this.transportTree()?.folderSelection.set(null);this.selectedId.set(row.id);},()=>{
+          this.snapshot.set({vehicles:[],groups:[],memberships:[],geozones:[]});this.selectedId.set(null);this.stopFollowing();this.error.set('Транспорт більше недоступний. Оновіть карту.');
+        }));
+      }
     }
     if (!this.fitted && rows.length) { this.fit(); this.fitted = true; }
   }

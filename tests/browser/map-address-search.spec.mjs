@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 
 async function setup(page, allowed=true) {
   await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{view:allowed},vehicles:{},users:{}}}}));
+  await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
   await page.route('**/api/monitoring',r=>r.fulfill(allowed?{json:{vehicles:[],groups:[],memberships:[],geozones:[]}}:{status:403,json:{}}));
   await page.route('**/api/auth/csrf',r=>r.fulfill({json:{}}));

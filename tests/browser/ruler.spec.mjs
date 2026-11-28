@@ -2,6 +2,7 @@ import { test, expect } from '@playwright/test';
 
 test('legacy ruler measures, finishes, clears and disappears on map access loss', async ({page}) => {
   await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,firstname:'Тест',rights:{map:{view:true},vehicles:{},users:{}}}}));
+  await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
   let revoked=false;
   await page.route('**/api/monitoring',r=>r.fulfill(revoked?{status:403,json:{}}:{json:{vehicles:[],groups:[],memberships:[],geozones:[]}}));
@@ -36,6 +37,7 @@ test('legacy ruler measures, finishes, clears and disappears on map access loss'
 
 test('legacy map URL cannot expose ruler when map access is denied',async({page})=>{
   await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{},vehicles:{},users:{}}}}));
+  await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({status:403,json:{}}));
   await page.route('**/api/monitoring',r=>r.fulfill({status:403,json:{}}));
   await page.goto('/map/monitoring');

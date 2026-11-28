@@ -23,6 +23,7 @@ public static class MonitoringEndpoints
     }
     public static void MapMonitoring(this WebApplication app)
     {
+        app.MapVehicleWindows();
         app.MapGet("/api/monitoring/vehicles/{id:int}/fuel-history", async (int id, int? sensor, string from, string to, decimal? minimumChangeLitres, FuelHistory history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";

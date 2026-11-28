@@ -3,6 +3,7 @@ const vehicle=(id,latitude,longitude)=>({id,name:`Авто ${id}`,latitude,longi
 async function setup(page) {
   const state={rows:[vehicle(1,50.45,30.52),vehicle(2,50.46,30.53)],denied:false};
   await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{view:true},vehicles:{},users:{}}}}));
+  await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
   await page.route('**/api/monitoring',r=>r.fulfill(state.denied?{status:403,json:{}}:{json:{vehicles:state.rows,groups:[],memberships:[],geozones:[]}}));
   await page.route('**/api/monitoring/vehicles/*/sensors',r=>r.fulfill({json:{sensors:[]}}));

@@ -16,7 +16,7 @@ public sealed class MonitoringReader(TrackNetDbContext db, VehicleReader visibil
         var groups = await visibility.Groups(actor, ct);
         var groupIds = groups.Select(g => g.Id).ToArray();
         var rows = await visible.OrderBy(v => v.Name).ThenBy(v => v.Id).Select(v => new {
-            v.Id, v.Name, v.LicenseNo, v.Latitude, v.Longitude, v.Direction, v.Speed, v.LatestPosTime, v.ImageId,
+            v.Id, v.Name, v.LicenseNo, v.Latitude, v.Longitude, v.Direction, v.Speed, v.LatestPosTime, v.ImageId, v.ImageViewId,
             moduleState = v.Module == null ? (bool?)null : v.Module.State,
             moduleUpdateTime = v.Module == null ? null : v.Module.UpdateTime,
             labelValues = new string?[] { v.Name, v.Module == null ? null : v.Module.SerialNo, v.AssembleYear, v.Vincode,
@@ -35,7 +35,7 @@ public sealed class MonitoringReader(TrackNetDbContext db, VehicleReader visibil
             return new { g.Id, g.Name, shapes };
         }).ToArray();
         var vehicles = rows.Select(v => new { v.Id, v.Name, v.LicenseNo, v.Latitude, v.Longitude, v.Direction,
-            v.Speed, v.LatestPosTime, v.ImageId, v.moduleState, v.moduleUpdateTime,
+            v.Speed, v.LatestPosTime, v.ImageId, v.ImageViewId, v.moduleState, v.moduleUpdateTime,
             displayName = VehicleTreeLabel.Format(pattern, v.labelValues) }).ToArray();
         return new { vehicles, groups, memberships = links, geozones };
     }

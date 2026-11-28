@@ -2,6 +2,9 @@
 @use './map-print.scss';
 @import 'leaflet/dist/leaflet.css';
 * { box-sizing: border-box; }
+.vehicle-map-window .leaflet-popup-content { width:var(--vehicle-popup-width,300px)!important; max-width:calc(100vw - 64px); overflow-wrap:anywhere; }
+.vehicle-map-window .leaflet-popup-content-wrapper { cursor:move; }
+.vehicle-window-detached .leaflet-popup-tip-container { display:none; }
 .leaflet-popup-content { max-width: min(280px, calc(100vw - 150px)); overflow-wrap: anywhere; }
 .zone-vertex { background: white; border: 2px solid #315f9d; }
 .zone-midpoint { background: #aac3df; border: 1px solid #315f9d; border-radius: 50%; }

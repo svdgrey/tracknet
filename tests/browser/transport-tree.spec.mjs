@@ -3,6 +3,7 @@ const vehicle=(id,speed,moduleState)=>({id,name:`Авто ${id}`,licenseNo:`AA00
 async function setup(page) {
   const state={denied:false,vehicles:[vehicle(1,2,true),vehicle(2,1,true),vehicle(3,20,false),vehicle(4,null,null),vehicle(5,null,true)],groups:[{id:10,name:'Група А'},{id:20,name:'Група Б'},{id:30,name:'Порожня'}],memberships:[{groupId:10,vehicleId:1},{groupId:10,vehicleId:1},{groupId:10,vehicleId:2},{groupId:10,vehicleId:3},{groupId:20,vehicleId:1},{groupId:20,vehicleId:4},{groupId:10,vehicleId:999}]};
   await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{view:true},vehicles:{},users:{}}}}));
+  await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
   await page.route('**/api/monitoring',r=>r.fulfill(state.denied?{status:403,json:{}}:{json:{...state,geozones:[]}}));
   await page.route('**/api/monitoring/vehicles/*/sensors',r=>r.fulfill({json:{sensors:[]}}));
