@@ -1,14 +1,16 @@
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Hosting;
+using Aspire.Hosting.ApplicationModel;
 
 var builder = DistributedApplication.CreateBuilder(args);
 var api = builder.AddDotnetProject("api", "../TrackNet.Api/TrackNet.Api.csproj", options => options.LaunchProfileName = "http")
     .WithHttpHealthCheck("/alive");
 
 // Local identity provider. Production uses an externally configured HTTPS OIDC provider.
-if (builder.Environment.IsDevelopment())
+if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Identity:UseContainer", true))
 {
-    var adminPassword = builder.CreateDefaultPasswordParameter("identity-admin-password", special: false);
-    var clientSecret = builder.CreateDefaultPasswordParameter("identity-client-secret", special: false);
+    var adminPassword = builder.AddParameter("identity-admin-password", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
+    var clientSecret = builder.AddParameter("identity-client-secret", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
     var identity = builder.AddContainer("identity", "quay.io/keycloak/keycloak", "26.8.2")
         .WithArgs("start-dev", "--import-realm")
         .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")

@@ -4,6 +4,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.Configuration;
 using Xunit;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace TrackNet.Api.Tests;
 
@@ -20,9 +22,9 @@ public sealed class SystemTests
         using var client = factory.CreateClient();
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/alive")).StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await client.GetAsync("/health")).StatusCode);
-        using var status = JsonDocument.Parse(await client.GetStringAsync("/api/system"));
-        Assert.Equal("not-configured", status.RootElement.GetProperty("database").GetString());
-        Assert.Equal("foundation", status.RootElement.GetProperty("stage").GetString());
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/system")).StatusCode);
+        var report = await factory.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
+        Assert.Equal("not-configured", report.Entries["postgresql"].Description);
     }
 
     [Fact]
@@ -30,10 +32,10 @@ public sealed class SystemTests
     {
         await using var factory = Create("Host=127.0.0.1;Port=1;Database=tracknet;Username=test;Password=secret-test-only;Timeout=1");
         using var client = factory.CreateClient();
-        var response = await client.GetStringAsync("/api/system");
+        var response = await (await client.GetAsync("/health")).Content.ReadAsStringAsync();
         Assert.DoesNotContain("secret-test-only", response);
         Assert.DoesNotContain("127.0.0.1", response);
-        using var status = JsonDocument.Parse(response);
-        Assert.Equal("unavailable", status.RootElement.GetProperty("database").GetString());
+        var report = await factory.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
+        Assert.Equal("unavailable", report.Entries["postgresql"].Description);
     }
 }

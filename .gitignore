@@ -11,3 +11,5 @@ TestResults/
 **/appsettings.Local.json
 .env
 db-backup/
+test-results/
+playwright-report/

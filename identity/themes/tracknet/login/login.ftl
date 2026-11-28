@@ -21,7 +21,7 @@
             <form id="kc-form-login" action="${url.loginAction}" method="post">
               <div class="form-group ui-g-12">
                 <label for="username">Ім'я користувача</label>
-                <input id="username" type="text" class="ui-inputtext ui-corner-all ui-state-default ui-widget" name="username" value="${(login.username!'')}" autocomplete="username" required autofocus>
+                <input id="username" type="text" class="ui-inputtext ui-corner-all ui-state-default ui-widget" name="username" value="${(login.username!'')}" autocomplete="username" required>
               </div>
               <div class="form-group ui-g-12">
                 <label for="password">Пароль</label>

@@ -1,0 +1,115 @@
+# Вход и управление пользователями
+
+## Реализованный вход
+
+OAuth 2.0 Authorization Code + PKCE / OpenID Connect. ASP.NET Core проверяет подпись,
+issuer, audience, state и nonce. Если провайдер объявляет PAR, параметры авторизации
+передаются по серверному каналу. Пароль вводится только на странице Keycloak.
+Старый `/api/authenticate`, DummyPasswordEncoder и localStorage JWT не используются.
+
+Keycloak 26.8.2 запускается Aspire в Development на `http://localhost:18080`.
+Пароль администратора и секрет confidential-клиента генерируются Aspire и сохраняются
+в user-secrets; в Git их нет. Данные Keycloak хранятся в отдельном volume
+`tracknet-identity-data` (локальный start-dev/H2, не production-конфигурация).
+Приложение открывается по `http://localhost:4200`.
+
+У .NET — шифрованная/подписанная HttpOnly cookie-сессия на 8 часов без sliding expiration.
+Токены провайдера находятся внутри защищённого authentication ticket и никогда не выдаются
+Angular; id_token используется для выхода из Keycloak. В production cookies Secure и
+metadata только HTTPS. На каждом authenticated-запросе проверяется `principal.enabled`,
+а актуальная роль и права читаются из PostgreSQL без выбора password или avatar.
+
+Связь — подписанный OIDC claim `tracknet_user_id`, соответствующий постоянному integer id
+в `principal`; логин не используется как ключ связи. Этот атрибут Keycloak доступен для
+редактирования только администраторам, обычный пользователь не может поменять привязку.
+Перед будущим созданием учётных записей нужно гарантировать уникальность такой связи.
+
+Все бизнес-эндпоинты по умолчанию требуют входа. Health endpoints остаются анонимными.
+Политики видимости конкретных автомобилей будут добавлены вместе с соответствующими API;
+наличие роли в сессии само по себе не реализует эти политики.
+
+## Экран входа
+
+`/login` в Angular направляет браузер на OIDC-провайдер. Тема
+`identity/themes/tracknet` сохраняет старые HTML-классы, CSS dark-blue, логотип и шрифты.
+Геометрия формы сравнивается браузерным тестом со статическим исходным шаблоном Angular 6;
+проверены desktop и экран 375 px. Пользователь видит прежнюю форму, размещённую у провайдера.
+Кнопка «Увійти як гість» сохранена, но не обходит авторизацию. В данном бэкапе нет
+пользователя guest, поэтому гостевой вход завершается ошибкой, как и со старой базой.
+Новый пользователь guest автоматически не создаётся.
+
+После входа пока открывается защищённая техническая страница каркаса, а не старый dashboard:
+рабочие экраны ещё переносятся. На ней отображается имя и кнопка «Вийти».
+
+## Подготовка локальных пользователей
+
+После восстановления бэкапа и запуска Aspire:
+
+```powershell
+docker ps --format '{{.ID}} {{.Names}} {{.Image}}'
+./scripts/Import-DevelopmentUsers.ps1 -DatabaseContainer POSTGRES_ID -IdentityContainer IDENTITY_ID
+```
+
+Скрипт работает только с контейнерами, использующими volumes TrackNet. Читает тестовый
+бэкап и передаёт старые credentials локальному Keycloak в памяти, без plaintext-файлов
+и вывода пользователей/паролей. Keycloak сохраняет пароли своим механизмом хеширования.
+PostgreSQL не изменяется: старые plaintext-пароли в бэкапе остаются и не используются .NET.
+Повторный запуск пропускает существующие корректно связанные identities; пароль не сбрасывается.
+Неправильная существующая привязка или совпадающие без учёта регистра логины требуют разбирательства.
+Скрипт — инструмент разработки, не автоматическая процедура миграции production.
+
+Импортированы и проверены 10 identities из тестового бэкапа. Логины/пароли при первом входе
+те же, что в бэкапе; после смены пароля в Keycloak источником истины становится Keycloak.
+Для production нужен отдельный план перехода/сброса паролей и удаления plaintext-хранения
+после отключения старого Java-приложения.
+
+## API и выход
+
+- GET `/api/auth/login` — начало входа; redirect destination фиксирован, произвольный returnUrl не принимается.
+- GET `/api/auth/me` — текущий профиль, роль и права; без credentials или токенов, `Cache-Control: no-store`.
+- GET `/api/auth/csrf` — выдача antiforgery cookie/token для текущей сессии.
+- POST `/api/auth/logout` — antiforgery validation, удаление cookie и OIDC sign-out у провайдера.
+- GET `/api/system` — состояние системы, теперь доступно после входа.
+
+Angular использует top-level POST-форму для выхода: браузер должен пройти перенаправления
+провайдера, а не отправлять cross-origin logout через fetch. Callback-пути `/signin-oidc`
+и `/signout-callback-oidc` проксируются на API. Без входа API возвращает 401, не HTML.
+
+## Управление пользователями через TrackNet
+
+Это обязательное требование следующего раздела интерфейса, а не переход пользователей
+на админку Keycloak. Profile/group/rights/visibility остаются в TrackNet. Будущий серверный
+сервис будет создавать identity, менять пароль, блокировать её и завершать сеансы через
+Keycloak Admin API. У браузера не будет admin token/secret.
+
+Сейчас CRUD-экран и Admin API-клиент приложения ещё не реализованы. Web OIDC client
+намеренно не имеет service-account/admin прав. Для управления будет отдельный серверный
+client с ограниченными правами и обработкой частичных ошибок двух систем. При блокировке
+сначала закрывается доступ в TrackNet, затем identity и сеансы провайдера. Нельзя считать
+успехом частично завершившееся создание или смену пароля.
+
+## Проверки и конфигурация
+
+```powershell
+npm ci
+npx playwright install chromium
+./scripts/Test-Login.ps1 -DatabaseContainer POSTGRES_ID
+./scripts/Test-Database.ps1 -Container POSTGRES_ID
+```
+
+17 .NET-тестов: чтение БД, анонимный доступ, просроченная/поддельная/непривязанная сессия,
+блокировка пользователя, обновление роли, CSRF и конфигурация Code/PKCE/Secure.
+3 браузерных теста: реальный login/reload/logout, исходная форма и мобильный экран,
+невалидный OAuth callback. Трассы, видео и запись введённых credentials отключены;
+скриншоты пустой формы находятся в `.local/screenshots`.
+
+Для внешнего провайдера: `Identity__UseContainer=false` у AppHost; параметры API
+`Authentication:Authority`, `ClientId`, `ClientSecret`, `PublicOrigin` задаются через
+окружение или user-secrets. Client должен выдавать доверенный tracknet_user_id claim;
+callbacks разрешаются только для конкретного PublicOrigin. Для production нужны HTTPS,
+production Keycloak/PostgreSQL, управление секретами и постоянные общие Data Protection keys
+при нескольких экземплярах API. Локальный start-dev не предназначен для публикации.
+
+Официальные источники:
+[ASP.NET Core OIDC](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-oidc-web-authentication),
+[Keycloak realm import](https://www.keycloak.org/server/importExport).

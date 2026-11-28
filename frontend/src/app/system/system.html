@@ -1,4 +1,4 @@
-<header><a href="/" class="brand">TrackNet<span>GPS monitoring</span></a><span class="tag">Новая платформа</span></header>
+<header><a href="/" class="brand">TrackNet<span>GPS monitoring</span></a><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button (click)="logout()">Вийти</button></header>
 <main>
   <p class="eyebrow">Модернизация TrackNet</p>
   <h1>Основа новой системы</h1>

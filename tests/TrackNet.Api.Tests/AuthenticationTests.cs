@@ -1,0 +1,120 @@
+using System.Net;
+using System.Security.Claims;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+using Microsoft.Extensions.Configuration;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
+using TrackNet.Api.Authentication;
+using Xunit;
+
+namespace TrackNet.Api.Tests;
+
+public sealed class AuthenticationTests
+{
+    [Fact]
+    public void OidcUsesCodePkceAndSecureProductionCookies()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Authentication:Authority"] = "https://identity.example.test/realms/tracknet",
+            ["Authentication:PublicOrigin"] = "https://tracknet.example.test",
+            ["Authentication:ClientSecret"] = "test-only-secret"
+        });
+        builder.AddTrackNetAuthentication();
+        using var services = builder.Services.BuildServiceProvider();
+        var oidc = services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(AuthenticationExtensions.OidcScheme);
+        Assert.Equal("code", oidc.ResponseType);
+        Assert.True(oidc.UsePkce);
+        Assert.True(oidc.RequireHttpsMetadata);
+        Assert.True(oidc.TokenValidationParameters.ValidateIssuer);
+        var cookie = services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(AuthenticationExtensions.CookieScheme);
+        Assert.True(cookie.Cookie.HttpOnly);
+        Assert.Equal(Microsoft.AspNetCore.Http.CookieSecurePolicy.Always, cookie.Cookie.SecurePolicy);
+    }
+
+    private sealed class Directory : IUserDirectory
+    {
+        public CurrentUser? User { get; set; } = new(42, "test-user", "Test", "User", "ROLE_USER", 1,
+            JsonSerializer.Deserialize<JsonElement>("{\"map\":{\"view\":true}}"));
+        public Task<CurrentUser?> FindEnabledAsync(int id, CancellationToken ct) => Task.FromResult(id == 42 ? User : null);
+    }
+
+    private static WebApplicationFactory<Program> Create(Directory directory) => new WebApplicationFactory<Program>()
+        .WithWebHostBuilder(builder => builder.ConfigureServices(services =>
+        {
+            services.RemoveAll<IUserDirectory>();
+            services.AddSingleton<IUserDirectory>(directory);
+        }));
+
+    private static HttpClient Client(WebApplicationFactory<Program> factory, DateTimeOffset? expires = null, string id = "42")
+    {
+        var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false, HandleCookies = false });
+        var options = factory.Services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+            .Get(AuthenticationExtensions.CookieScheme);
+        var identity = new ClaimsIdentity([new Claim(AuthenticationExtensions.UserIdClaim, id), new Claim("sub", "provider-subject")], AuthenticationExtensions.CookieScheme);
+        var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), new AuthenticationProperties
+        { IssuedUtc = DateTimeOffset.UtcNow.AddMinutes(-2), ExpiresUtc = expires ?? DateTimeOffset.UtcNow.AddMinutes(10) }, AuthenticationExtensions.CookieScheme);
+        client.DefaultRequestHeaders.Add("Cookie", "tracknet-session=" + options.TicketDataFormat.Protect(ticket));
+        return client;
+    }
+
+    [Theory]
+    [InlineData("/api/auth/me")]
+    [InlineData("/api/system")]
+    [InlineData("/api/auth/csrf")]
+    public async Task AnonymousRequestsGet401NotHtmlRedirect(string path)
+    {
+        await using var factory = Create(new Directory());
+        using var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+        var response = await client.GetAsync(path);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Null(response.Headers.Location);
+    }
+
+    [Fact]
+    public async Task SessionReturnsCurrentDatabaseRightsButNoSecrets()
+    {
+        var directory = new Directory();
+        await using var factory = Create(directory);
+        using var client = Client(factory);
+        var body = await client.GetStringAsync("/api/auth/me");
+        using var json = JsonDocument.Parse(body);
+        Assert.Equal(42, json.RootElement.GetProperty("id").GetInt32());
+        Assert.False(json.RootElement.TryGetProperty("password", out _));
+        Assert.False(json.RootElement.TryGetProperty("access_token", out _));
+        directory.User = directory.User! with { Role = "ROLE_ADMIN" };
+        using var updated = JsonDocument.Parse(await client.GetStringAsync("/api/auth/me"));
+        Assert.Equal("ROLE_ADMIN", updated.RootElement.GetProperty("role").GetString());
+        directory.User = null;
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task ExpiredUnlinkedAndForgedSessionsAreRejected()
+    {
+        await using var factory = Create(new Directory());
+        using var expired = Client(factory, DateTimeOffset.UtcNow.AddMinutes(-1));
+        using var unlinked = Client(factory, id: "999");
+        using var forged = factory.CreateClient();
+        forged.DefaultRequestHeaders.Add("Cookie", "tracknet-session=forged");
+        foreach (var client in new[] { expired, unlinked, forged })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
+    public async Task LogoutWithoutAntiforgeryTokenIsRejected()
+    {
+        await using var factory = Create(new Directory());
+        using var client = Client(factory);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsync("/api/auth/logout", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+}
