@@ -1,4 +1,6 @@
 .monitoring { position: relative; }
+.vehicle-context-menu { position:fixed; display:block; width:15em; max-width:100vw; max-height:100vh; overflow:auto; z-index:1100; }
+.vehicle-context-menu button { display:block; width:100%; border:0; background:transparent; text-align:left; font:inherit; cursor:pointer; }
 .map-toolbar { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; }
 .map-toolbar h1 { margin: 0 10px 0 0; font-size: 20px; }
 .note, small { font-size: 11px; color: #757575; }

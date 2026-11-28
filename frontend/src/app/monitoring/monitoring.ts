@@ -31,6 +31,8 @@ export class MonitoringPage {
   readonly search = signal('');
   readonly group = signal<number | null>(null);
   readonly selectedId = signal<number | null>(null);
+  readonly followingId = signal<number | null>(null);
+  readonly vehicleMenu = signal<{id:number;x:number;y:number}|null>(null);
   readonly historyOpen = signal(false);
   readonly zoneHistoryOpen = signal(false);
   readonly historyMap = signal<L.Map | null>(null);
@@ -58,16 +60,28 @@ export class MonitoringPage {
   private fitted = false;
   constructor() {
     effect(() => { const rows = this.located(); this.paint(rows); });
+    effect(() => {
+      const id=this.followingId(),rows=this.filtered();
+      if(id===null)return;
+      const vehicle=rows.find(v=>v.id===id);
+      if(!vehicle){this.stopFollowing();return;}
+      if(this.hasPosition(vehicle))this.map?.setView([vehicle.latitude!,vehicle.longitude!],this.map.getZoom(),{animate:false});
+    });
+    effect(()=>{const menu=this.vehicleMenu();if(menu && !this.filtered().some(v=>v.id===menu.id))this.vehicleMenu.set(null);});
     effect(() => { this.paintGeozones(this.geozones(), this.showGeozones(), this.hiddenGeozones()); });
     afterNextRender(() => { void this.initialize(); });
     const timer = setInterval(() => { if (!document.hidden) void this.refresh(); }, 30000);
     const focus = () => { if (!document.hidden) void this.refresh(); };
     document.addEventListener('visibilitychange', focus);
-    this.destroyRef.onDestroy(() => { this.disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', focus); this.resize?.disconnect(); this.map?.remove(); });
+    const dismiss=()=>this.vehicleMenu.set(null);
+    const escape=(event:KeyboardEvent)=>{if(event.key==='Escape')this.closeVehicleMenu(true);};
+    document.addEventListener('click',dismiss);document.addEventListener('keydown',escape);window.addEventListener('resize',dismiss);document.addEventListener('scroll',dismiss,true);
+    this.destroyRef.onDestroy(() => { this.disposed = true; clearInterval(timer); document.removeEventListener('visibilitychange', focus);document.removeEventListener('click',dismiss);document.removeEventListener('keydown',escape);window.removeEventListener('resize',dismiss);document.removeEventListener('scroll',dismiss,true); this.resize?.disconnect(); this.map?.remove(); });
   }
   private resize?: ResizeObserver;
   private async initialize(): Promise<void> {
     this.map = L.map(this.canvas().nativeElement, { zoomControl: true, fadeAnimation: false }).setView([50.45, 30.52], 11);
+    this.map.on('dragstart',()=>this.stopFollowing());
     this.layer = L.layerGroup().addTo(this.map);
     this.map.createPane('geozones').style.zIndex = '350';
     this.geozoneLayer = L.layerGroup().addTo(this.map);
@@ -126,7 +140,56 @@ export class MonitoringPage {
   timestamp(value: string | null): string { return value ? value.replace('T', ' ').substring(0, 19) : 'відсутнє'; }
   count(groupId: number): number { return this.snapshot().memberships.filter(m => m.groupId === groupId).length; }
   selectGroup(id: number | null): void { this.group.set(id); this.selectedId.set(null); }
+  private followRequest=0;
+  stopFollowing():void {++this.followRequest;this.followingId.set(null);}
+  private menuTrigger?:HTMLElement;
+  openVehicleMenu(event:MouseEvent|KeyboardEvent,vehicle:Vehicle):void {
+    if(event instanceof KeyboardEvent && event.key!=='ContextMenu' && !(event.shiftKey && event.key==='F10'))return;
+    event.preventDefault();event.stopPropagation();
+    if(!this.filtered().some(v=>v.id===vehicle.id))return;
+    this.menuTrigger=event.currentTarget as HTMLElement;
+    const rect=this.menuTrigger.getBoundingClientRect();
+    this.vehicleMenu.set({id:vehicle.id,x:event instanceof MouseEvent?event.clientX:rect.left,y:event instanceof MouseEvent?event.clientY:rect.bottom});
+    requestAnimationFrame(()=>{
+      if(this.disposed || this.vehicleMenu()?.id!==vehicle.id)return;
+      const menu=document.getElementById('vehicle-context-menu');if(!menu)return;
+      const size=menu.getBoundingClientRect(),position=this.vehicleMenu()!;
+      this.vehicleMenu.set({...position,x:Math.max(0,Math.min(position.x,window.innerWidth-size.width)),y:Math.max(0,Math.min(position.y,window.innerHeight-size.height))});
+      menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus({preventScroll:true});
+    });
+  }
+  closeVehicleMenu(restoreFocus=false):void {
+    if(!this.vehicleMenu())return;
+    this.vehicleMenu.set(null);if(restoreFocus)this.menuTrigger?.focus({preventScroll:true});
+  }
+  vehicleMenuKey(event:KeyboardEvent):void {
+    if(event.key==='Tab'){this.closeVehicleMenu();return;}
+    if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
+    event.preventDefault();
+    const items=Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="menuitem"]'));
+    const index=items.indexOf(document.activeElement as HTMLElement);
+    items[event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus();
+  }
+  async vehicleMenuAction(action:'show'|'follow'|'history'):Promise<void> {
+    const id=this.vehicleMenu()?.id,vehicle=this.filtered().find(v=>v.id===id);
+    this.closeVehicleMenu(true);
+    if(!vehicle)return;
+    if(action==='follow') {
+      this.stopFollowing();const request=this.followRequest;
+      if(this.loading())return;
+      await this.refresh();
+      if(this.disposed || this.error() || request!==this.followRequest)return;
+      const current=this.filtered().find(v=>v.id===vehicle.id);if(!current)return;
+      this.followingId.set(current.id);
+      if(this.hasPosition(current))this.map?.setView([current.latitude!,current.longitude!],this.map.getZoom(),{animate:false});
+      return;
+    }
+    if(action==='show') {if(this.hasPosition(vehicle))this.map?.setView([vehicle.latitude!,vehicle.longitude!],20,{animate:false});return;}
+    this.select(vehicle);
+    if(action==='history'){this.zoneHistoryOpen.set(false);this.historyOpen.set(true);}
+  }
   select(v: Vehicle): void {
+    this.stopFollowing();this.vehicleMenu.set(null);
     this.selectedId.set(v.id);
     if (this.hasPosition(v)) { this.map?.setView([v.latitude!, v.longitude!], Math.max(this.map.getZoom(), 15), { animate: false }); this.markers.get(v.id)?.openPopup(); }
   }
@@ -146,7 +209,7 @@ export class MonitoringPage {
       const content = document.createElement('div');
       const name = document.createElement('strong'); name.textContent = row.name; content.append(name);
       for (const text of [`Останній стан: ${this.status(row)}`, `Швидкість: ${row.speed ?? '—'} км/год`, `Позиція: ${this.timestamp(row.latestPosTime)}`]) { const line = document.createElement('div'); line.textContent = text; content.append(line); }
-      marker.bindPopup(content).on('click', () => this.selectedId.set(row.id)).addTo(this.layer); this.markers.set(row.id, marker);
+      marker.bindPopup(content).on('click', () => {this.stopFollowing();this.selectedId.set(row.id);}).addTo(this.layer); this.markers.set(row.id, marker);
     }
     if (!this.fitted && rows.length) { this.fit(); this.fitted = true; }
   }

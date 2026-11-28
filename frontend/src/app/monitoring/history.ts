@@ -14,6 +14,7 @@ export class HistoryPanel {
   readonly vehicle = input.required<{ id: number; name: string; latestPosTime: string | null }>();
   readonly closed = output<void>();
   readonly accessLost = output<void>();
+  readonly loadingStarted = output<void>();
   private readonly http = inject(HttpClient);
   private readonly destroyRef = inject(DestroyRef);
   private readonly cancel = new Subject<void>();
@@ -50,6 +51,7 @@ export class HistoryPanel {
   changeMode(mode: 'day' | 'period'): void { this.clear(); this.mode.set(mode); }
   changeDate(field: 'from' | 'to', value: string): void { this.clear(); (field === 'from' ? this.from : this.to).set(value); }
   async load(event: Event): Promise<void> {
+    this.loadingStarted.emit();
     event.preventDefault(); this.clear(); const generation = this.generation;
     const from = this.from(), to = this.mode() === 'day' ? from : this.to(), id = this.vehicle().id;
     if (!from || !to || to < from) { this.error.set('Перевірте початок і кінець періоду.'); return; }
