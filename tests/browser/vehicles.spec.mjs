@@ -147,12 +147,40 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
     expect((await member.request.put(`/api/geozones/${zoneId}`, { data: zoneUnchanged, headers: editHeaders })).status()).toBe(403);
     expect((await member.request.delete(`/api/geozones/${zoneId}`, { headers: { ...editHeaders, 'If-Match': zoneUnchanged.version } })).status()).toBe(204);
+    rights.map.delete = false;
+    await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
+    const routeDraft = await (await member.request.get('/api/saved-routes/0')).json();
+    expect((await member.request.get('/api/saved-routes')).status()).toBe(200);
+    expect((await member.request.put('/api/saved-routes/0', { data: routeDraft, headers: editHeaders })).status()).toBe(403);
+    expect((await member.request.delete('/api/saved-routes/1', { headers: editHeaders })).status()).toBe(403);
+    rights.map.edit = true;
+    await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
+    const routeCreated = await member.request.put('/api/saved-routes/0', { data: { ...routeDraft, name }, headers: editHeaders });
+    expect(routeCreated.status()).toBe(200);
+    const routeId = (await routeCreated.json()).id;
+    await memberPage.route('https://tile.openstreetmap.org/**', route => route.fulfill({ status: 204 }));
+    await memberPage.goto('/saved-routes');
+    await memberPage.locator('.zone-list button').filter({ hasText: name }).click();
+    await expect(memberPage.locator('#zone-name')).toHaveValue(name);
+    await memberPage.locator('#zone-name').fill(name + '-denied');
+    rights.map.edit = false;
+    await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
+    await memberPage.getByRole('button', { name: 'Зберегти маршрут' }).click();
+    await expect(memberPage.getByRole('alert')).toHaveText('Недостатньо прав для маршрутів.');
+    await expect(memberPage.locator('#zone-name')).toHaveCount(0);
+    const routeUnchanged = await (await member.request.get(`/api/saved-routes/${routeId}`)).json();
+    expect(routeUnchanged.name).toBe(name);
+    rights.map.delete = true;
+    await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
+    expect((await member.request.put(`/api/saved-routes/${routeId}`, { data: routeUnchanged, headers: editHeaders })).status()).toBe(403);
+    expect((await member.request.delete(`/api/saved-routes/${routeId}`, { headers: { ...editHeaders, 'If-Match': routeUnchanged.version } })).status()).toBe(204);
     expect((await member.request.get(`/api/monitoring/vehicles/${hiddenVehicle.id}/history?from=2001-12-15&to=2001-12-15`)).status()).toBe(404);
     expect((await member.request.get(`/api/monitoring/vehicles/${expected[0].id}/history?from=2001-12-15&to=2001-12-15`)).status()).toBe(200);
     rights.map.view = false;
     await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
     expect((await member.request.get('/api/monitoring')).status()).toBe(403);
     expect((await member.request.get('/api/geozones')).status()).toBe(403);
+    expect((await member.request.get('/api/saved-routes')).status()).toBe(403);
     expect((await member.request.get(`/api/monitoring/vehicles/${expected[0].id}/history?from=2001-12-15&to=2001-12-15`)).status()).toBe(403);
   } finally {
     const zones = await context.request.get('/api/geozones');
@@ -161,6 +189,13 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
       await context.request.get('/api/auth/csrf');
       const token = (await context.cookies()).find(c => c.name === 'XSRF-TOKEN').value;
       await context.request.delete(`/api/geozones/${zone.id}`, { headers: { 'X-XSRF-TOKEN': decodeURIComponent(token), 'If-Match': card.version } });
+    }
+    const savedRoutes = await context.request.get('/api/saved-routes');
+    if (savedRoutes.ok()) for (const route of (await savedRoutes.json()).filter(g => g.name === name || g.name === name + '-denied')) {
+      const card = await (await context.request.get(`/api/saved-routes/${route.id}`)).json();
+      await context.request.get('/api/auth/csrf');
+      const token = (await context.cookies()).find(c => c.name === 'XSRF-TOKEN').value;
+      await context.request.delete(`/api/saved-routes/${route.id}`, { headers: { 'X-XSRF-TOKEN': decodeURIComponent(token), 'If-Match': card.version } });
     }
     // Clean up only this test's uniquely named profile and group, even after a partial create.
     const response = await context.request.get('/api/management/users');

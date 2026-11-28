@@ -3,3 +3,4 @@
 .leaflet-popup-content { max-width: min(280px, calc(100vw - 150px)); overflow-wrap: anywhere; }
 .zone-vertex { background: white; border: 2px solid #315f9d; }
 .zone-midpoint { background: #aac3df; border: 1px solid #315f9d; border-radius: 50%; }
+.route-point { border: 2px solid #315f9d; background: white; border-radius: 50%; text-align: center; line-height: 20px; font-weight: bold; color: #315f9d; }

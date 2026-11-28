@@ -1,0 +1,48 @@
+<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
+  <header class="topbar clearfix"><div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div><div class="topbar-right"><button id="menu-button" type="button" aria-label="Меню" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"><i></i></button><div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="logout()"><span class="ui-button-text">Вийти</span></button></div></div></header>
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/geozones">Геозони</a><a routerLink="/saved-routes">Маршрути</a><a routerLink="/vehicles">Керування транспортом</a><a routerLink="/modules">GPS-модулі</a><a routerLink="/users">Керування користувачами</a></nav> }
+  <main class="layout-main"><div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card">
+    <div class="zone-toolbar"><h1>Маршрути</h1>
+      @if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(0)"><span class="ui-button-text">Новий маршрут</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="save()"><span class="ui-button-text">Зберегти маршрут</span></button> }
+      @if (canDelete()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><span class="ui-button-text">Видалити маршрут</span></button> }
+      <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button>
+      @if (dirty()) { <span role="status">Є незбережені зміни</span> }
+    </div>
+    @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
+    @if (busy()) { <p role="status">Зачекайте…</p> }
+    @if (tileError()) { <p role="status">Підкладка карти недоступна.</p> }
+    <div class="split-box">
+      <aside aria-label="Список маршрутів"><label>Пошук<input type="search" class="ui-inputtext ui-widget" [value]="search()" (input)="search.set($any($event.target).value)"></label>
+        <div class="zone-list" role="list">@for (row of filtered(); track row.id) { <div role="listitem"><button [class.active]="card()?.id === row.id" [disabled]="busy()" (click)="select(row.id)">↝ {{ row.name || '[Без назви]' }}</button></div> } @empty { <p>Маршрутів не знайдено.</p> }</div>
+        @if (card()) { <div class="zone-fields"><label for="zone-name">Найменування</label><input id="zone-name" class="ui-inputtext ui-widget" maxlength="200" [disabled]="!canEdit() || busy()" [value]="name()" (input)="rename($any($event.target).value)"><p>Точки: {{ points().length }}</p><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="fit()"><span class="ui-button-text">Показати маршрут</span></button>
+        @if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(card()!.id)"><span class="ui-button-text">Скасувати зміни</span></button> }</div> }
+      </aside>
+      <div class="map-area">
+        @if (card()) {
+          <div class="waypoints" aria-label="Точки маршруту">
+            @for (point of points(); track $index; let i = $index) {
+              <div class="waypoint" [class.selected]="selectedPoint() === i">
+                <span>{{ i + 1 }}.</span>
+                <input class="ui-inputtext ui-widget point-name" [attr.aria-label]="'Назва точки ' + (i + 1)" maxlength="1000" [value]="point.name ?? ''" [disabled]="busy() || !canEdit()" (input)="setPointName(i, $any($event.target).value)">
+                <input type="number" step="any" min="-90" max="90" [attr.aria-label]="'Широта точки ' + (i + 1)" [value]="point.latLng?.lat ?? ''" [disabled]="busy() || !canEdit()" (change)="setCoordinate(i, 'lat', $any($event.target))">
+                <input type="number" step="any" min="-180" max="180" [attr.aria-label]="'Довгота точки ' + (i + 1)" [value]="point.latLng?.lng ?? ''" [disabled]="busy() || !canEdit()" (change)="setCoordinate(i, 'lng', $any($event.target))">
+                @if (canEdit()) {
+                  <button [attr.aria-label]="'Перемістити точку ' + (i + 1) + ' вгору'" [disabled]="busy() || i === 0" (click)="movePoint(i, -1)">↑</button>
+                  <button [attr.aria-label]="'Перемістити точку ' + (i + 1) + ' вниз'" [disabled]="busy() || i === points().length - 1" (click)="movePoint(i, 1)">↓</button>
+                  <button [attr.aria-label]="'Видалити точку ' + (i + 1)" [disabled]="busy()" (click)="removePoint(i)">×</button>
+                }
+              </div>
+            } @empty { <p>Маршрут не містить точок.</p> }
+          </div>
+          @if (canEdit()) { <small>Натисніть на карту, щоб додати точку. Перетягуйте маркери або змінюйте координати та порядок у списку.</small> }
+        }
+        <small>Пунктир показує порядок точок, а не шлях дорогами. Розрахунок шляху дорогами ще не підключений.</small>
+        <div #map class="zone-map" role="region" aria-label="Карта маршрутів"></div>
+      </div>
+    </div>
+  </section></div></div></div></main>
+</div></div>
+<dialog #deleteDialog class="delete-dialog card" aria-labelledby="delete-title" (cancel)="closeDelete($event)"><h2 id="delete-title">Підтвердження</h2><p>Ви впевнені, що хочете назавжди видалити маршрут «{{ card()?.name }}»?</p>
+  @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
+  <div class="dialog-actions"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="remove()"><span class="ui-button-text">Так</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="closeDelete()"><span class="ui-button-text">Ні</span></button></div>
+</dialog>

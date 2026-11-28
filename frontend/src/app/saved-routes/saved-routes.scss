@@ -1,0 +1,8 @@
+.waypoints { max-height: 240px; overflow: auto; background: #f8f8f8; padding: 6px; flex-shrink: 0; }
+.waypoint { display: flex; align-items: center; gap: 5px; margin: 4px 0; padding: 4px; }
+.waypoint.selected { background: #d8e4f6; }
+.waypoint input { min-width: 0; width: 115px; }
+.waypoint .point-name { flex: 1; }
+.waypoint button { border: 1px solid #bbb; background: white; padding: 6px; cursor: pointer; }
+@media (max-width: 800px) { .waypoint { flex-wrap: wrap; } .waypoint .point-name { flex: 1 1 80%; } .waypoint input { width: 80px; } }
+@media (max-width: 640px) { .split-box { grid-template-rows: auto auto; } .zone-map { min-height: 340px; } }

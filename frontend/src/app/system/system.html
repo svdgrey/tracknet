@@ -1,7 +1,7 @@
 <header><a href="/" class="brand">TrackNet<span>GPS monitoring</span></a><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button (click)="logout()">Вийти</button></header>
 <main>
   <p><a href="/users">Керування користувачами</a></p>
-  <p><a href="/monitoring">Моніторинг</a></p><p><a href="/geozones">Геозони</a></p><p><a href="/vehicles">Керування транспортом</a></p><p><a href="/modules">GPS-модулі</a></p>
+  <p><a href="/monitoring">Моніторинг</a></p><p><a href="/geozones">Геозони</a></p><p><a href="/saved-routes">Маршрути</a></p><p><a href="/vehicles">Керування транспортом</a></p><p><a href="/modules">GPS-модулі</a></p>
   <p class="eyebrow">Модернизация TrackNet</p>
   <h1>Основа новой системы</h1>
   <p class="intro">Angular и .NET запускаются вместе через Aspire. Здесь можно проверить соединение сервисов перед переносом рабочих разделов.</p>
@@ -14,6 +14,6 @@
     </div>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   </section>
-  <section class="note"><h2>Перенос функций</h2><p>Доступны управление пользователями, транспортом, группами, фотографиями и GPS-модулями с проверкой прав. Карта последних позиций, история поездок и управление геозонами доступны. Маршруты и отчёты ещё переносятся.</p><p>Схема существующей базы автоматически не изменяется.</p></section>
+  <section class="note"><h2>Перенос функций</h2><p>Доступны управление пользователями, транспортом, группами, фотографиями и GPS-модулями с проверкой прав. Карта последних позиций, история поездок и управление геозонами доступны. Доступно управление сохранёнными маршрутами. Справочники и отчёты ещё переносятся.</p><p>Схема существующей базы автоматически не изменяется.</p></section>
 </main>
 <footer>TrackNet · .NET + Angular + Aspire</footer>

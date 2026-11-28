@@ -85,6 +85,8 @@ public sealed class AuthenticationTests
     [InlineData("/api/monitoring")]
     [InlineData("/api/monitoring/config")]
     [InlineData("/api/geozones")]
+    [InlineData("/api/saved-routes")]
+    [InlineData("/api/saved-routes/1")]
     [InlineData("/api/geozones/1")]
     [InlineData("/api/monitoring/vehicles/1/history?from=2024-01-01&to=2024-01-01")]
     public async Task AnonymousRequestsGet401NotHtmlRedirect(string path)
@@ -164,10 +166,13 @@ public sealed class AuthenticationTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/vehicles")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync("/api/geozones/0", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync("/api/geozones/1")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync("/api/saved-routes/0", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync("/api/saved-routes/1")).StatusCode);
         directory.User = directory.User with { Role = "ROLE_ADMIN", Rights = JsonSerializer.Deserialize<JsonElement>("{\"map\":{},\"vehicles\":{\"view\":true},\"users\":{}}") };
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/config")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/geozones")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/saved-routes")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/vehicles/1/history?from=2024-01-01&to=2024-01-01")).StatusCode);
     }
 
