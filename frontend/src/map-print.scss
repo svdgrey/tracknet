@@ -1,0 +1,18 @@
+// Control colours, icon and sizing from leaflet.browser.print 0.7.0 (MIT).
+.leaflet-control-browser-print {
+  display:flex;
+  .leaflet-browser-print { background:#fff url('/assets/map/print.png') no-repeat 7px; background-size:16px 16px; display:block; border:0; border-radius:4px; width:30px; height:30px; cursor:pointer; flex-shrink:0; }
+  .browser-print-holder { display:flex; margin:0; padding:0; list-style:none; white-space:nowrap; }
+  .browser-print-holder[hidden] { display:none; }
+  .browser-print-mode { display:block; background:#919187; color:#fff; font:11px/19px 'Helvetica Neue',Arial,Helvetica,sans-serif; border:0; padding:6px 10px; text-align:center; cursor:pointer; }
+  .browser-print-mode:hover { background:#757570; }
+  button:focus-visible { outline:2px solid #315f9d; outline-offset:-2px; }
+}
+.leaflet-browser-print--custom, .leaflet-browser-print--custom path { cursor:crosshair!important; }
+.tracknet-map-print { position:fixed!important; left:-10000px; top:0; background:white; }
+@media(max-width:700px) { .leaflet-control-browser-print .browser-print-holder { flex-direction:column; } }
+@media print {
+  body.tracknet-map-printing { margin:0!important; padding:0!important; }
+  body.tracknet-map-printing > *:not(.tracknet-map-print) { display:none!important; }
+  body.tracknet-map-printing > .tracknet-map-print { display:block!important; position:relative!important; left:0!important; top:0!important; break-inside:avoid; print-color-adjust:exact; -webkit-print-color-adjust:exact; }
+}

@@ -13,7 +13,7 @@
 | Рулетка: кнопка ⇢, метры/километры, сумма и отдельный отрезок, Escape/двойной щелчок | `map/monitoring/layers/ruller-control.ts`; подключение `monitoring.component.ts` | Перенесена в этом этапе; CSS взят из старого `assets/layout/css/ruller.css` |
 | Старые адреса `/map/monitoring`, `/map/routes`, `/map/geozones` | `map/map-routing.module.ts` | Добавлены перенаправления к защищённым новым страницам |
 | Поиск адреса непосредственно на карте с выделением результата | `map/monitoring/layers/search-address-control.ts`, обработчики `onsearch/onaddress` в `monitoring.component.ts` | Перенесён; детали и ограничения в `map-address-search.md` |
-| Печать карты: книжная, альбомная, выбранная область | `map/monitoring/monitoring.component.ts`, вызов `L.control.browserPrint` | Осталась; печать отчётов не заменяет печать карты |
+| Печать карты: книжная, альбомная, выбранная область | `map/monitoring/monitoring.component.ts`, вызов `L.control.browserPrint` | Перенесена; поведение, источники и проверки в `map-print.md` |
 | «Спостерігати» в контекстном меню дерева, движение карты за машиной | `map/enterprise/enterprise.component.ts:105`, `startToFollow/follow` в `monitoring.component.ts` | Осталось; выбор/центрирование маркера не равно слежению |
 | Дерево с отдельными счётчиками движущихся/стоящих/не в сети | `map/enterprise/enterprise.component.html` | Частично: сейчас список и общий счётчик, нужна сверка и перенос дерева |
 | Перетаскиваемое окно маркера, соединительная линия, адрес | `map/monitoring/vehiclemarker.ts` | Осталось; новое обычное popup и карточка не воспроизводят это поведение |

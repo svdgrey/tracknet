@@ -10,6 +10,7 @@ import { GeozoneHistoryPanel } from './geozone-history';
 import { SensorsPanel } from './sensors';
 import { RulerControl } from './ruler';
 import { AddressSearchControl } from './address-search';
+import { MapPrintControl } from './map-print';
 
 interface Vehicle { id: number; name: string; licenseNo: string | null; latitude: number | null; longitude: number | null; direction: number | null; speed: number | null; latestPosTime: string | null; imageId: number; moduleState: boolean | null; moduleUpdateTime: string | null }
 interface Geozone { id: number; name: string; shapes: string | null }
@@ -50,6 +51,7 @@ export class MonitoringPage {
   private map?: L.Map;
   private ruler?: RulerControl;
   private addressSearch?: AddressSearchControl;
+  private mapPrint?: MapPrintControl;
   private layer?: L.LayerGroup;
   private readonly markers = new Map<number, L.Marker>();
   private disposed = false;
@@ -82,6 +84,14 @@ export class MonitoringPage {
     } catch { if (!this.disposed) this.tileError.set(true); }
     if (!this.disposed) await this.refresh();
   }
+  private async authorizePrint():Promise<boolean> {
+    if(this.loading() || this.disposed)return false;
+    const visibility=()=>JSON.stringify([this.snapshot().vehicles.map(v=>v.id).sort((a,b)=>a-b),this.geozones().map(z=>z.id).sort((a,b)=>a-b)]);
+    const before=visibility();await this.refresh();
+    if(this.disposed || this.error())return false;
+    if(before!==visibility()){this.error.set('Доступні дані карти змінилися. Повторіть друк.');return false;}
+    return true;
+  }
   async refresh(): Promise<void> {
     if (this.loading() || this.disposed) return;
     this.loading.set(true); this.error.set('');
@@ -91,10 +101,12 @@ export class MonitoringPage {
       this.snapshot.set(value);
       if(this.map && !this.addressSearch) this.addressSearch=new AddressSearchControl(this.http,()=>{
         this.addressSearch?.remove();this.addressSearch=undefined;this.ruler?.remove();this.ruler=undefined;
+        this.mapPrint?.remove();this.mapPrint=undefined;
         this.snapshot.set({vehicles:[],groups:[],memberships:[],geozones:[]});this.selectedId.set(null);
         this.error.set('Недостатньо прав для перегляду карти.');
       }).addTo(this.map);
       if(this.map && !this.ruler) this.ruler=new RulerControl().addTo(this.map);
+      if(this.map && !this.mapPrint) this.mapPrint=new MapPrintControl(()=>this.authorizePrint(),message=>this.error.set(message)).addTo(this.map);
       this.hiddenGeozones.update(hidden => new Set([...hidden].filter(id => value.geozones?.some(g => g.id === id))));
       if (this.group() !== null && !value.groups.some(g => g.id === this.group())) this.group.set(null);
       if (!value.vehicles.some(v => v.id === this.selectedId())) this.selectedId.set(null);
@@ -102,6 +114,7 @@ export class MonitoringPage {
       if (this.disposed) return;
       this.ruler?.remove(); this.ruler=undefined;
       this.addressSearch?.remove(); this.addressSearch=undefined;
+      this.mapPrint?.remove(); this.mapPrint=undefined;
       this.snapshot.set({ vehicles: [], groups: [], memberships: [] }); this.selectedId.set(null); this.group.set(null);
       if (error instanceof HttpErrorResponse && error.status === 401) { void this.router.navigate(['/login']); return; }
       this.error.set(error instanceof HttpErrorResponse && error.status === 403 ? 'Недостатньо прав для перегляду карти.' : 'Не вдалося оновити позиції. Повторіть спробу.');
