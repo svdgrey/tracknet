@@ -9,6 +9,7 @@ using TrackNet.Api.Users;
 using TrackNet.Api.Vehicles;
 using TrackNet.Api.Modules;
 using TrackNet.Api.Monitoring;
+using TrackNet.Api.Geozones;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
@@ -17,6 +18,7 @@ builder.AddTrackNetAuthentication();
 builder.Services.AddVehicleReading();
 builder.Services.AddScoped<ModuleManagement>();
 builder.Services.AddMonitoring();
+builder.Services.AddGeozones();
 builder.Services.AddScoped<UserManagement>();
 builder.Services.AddHttpClient<IIdentityUsers, KeycloakUsers>(client => client.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
@@ -46,6 +48,7 @@ app.MapVehicleReading();
 app.MapVehicleEditing();
 app.MapModules();
 app.MapMonitoring();
+app.MapGeozones();
 app.MapDefaultEndpoints();
 app.MapGet("/api/system", async (HealthCheckService health, CancellationToken cancellationToken) =>
 {

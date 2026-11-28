@@ -1,0 +1,38 @@
+<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
+  <header class="topbar clearfix"><div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div><div class="topbar-right"><button id="menu-button" type="button" aria-label="Меню" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"><i></i></button><div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="logout()"><span class="ui-button-text">Вийти</span></button></div></div></header>
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/geozones">Геозони</a><a routerLink="/vehicles">Керування транспортом</a><a routerLink="/modules">GPS-модулі</a><a routerLink="/users">Керування користувачами</a></nav> }
+  <main class="layout-main"><div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card">
+    <div class="zone-toolbar"><h1>Геозони</h1>
+      @if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(0)"><span class="ui-button-text">Нова геозона</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card() || !!drawing()" (click)="save()"><span class="ui-button-text">Зберегти геозону</span></button> }
+      @if (canDelete()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><span class="ui-button-text">Видалити геозону</span></button> }
+      <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button>
+      @if (dirty()) { <span role="status">Є незбережені зміни</span> }
+    </div>
+    @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
+    @if (busy()) { <p role="status">Зачекайте…</p> }
+    @if (tileError()) { <p role="status">Підкладка карти недоступна.</p> }
+    <div class="split-box">
+      <aside aria-label="Список геозон"><label>Пошук<input type="search" class="ui-inputtext ui-widget" [value]="search()" (input)="search.set($any($event.target).value)"></label>
+        <div class="zone-list" role="list">@for (row of filtered(); track row.id) { <div role="listitem"><button [class.active]="card()?.id === row.id" [disabled]="busy()" (click)="select(row.id)">▱ {{ row.name || '[Без назви]' }}</button></div> } @empty { <p>Геозон не знайдено.</p> }</div>
+        @if (card()) { <div class="zone-fields"><label for="zone-name">Найменування</label><input id="zone-name" class="ui-inputtext ui-widget" maxlength="200" [disabled]="!canEdit() || busy()" [value]="name()" (input)="rename($any($event.target).value)"><p>Контури: {{ shapes().features.length }}</p><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="fit()"><span class="ui-button-text">Показати геозону</span></button>
+        @if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(card()!.id)"><span class="ui-button-text">Скасувати зміни</span></button> }</div> }
+      </aside>
+      <div class="map-area">
+        @if (card() && canEdit()) { <div class="draw-tools">
+          @if (!drawing()) {
+            <button [disabled]="busy()" (click)="start('polygon')">Полігон</button><button [disabled]="busy()" (click)="start('rectangle')">Прямокутник</button><button [disabled]="busy() || selectedShape() === null || shapes().features[selectedShape()!]?.geometry?.type !== 'Polygon'" (click)="start('hole')">Отвір</button>
+            <button [disabled]="busy() || selectedShape() === null" (click)="removeShape()">Видалити контур</button><button [disabled]="busy() || !selectedVertex()" (click)="removeVertex()">Видалити вершину</button>
+            <button [disabled]="busy() || !selectedVertex()?.ring" (click)="removeHole()">Видалити отвір</button>
+          } @else {
+            <span>{{ drawing() === 'rectangle' ? 'Оберіть два протилежні кути на карті.' : 'Позначте вершини на карті.' }}</span><button [disabled]="points().length < 3" (click)="finish()">Завершити контур</button><button [disabled]="!points().length" (click)="undoPoint()">Назад</button><button (click)="cancelDrawing(); chooseShape(selectedShape() ?? -1)">Скасувати малювання</button>
+          }
+        </div><small>Оберіть контур, перетягуйте його вершини. Малі точки додають вершини. Зміни записуються кнопкою «Зберегти геозону».</small> }
+        <div #map class="zone-map" role="region" aria-label="Карта геозон"></div>
+      </div>
+    </div>
+  </section></div></div></div></main>
+</div></div>
+<dialog #deleteDialog class="delete-dialog card" aria-labelledby="delete-title" (cancel)="closeDelete($event)"><h2 id="delete-title">Підтвердження</h2><p>Ви впевнені, що хочете назавжди видалити геозону «{{ card()?.name }}»?</p>
+  @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
+  <div class="dialog-actions"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="remove()"><span class="ui-button-text">Так</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="closeDelete()"><span class="ui-button-text">Ні</span></button></div>
+</dialog>

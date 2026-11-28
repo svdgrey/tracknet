@@ -1,0 +1,16 @@
+.zone-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+h1 { margin: 0 10px 0 0; font-size: 20px; }
+.split-box { display: grid; grid-template-columns: minmax(200px, 20%) 1fr; gap: 5px; height: calc(100vh - 230px); min-height: 500px; }
+aside { padding: 8px; overflow: auto; border-right: 1px solid #ddd; }
+label, input { display: block; width: 100%; }
+.zone-list { margin: 12px 0; }
+.zone-list button { width: 100%; text-align: left; border: 0; background: white; padding: 10px 5px; overflow-wrap: anywhere; cursor: pointer; }
+.zone-list button.active { background: #d8e4f6; }
+.zone-fields { border-top: 1px solid #ddd; padding-top: 12px; }
+.zone-fields button { margin: 5px 0; }
+.map-area { display: flex; flex-direction: column; min-width: 0; }
+.zone-map { flex: 1; min-height: 300px; z-index: 0; background: #ecebe7; }
+.draw-tools { display: flex; flex-wrap: wrap; gap: 5px; padding: 6px; background: #f8f8f8; }
+.draw-tools button { border: 1px solid #bbb; background: white; padding: 6px 8px; cursor: pointer; color: #424242; }
+small { color: #757575; font-size: 11px; padding: 6px; }
+@media (max-width: 640px) { .split-box { grid-template-columns: 1fr; grid-template-rows: auto 520px; height: auto; } aside { max-height: 340px; border-right: 0; border-bottom: 1px solid #ddd; } }

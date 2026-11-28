@@ -6,6 +6,7 @@ export const routes: Routes = [
   { path: 'vehicles', canActivate: [authGuard], loadComponent: () => import('./vehicles/vehicles').then(m => m.VehiclesPage) },
   { path: 'modules', canActivate: [authGuard], loadComponent: () => import('./modules/modules').then(m => m.ModulesPage) },
   { path: 'monitoring', canActivate: [authGuard], loadComponent: () => import('./monitoring/monitoring').then(m => m.MonitoringPage) },
+  { path: 'geozones', canActivate: [authGuard], canDeactivate: [(component: { confirmLeave(): boolean }) => component.confirmLeave()], loadComponent: () => import('./geozones/geozones').then(m => m.GeozonesPage) },
   { path: 'module/:id', canActivate: [authGuard], loadComponent: () => import('./modules/modules').then(m => m.ModulesPage) },
   { path: 'vehicle/:id', canActivate: [authGuard], loadComponent: () => import('./vehicles/vehicle-editor').then(m => m.VehicleEditorPage) },
   { path: 'vehiclegroup/:id', canActivate: [authGuard], loadComponent: () => import('./vehicles/vehicle-editor').then(m => m.VehicleEditorPage), data: { group: true } },
