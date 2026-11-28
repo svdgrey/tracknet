@@ -5,11 +5,12 @@ import { Router, RouterLink } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import * as L from 'leaflet/dist/leaflet-src.esm.js';
 import { AuthService } from '../auth/auth.service';
+import { HistoryPanel } from './history';
 
 interface Vehicle { id: number; name: string; licenseNo: string | null; latitude: number | null; longitude: number | null; direction: number | null; speed: number | null; latestPosTime: string | null; imageId: number; moduleState: boolean | null; moduleUpdateTime: string | null }
 interface Snapshot { vehicles: Vehicle[]; groups: { id: number; name: string }[]; memberships: { vehicleId: number; groupId: number }[] }
 
-@Component({ selector: 'app-monitoring', imports: [RouterLink], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss'] })
+@Component({ selector: 'app-monitoring', imports: [RouterLink, HistoryPanel], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss'] })
 export class MonitoringPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -24,6 +25,8 @@ export class MonitoringPage {
   readonly search = signal('');
   readonly group = signal<number | null>(null);
   readonly selectedId = signal<number | null>(null);
+  readonly historyOpen = signal(false);
+  readonly historyMap = signal<L.Map | null>(null);
   readonly selected = computed(() => this.snapshot().vehicles.find(v => v.id === this.selectedId()) ?? null);
   readonly filtered = computed(() => {
     const term = this.search().trim().toLocaleLowerCase(), group = this.group(), snapshot = this.snapshot();
@@ -48,6 +51,7 @@ export class MonitoringPage {
   private async initialize(): Promise<void> {
     this.map = L.map(this.canvas().nativeElement, { zoomControl: true, fadeAnimation: false }).setView([50.45, 30.52], 11);
     this.layer = L.layerGroup().addTo(this.map);
+    this.historyMap.set(this.map);
     this.resize = new ResizeObserver(() => { this.map?.invalidateSize({ pan: false }); this.markers.get(this.selectedId() ?? -1)?.getPopup()?.update(); }); this.resize.observe(this.canvas().nativeElement);
     try {
       const config = await firstValueFrom(this.http.get<{ tileUrl: string; attribution: string; attributionUrl: string }>('/api/monitoring/config').pipe(timeout(10000), takeUntilDestroyed(this.destroyRef)));

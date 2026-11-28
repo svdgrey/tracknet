@@ -8,6 +8,7 @@ public static class MonitoringEndpoints
     public static void AddMonitoring(this IServiceCollection services)
     {
         services.AddScoped<MonitoringReader>();
+        services.AddScoped<HistoryReader>();
         services.AddAuthorization(options => options.AddPolicy("map.read", policy => policy.RequireAuthenticatedUser()
             .RequireAssertion(context => context.Resource is HttpContext http && http.Items[typeof(CurrentUser)] is CurrentUser user &&
                 UserRights.Parse(user.Rights.GetRawText()).Map.View)));
@@ -18,6 +19,20 @@ public static class MonitoringEndpoints
         api.AddEndpointFilter(async (context, next) => { context.HttpContext.Response.Headers.CacheControl = "no-store"; return await next(context); });
         api.MapGet("", async (MonitoringReader reader, HttpContext http, CancellationToken ct) =>
             Results.Ok(await reader.Read(((CurrentUser)http.Items[typeof(CurrentUser)]!).Id, ct)));
+        api.MapGet("/vehicles/{id:int}/history", async (int id, string from, string to, HistoryReader history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
+        {
+            try
+            {
+                var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
+                var result = await history.Read(actor.Id, id, from, to, ct);
+                // A long-running history query must not return data after session/rights revocation.
+                var current = await directory.FindEnabledAsync(actor.Id, ct);
+                if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
+                if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
+                return Results.Ok(result);
+            }
+            catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
+        });
         api.MapGet("/config", (IConfiguration configuration) => Results.Ok(new {
             tileUrl = configuration["Map:TileUrl"] ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
             attribution = configuration["Map:Attribution"] ?? "© OpenStreetMap contributors",

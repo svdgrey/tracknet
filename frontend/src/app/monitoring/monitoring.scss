@@ -22,3 +22,4 @@
 .close { float: right; border: 0; background: transparent; font-size: 22px; cursor: pointer; }
 .tile-message { font-size: 12px; color: #795500; }
 @media (max-width: 640px) { .split-box { grid-template-columns: 1fr; grid-template-rows: 220px 360px; height: auto; } .enterprise-tree { border-right: 0; border-bottom: 1px solid #ddd; } .note { width: 100%; } }
+.split-box.history-open { grid-template-columns: minmax(170px, 20%) minmax(240px, 1fr) 340px; } @media (max-width: 1050px) { .split-box.history-open { grid-template-columns: minmax(170px, 25%) 1fr; height: auto; } .history-open app-history { grid-column: 1 / -1; max-height: 500px; } .history-open .map-container { min-height: 360px; } } @media (max-width: 640px) { .split-box.history-open { grid-template-columns: 1fr; grid-template-rows: 220px 360px auto; } }

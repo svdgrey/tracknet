@@ -1,0 +1,82 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using TrackNet.Api.Users;
+using TrackNet.Api.Vehicles;
+using TrackNet.Data;
+
+namespace TrackNet.Api.Monitoring;
+
+public sealed record HistoryCoordinate(DateTime Time, decimal Latitude, decimal Longitude, int? Speed);
+public sealed record HistoryTrip(int Id, DateTime Begin, DateTime End, bool EndedWithStop, long DurationSeconds, long? StopBeforeSeconds, long DistanceMeters, HistoryCoordinate[] Points);
+public sealed record HistoryResult(int PointCount, int InvalidPointCount, int GapCount, long DistanceMeters, HistoryTrip[] Trips, HistoryCoordinate[][] Tracks);
+
+public sealed class HistoryReader(VehicleReader visibility, PositionReader positions)
+{
+    public static (DateTime From, DateTime Until) Range(string from, string to)
+    {
+        if (!DateOnly.TryParseExact(from, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var first) ||
+            !DateOnly.TryParseExact(to, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var last) ||
+            last < first || last.DayNumber - first.DayNumber >= 31 || last == DateOnly.MaxValue)
+            throw new ManagementException(400, "Оберіть день або період від 1 до 31 дня.");
+        return (first.ToDateTime(TimeOnly.MinValue), last.AddDays(1).ToDateTime(TimeOnly.MinValue));
+    }
+    public async Task<HistoryResult> Read(int actor, int id, string from, string to, CancellationToken ct)
+    {
+        if (!await visibility.VisibleVehicles(actor).AnyAsync(v => v.Id == id, ct)) throw new ManagementException(404, "Транспорт не знайдено або він недоступний.");
+        var range = Range(from, to);
+        var page = await positions.ReadHistoryAsync(id, range.From, range.Until, ct);
+        if (!await visibility.VisibleVehicles(actor).AnyAsync(v => v.Id == id, ct)) throw new ManagementException(404, "Транспорт більше недоступний.");
+        if (page.HasMore) throw new ManagementException(422, "За цей період понад 100 000 позицій. Скоротіть період: неповний трек не відображається.");
+        return Analyze(page.Points);
+    }
+    public static HistoryResult Analyze(IReadOnlyList<PositionPoint> points)
+    {
+        var blocks = new List<List<PositionPoint>>(); List<PositionPoint>? block = null;
+        var invalid = 0; var gaps = 0;
+        foreach (var point in points)
+        {
+            if (point.Latitude is null or < -90 or > 90 || point.Longitude is null or < -180 or > 180 || point.Speed is null or < 0)
+            { invalid++; block = null; continue; }
+            if (block != null && (point.Time <= block[^1].Time || point.Time - block[^1].Time > TimeSpan.FromMinutes(15))) { gaps++; block = null; }
+            if (block == null) { block = []; blocks.Add(block); }
+            block.Add(point);
+        }
+        var trips = new List<HistoryTrip>();
+        static HistoryCoordinate Coordinate(PositionPoint p) => new(p.Time, p.Latitude!.Value, p.Longitude!.Value, p.Speed);
+        foreach (var part in blocks)
+        {
+            var runs = new List<(bool Moving, int Start, int End)>();
+            var start = 0;
+            for (var i = 1; i < part.Count; i++)
+                if ((part[i].Speed > 4) != (part[start].Speed > 4)) { runs.Add((part[start].Speed > 4, start, i)); start = i; }
+            runs.Add((part[start].Speed > 4, start, part.Count - 1));
+            int? tripStart = null; var tripEnd = 0; int? previousEnd = null;
+            void Finish()
+            {
+                if (tripStart is not int begin) return;
+                var selected = part.GetRange(begin, tripEnd - begin + 1);
+                // distance is the incoming interval in metres; exclude the point before this trip's first interval.
+                var distance = selected.Skip(1).Sum(p => (long)Math.Max(0, p.Distance));
+                trips.Add(new(trips.Count + 1, part[begin].Time, part[tripEnd].Time, part[tripEnd].Speed <= 4,
+                    (long)(part[tripEnd].Time - part[begin].Time).TotalSeconds,
+                    previousEnd.HasValue ? (long)(part[begin].Time - part[previousEnd.Value].Time).TotalSeconds :
+                        begin > 0 ? (long)(part[begin].Time - part[0].Time).TotalSeconds : null,
+                    distance, selected.Select(Coordinate).ToArray()));
+                previousEnd = tripEnd; tripStart = null;
+            }
+            foreach (var run in runs)
+            {
+                var seconds = (part[run.End].Time - part[run.Start].Time).TotalSeconds;
+                if (run.Moving)
+                {
+                    if (tripStart == null && seconds < 60) continue;
+                    tripStart ??= run.Start; tripEnd = run.End;
+                }
+                else if (seconds > 300) Finish();
+            }
+            Finish();
+        }
+        return new(points.Count, invalid, gaps, trips.Sum(t => t.DistanceMeters), trips.ToArray(),
+            blocks.Select(b => b.Select(Coordinate).ToArray()).ToArray());
+    }
+}

@@ -11,8 +11,16 @@ public sealed record PositionPage(IReadOnlyList<PositionPoint> Points, bool HasM
 /// <summary>Reads the inherited position table and its monthly children without mapping millions of rows into EF.</summary>
 public sealed class PositionReader(NpgsqlDataSource source)
 {
+    public Task<PositionPage> ReadHistoryAsync(int mobileId, DateTime from, DateTime until, CancellationToken cancellationToken = default) =>
+        ReadCore(mobileId, from, until, 100000, cancellationToken);
+
     public async Task<PositionPage> ReadAsync(int mobileId, DateTime from, DateTime until,
         int limit = 1000, CancellationToken cancellationToken = default)
+    {
+        if (limit is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(limit));
+        return await ReadCore(mobileId, from, until, limit, cancellationToken);
+    }
+    private async Task<PositionPage> ReadCore(int mobileId, DateTime from, DateTime until, int limit, CancellationToken cancellationToken)
     {
         if (mobileId <= 0) throw new ArgumentOutOfRangeException(nameof(mobileId));
         // Legacy storage is timestamp without time zone. Do not guess the original server's zone.
@@ -20,7 +28,6 @@ public sealed class PositionReader(NpgsqlDataSource source)
             throw new ArgumentException("Legacy timestamps must have DateTimeKind.Unspecified.");
         if (until <= from || until - from > TimeSpan.FromDays(31))
             throw new ArgumentOutOfRangeException(nameof(until), "Use a positive interval of at most 31 days.");
-        if (limit is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(limit));
 
         await using var command = source.CreateCommand("""
             SELECT time, mobile_id, state, latitude, longitude, speed, direction, sattelits, distance

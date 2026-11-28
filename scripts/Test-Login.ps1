@@ -31,6 +31,9 @@ try {
     $fixture = ($fixtureRows -join "`n") | ConvertFrom-Json
     $env:TRACKNET_EDIT_VEHICLE_ID = [string]$fixture.vehicle
     $env:TRACKNET_EDIT_GROUP_ID = [string]$fixture.group
+    $historyVehicleId = [int]$fixture.vehicle
+    docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -v ON_ERROR_STOP=1 -qc "INSERT INTO public.position(time,mobile_id,state,latitude,longitude,speed,distance,digital_im,digital_is,digital_os,analog_is1,analog_is2,analog_is3) SELECT '2001-12-15'::timestamp + n * interval '1 second',$historyVehicleId,0,50 + (n % 86400)::numeric / 100000,30 + (n % 86400)::numeric / 100000,CASE WHEN n IN (120,300,720,86520) THEN 0 ELSE 20 END,100,0,0,0,0,0,0 FROM unnest(ARRAY[0,60,120,180,240,300,660,720,86400,86460,86520]) n;"
+    if ($LASTEXITCODE -ne 0) { throw 'Could not create temporary history fixture.' }
     Push-Location (Join-Path $PSScriptRoot '..')
     try { npx playwright test; if ($LASTEXITCODE -ne 0) { throw 'Browser tests failed.' } }
     finally { Pop-Location }
@@ -43,7 +46,7 @@ finally {
     if ($fixture) {
         # IDs originate from this script's inserts; original records are never edited or deleted.
         $vehicleId = [int]$fixture.vehicle; $groupId = [int]$fixture.group
-        docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -v ON_ERROR_STOP=1 -qc "BEGIN; DELETE FROM public.vehicle_group_link WHERE vehicle_id=$vehicleId; DELETE FROM public.vehicle WHERE id=$vehicleId; DELETE FROM public.vehicle_group WHERE id=$groupId; COMMIT;"
+        docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -v ON_ERROR_STOP=1 -qc "BEGIN; DELETE FROM public.position_y2001m12 WHERE mobile_id=$vehicleId; DELETE FROM public.vehicle_group_link WHERE vehicle_id=$vehicleId; DELETE FROM public.vehicle WHERE id=$vehicleId; DELETE FROM public.vehicle_group WHERE id=$groupId; COMMIT;"
         if ($LASTEXITCODE -ne 0) { throw 'Temporary editing fixture cleanup failed.' }
     }
     $row=$null; $account=$null

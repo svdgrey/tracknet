@@ -1,0 +1,28 @@
+<section class="right-panel" aria-label="Історія поїздок">
+  <header><button type="button" class="close" aria-label="Закрити історію" (click)="closed.emit()">×</button><h2>{{ vehicle().name }}</h2></header>
+  <form (submit)="load($event)">
+    <div class="tabs" role="tablist" aria-label="Період історії"><button type="button" role="tab" [attr.aria-selected]="mode() === 'day'" [class.active]="mode() === 'day'" (click)="changeMode('day')">День</button><button type="button" role="tab" [attr.aria-selected]="mode() === 'period'" [class.active]="mode() === 'period'" (click)="changeMode('period')">Період</button></div>
+    <div class="dates"><label>{{ mode() === 'day' ? 'Дата' : 'З' }}<input type="date" class="ui-inputtext ui-widget" required [value]="from()" (change)="changeDate('from', $any($event.target).value)"></label>
+    @if (mode() === 'period') { <label>По<input type="date" class="ui-inputtext ui-widget" required [value]="to()" [min]="from()" (change)="changeDate('to', $any($event.target).value)"></label> }
+    <small>До 31 дня включно. Час — як у записах GPS.</small></div>
+    <button type="submit" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()"><span class="ui-button-text">Показати історію</span></button>
+  </form>
+  @if (loading()) { <p role="status">Завантаження історії…</p> }
+  @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
+  @if (result(); as value) {
+    <div class="summary">Пробіг поїздок: <strong>{{ km(value.distanceMeters) }}</strong><br>Позиції: {{ value.pointCount }} · Поїздки: {{ value.trips.length }}</div>
+    <small>Поїздка: рух понад 4 км/год від 1 хвилини. Стоянка понад 5 хвилин розділяє поїздки.</small>
+    @if (value.invalidPointCount || value.gapCount) { <p class="notice">Є пропуски або некоректні дані. Трек розділено, пробіг може бути неповним.</p> }
+    @if (!value.pointCount) { <p role="status">За цей період позицій немає.</p> }
+    @else {
+      <label class="full"><input type="checkbox" [checked]="full()" (change)="full.set($any($event.target).checked)"> Увесь трек</label>
+      <button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="fit()"><span class="ui-button-text">Показати трек</span></button>
+      @if (!value.trips.length) { <p role="status">Поїздок за заданими критеріями не знайдено.</p> }
+      <div class="timeline">@for (day of days(); track day.date) {
+        <details open><summary>{{ day.date }}</summary>@for (trip of day.trips; track trip.id) {
+          <div class="trip"><label><input type="checkbox" [checked]="checked().includes(trip.id)" (change)="toggle(trip)"><span class="sr-only">Поїздка {{ trip.id }}</span></label><button class="trip-info" type="button" (click)="focus(trip)"><span class="event">{{ trip.endedWithStop ? 'Зупинка' : 'Остання точка руху' }} · {{ trip.end.replace('T', ' ') }}</span><span class="distance">{{ km(trip.distanceMeters) }} · {{ duration(trip.durationSeconds) }}</span><span class="event">Початок руху · {{ trip.begin.replace('T', ' ') }}</span><span class="stop">Стоянка перед поїздкою: {{ duration(trip.stopBeforeSeconds) }}</span></button></div>
+        }</details>
+      }</div>
+    }
+  }
+</section>

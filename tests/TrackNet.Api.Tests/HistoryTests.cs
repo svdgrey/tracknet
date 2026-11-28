@@ -1,0 +1,94 @@
+using Microsoft.EntityFrameworkCore;
+using Npgsql;
+using TrackNet.Api.Monitoring;
+using TrackNet.Api.Users;
+using TrackNet.Api.Vehicles;
+using TrackNet.Data;
+using TrackNet.Data.Entities;
+using Xunit;
+
+namespace TrackNet.Api.Tests;
+
+[Collection("Database")]
+public sealed class HistoryTests
+{
+    private static readonly DateTime Start = new(2001, 12, 15, 0, 0, 0, DateTimeKind.Unspecified);
+    private static PositionPoint Point(int seconds, int? speed, int distance = 100) => new(Start.AddSeconds(seconds), 1, 0, 50, 30, speed, 0, 8, distance);
+    [Theory]
+    [InlineData("2024-01-01", "2024-02-01")]
+    [InlineData("2024-02-30", "2024-02-30")]
+    [InlineData("2024-02-02", "2024-02-01")]
+    [InlineData("2024-02-01T00:00:00Z", "2024-02-02")]
+    [InlineData("9999-12-31", "9999-12-31")]
+    public void InvalidRangesAreRejected(string from, string to) => Assert.Equal(400, Assert.Throws<ManagementException>(() => HistoryReader.Range(from, to)).Status);
+    [Fact]
+    public void DatesAreInclusiveWithExclusiveMidnightAndNoTimezoneConversion()
+    {
+        var range = HistoryReader.Range("2024-02-01", "2024-03-02");
+        Assert.Equal(31, (range.Until - range.From).TotalDays);
+        Assert.Equal(DateTimeKind.Unspecified, range.From.Kind);
+        Assert.Equal(new DateTime(2024, 3, 3), range.Until);
+        Assert.Equal(1, (HistoryReader.Range("2024-03-31", "2024-03-31").Until - new DateTime(2024, 3, 31)).TotalDays);
+    }
+    [Fact]
+    public void LegacyThresholdsMergeShortStopsWithoutDoubleCountingDistance()
+    {
+        var result = HistoryReader.Analyze([Point(0, 20, 9999), Point(60, 20), Point(120, 0), Point(180, 20), Point(240, 20), Point(300, 0), Point(660, 20), Point(720, 0)]);
+        Assert.Equal(2, result.Trips.Length);
+        Assert.Equal(500, result.Trips[0].DistanceMeters);
+        Assert.Equal(300, result.Trips[0].DurationSeconds);
+        Assert.Null(result.Trips[0].StopBeforeSeconds);
+        Assert.Equal(360, result.Trips[1].StopBeforeSeconds);
+        Assert.Equal(600, result.DistanceMeters);
+        Assert.True(result.Trips[1].EndedWithStop);
+        Assert.Empty(HistoryReader.Analyze([Point(0, 20), Point(30, 0)]).Trips);
+        Assert.Empty(HistoryReader.Analyze([Point(0, 4), Point(300, 4)]).Trips);
+    }
+    [Fact]
+    public void GapsInvalidCoordinatesAndUnknownSpeedDoNotBecomeTravelOrStops()
+    {
+        var result = HistoryReader.Analyze([Point(0, 20), Point(60, 20), Point(70, 0) with { Latitude = 91 },
+            Point(80, 20), Point(140, 20), Point(150, null), Point(160, 20), Point(220, 20), Point(2000, 20), Point(2060, 20, -10)]);
+        Assert.Equal(2, result.InvalidPointCount); Assert.Equal(1, result.GapCount);
+        Assert.Equal(4, result.Tracks.Length); Assert.Equal(4, result.Trips.Length);
+        Assert.All(result.Trips, t => { Assert.Null(t.StopBeforeSeconds); Assert.False(t.EndedWithStop); });
+        Assert.Equal(300, result.DistanceMeters);
+    }
+    [ManagementDatabaseFact]
+    public async Task HistoryUsesVisibilityExclusiveEndAndRefusesPartialResults()
+    {
+        await using var source = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION")!);
+        await using var db = new TrackNetDbContext(new DbContextOptionsBuilder<TrackNetDbContext>().UseNpgsql(source).Options);
+        var name = "history-" + Guid.NewGuid().ToString("N");
+        var vehicle = new Vehicle { Name = name, ImageId = 1 };
+        var profile = new UserGroup { Name = name, Rights = "{}", System = false };
+        db.AddRange(vehicle, profile); await db.SaveChangesAsync();
+        Principal? actor = null;
+        try
+        {
+            actor = new Principal { Username = name, Password = "!oidc:test", Enabled = true, Firstname = "", Lastname = "", Email = "", GroupId = profile.Id,
+                AuthorityId = await db.UserAuthorities.Where(a => a.Name == "ROLE_USER").Select(a => a.Id).FirstAsync() };
+            db.Add(actor); await db.SaveChangesAsync();
+            var history = new HistoryReader(new VehicleReader(db), new PositionReader(source));
+            Assert.Equal(404, (await Assert.ThrowsAsync<ManagementException>(() => history.Read(actor.Id, vehicle.Id, "2001-12-15", "2001-12-15", default))).Status);
+            await db.Database.ExecuteSqlAsync($"INSERT INTO public.vehicle_visibility(user_id,vehicle_id) VALUES ({actor.Id},{vehicle.Id})");
+            foreach (var seconds in new[] { 0, 60, 120, 86400 }) {
+                await db.Database.ExecuteSqlAsync($"INSERT INTO public.position(time,mobile_id,state,latitude,longitude,speed,distance,digital_im,digital_is,digital_os,analog_is1,analog_is2,analog_is3) VALUES ('2001-12-15'::timestamp + {seconds} * interval '1 second',{vehicle.Id},0,50,30,20,100,0,0,0,0,0,0)");
+            }
+            Assert.Equal(3, (await history.Read(actor.Id, vehicle.Id, "2001-12-15", "2001-12-15", default)).PointCount);
+            Assert.Equal(4, (await history.Read(actor.Id, vehicle.Id, "2001-12-15", "2001-12-16", default)).PointCount);
+            Assert.Equal(0, (await history.Read(actor.Id, vehicle.Id, "2001-12-14", "2001-12-14", default)).PointCount);
+            await db.Database.ExecuteSqlAsync($"INSERT INTO public.position_y2001m12(time,mobile_id,state,latitude,longitude,speed,distance,digital_im,digital_is,digital_os,analog_is1,analog_is2,analog_is3) SELECT '2001-12-17'::timestamp + n * interval '0.1 second',{vehicle.Id},0,50,30,20,1,0,0,0,0,0,0 FROM generate_series(0,100000) n");
+            Assert.Equal(422, (await Assert.ThrowsAsync<ManagementException>(() => history.Read(actor.Id, vehicle.Id, "2001-12-17", "2001-12-17", default))).Status);
+            await db.Database.ExecuteSqlAsync($"DELETE FROM public.vehicle_visibility WHERE user_id={actor.Id}");
+            Assert.Equal(404, (await Assert.ThrowsAsync<ManagementException>(() => history.Read(actor.Id, vehicle.Id, "2001-12-15", "2001-12-15", default))).Status);
+        }
+        finally
+        {
+            await db.Database.ExecuteSqlAsync($"DELETE FROM public.position_y2001m12 WHERE mobile_id={vehicle.Id}");
+            await db.Vehicles.Where(v => v.Id == vehicle.Id).ExecuteDeleteAsync();
+            if (actor != null) await db.Principals.Where(p => p.Id == actor.Id).ExecuteDeleteAsync();
+            await db.UserGroups.Where(g => g.Id == profile.Id).ExecuteDeleteAsync();
+        }
+    }
+}
