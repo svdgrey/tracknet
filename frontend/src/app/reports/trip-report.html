@@ -3,7 +3,7 @@
     <button id="menu-button" type="button" aria-label="Меню" (click)="menuOpen.set(!menuOpen())"><i></i></button>
     <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button class="ui-button ui-widget" (click)="logout()">Вийти</button></div>
   </div></header>
-  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/reports/geozones">Звіти по геозонах</a><a routerLink="/reports/trips">Поїздки і стоянки</a><a routerLink="/">Головна</a></nav> }
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/reports/geozones">Звіти по геозонах</a><a routerLink="/reports/trips">Поїздки і стоянки</a><a routerLink="/reports/geozone-stops">Стоянки в геозонах</a><a routerLink="/">Головна</a></nav> }
   <main class="layout-main"><div class="layout-content"><section class="card">
     <h1>Звіт по поїздках і стоянках</h1>
     <div class="report-controls">
