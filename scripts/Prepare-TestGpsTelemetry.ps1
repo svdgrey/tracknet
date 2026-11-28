@@ -7,3 +7,5 @@ if (-not ($info[0].Mounts | Where-Object { $_.Type -eq 'volume' -and $_.Name -li
 }
 Get-Content -Raw (Join-Path $PSScriptRoot 'sql/001-gps-io.sql') | docker exec -i $Container sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -w -U postgres -d tracknet -v ON_ERROR_STOP=1'
 if ($LASTEXITCODE -ne 0) { throw 'GPS telemetry schema preparation failed.' }
+Get-Content -Raw (Join-Path $PSScriptRoot 'sql/002-fuel-calibration.sql') | docker exec -i $Container sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" exec psql -w -U postgres -d tracknet -v ON_ERROR_STOP=1'
+if ($LASTEXITCODE -ne 0) { throw 'Fuel calibration schema preparation failed.' }

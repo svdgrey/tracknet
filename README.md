@@ -161,6 +161,7 @@ API слушает http://localhost:5173. Angular проксирует `/api` н
 Новый отдельный приёмник [Vitex Proto2 в Aspire](docs/vitex-collector.md) сохраняет GPS через общую библиотеку `TrackNet.Gps`.
 Отдельный [приёмник Teltonika Codec 8/8E](docs/teltonika-collector.md) использует ту же библиотеку записи GPS и сохраняет исходные IO; для него требуется явное применение `scripts/sql/001-gps-io.sql`.
 В карточке мониторинга доступны [датчики Teltonika](docs/teltonika-sensors.md): базовые единицы FMB, время показаний и проверка видимости транспорта.
+Для редакторов транспорта доступна [калибровка топлива в литры](docs/fuel-calibration.md); требуется дополнительная схема `scripts/sql/002-fuel-calibration.sql`.
 
 ## Проверки
 

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Antiforgery;
 using TrackNet.Api.Authentication;
 using TrackNet.Api.Users;
+using TrackNet.Api.Monitoring;
 
 namespace TrackNet.Api.Vehicles;
 
@@ -36,6 +37,8 @@ public static class VehicleEditEndpoints
             Results.Ok(new { id = await editor.Save(Actor(http), id, input, ct) })).RequireAuthorization("vehicles.edit");
         api.MapPut("/vehicle-groups/{id:int}", async (int id, VehicleGroupUpdate input, VehicleEditor editor, HttpContext http, CancellationToken ct) =>
             Results.Ok(new { id = await editor.SaveGroup(Actor(http), id, input, ct) })).RequireAuthorization("vehicles.edit");
+        api.MapGet("/vehicles/{id:int}/fuel-calibration", async (int id, FuelCalibration calibration, HttpContext http, CancellationToken ct) => Results.Ok(await calibration.Read(Actor(http), id, ct))).RequireAuthorization("vehicles.edit");
+        api.MapPut("/vehicles/{id:int}/fuel-calibration", async (int id, FuelCalibrationUpdate input, FuelCalibration calibration, HttpContext http, CancellationToken ct) => Results.Ok(await calibration.Save(Actor(http), id, input, ct))).RequireAuthorization("vehicles.edit");
         api.MapGet("/vehicles/{id:int}/photo", async (int id, VehicleEditor editor, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers["X-Content-Type-Options"] = "nosniff";

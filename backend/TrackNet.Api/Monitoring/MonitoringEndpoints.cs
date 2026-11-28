@@ -9,6 +9,7 @@ public static class MonitoringEndpoints
     {
         services.AddScoped<MonitoringReader>();
         services.AddScoped<SensorReader>();
+        services.AddScoped<FuelCalibration>();
         services.AddScoped<HistoryReader>();
         services.AddScoped<GeozoneHistoryReader>();
         services.AddScoped<GeozoneReport>();

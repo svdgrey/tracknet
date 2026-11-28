@@ -80,6 +80,16 @@ public sealed class AuthenticationTests
         Assert.Equal(Microsoft.AspNetCore.Http.CookieSecurePolicy.Always, cookie.Cookie.SecurePolicy);
     }
 
+    [Fact]
+    public async Task FuelCalibrationWriteRequiresCsrfEvenForEditors()
+    {
+        var directory = new Directory();
+        directory.User = directory.User! with { Rights = JsonSerializer.Deserialize<JsonElement>("{\"map\":{\"view\":true},\"vehicles\":{\"view\":true,\"edit\":true},\"users\":{}}") };
+        await using var factory = Create(directory).WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string,string?> { ["ConnectionStrings:tracknet"] = "Host=127.0.0.1;Port=1;Database=unused;Username=test" })));
+        using var client = Client(factory);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/vehicles/1/fuel-calibration", new { version="none", curves=Array.Empty<object>() })).StatusCode);
+    }
+
     private sealed class Directory : IUserDirectory
     {
         public CurrentUser? User { get; set; } = new(42, "test-user", "Test", "User", "ROLE_USER", 1,
@@ -124,6 +134,7 @@ public sealed class AuthenticationTests
     [InlineData("/api/modules/1/deletion")]
     [InlineData("/api/monitoring")]
     [InlineData("/api/monitoring/vehicles/1/sensors")]
+    [InlineData("/api/vehicles/1/fuel-calibration")]
     [InlineData("/api/reports/module-state?at=2001-12-15T12:00&vehicles=1")]
     [InlineData("/api/reports/module-state?at=2001-12-15T12:00&vehicles=1&format=xlsx")]
     [InlineData("/api/reports/geozone-stops?from=2001-12-15&to=2001-12-15&vehicles=1&zones=2")]
@@ -214,6 +225,8 @@ public sealed class AuthenticationTests
         using var client = Client(factory);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/monitoring/config")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/vehicles")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/vehicles/1/fuel-calibration")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsJsonAsync("/api/vehicles/1/fuel-calibration", new {version="none",curves=Array.Empty<object>()})).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync("/api/geozones/0", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync("/api/geozones/1")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync("/api/saved-routes/0", new StringContent("{}", System.Text.Encoding.UTF8, "application/json"))).StatusCode);

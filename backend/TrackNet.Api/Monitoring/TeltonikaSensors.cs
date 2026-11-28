@@ -58,7 +58,9 @@ public sealed class SensorReader(TrackNetDbContext db, VehicleReader visibility)
         if (!ready) throw new ManagementException(503, "Сховище датчиків ще не підготовлено.");
         var rows = await db.Database.SqlQuery<SensorRow>($"SELECT time AS \"Time\", payload::text AS \"Payload\" FROM public.tracknet_gps_io WHERE mobile_id={vehicle} AND source='teltonika' ORDER BY time DESC LIMIT 1").ToArrayAsync(ct);
         await Verify(actor, vehicle, ct);
-        return rows.Length == 0 ? new(null, "Teltonika FMB · базові параметри", []) : new(rows[0].Time, "Teltonika FMB · базові параметри", TeltonikaSensors.Parse(rows[0].Payload));
+        var sensors = rows.Length == 0 ? [] : await new FuelCalibration(db, visibility).Apply(actor, vehicle, TeltonikaSensors.Parse(rows[0].Payload), ct);
+        await Verify(actor, vehicle, ct);
+        return new(rows.Length == 0 ? null : rows[0].Time, "Teltonika FMB · базові параметри / калібрування", sensors);
     }
     private async Task Verify(int actor, int vehicle, CancellationToken ct)
     {

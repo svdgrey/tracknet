@@ -17,6 +17,7 @@ test('sensors keep legacy card layout, clear on selection and revoke access', as
   });
   await page.goto('/monitoring');
   await page.locator('.vehicle-tree button').first().click();
+  await expect(page.getByRole('button', { name: 'Калібрування пального', exact: true })).toHaveCount(0);
   const sensors = page.locator('app-sensors');
   await expect(sensors).toContainText('12 В');
   await expect(sensors).toContainText('Вимкнено');
