@@ -53,6 +53,37 @@ public sealed class NominatimTests
         foreach (var url in new[] { null, "file:///tmp", "https://nominatim.openstreetmap.org", "http://server/?secret=1" })
             Assert.Equal(503, (await Assert.ThrowsAsync<ManagementException>(() => Client(_ => throw new Exception(), url).Search(new("Київ"), default))).Status);
     }
+    [Fact]
+    public async Task MapSearchRequestsPolygonOnlyWhenAskedAndStripsExtraProperties()
+    {
+        const string body = """[{"display_name":"Area","lat":"50","lon":"30","geojson":{"type":"Polygon","coordinates":[[[30,50],[31,50],[31,51],[30,50]]],"unexpected":"ignored"}}]""";
+        var requested = false;
+        var client = Client(request => {
+            Assert.Equal(requested, request.RequestUri!.OriginalString.Contains("polygon_geojson=1"));
+            return new(HttpStatusCode.OK) { Content = new StringContent(body) };
+        });
+        Assert.Null(Assert.Single(await client.Search(new("Area"), default)).Geometry);
+        requested = true;
+        var geometry = Assert.Single(await client.Search(new("Area", true), default)).Geometry!.Value;
+        Assert.Equal("Polygon", geometry.GetProperty("type").GetString());
+        Assert.Equal(30, geometry.GetProperty("coordinates")[0][0][0].GetDouble());
+        Assert.False(geometry.TryGetProperty("unexpected", out _));
+        var point = body.Replace("Polygon", "Point");
+        Assert.Null(Assert.Single(await Client(_ => new(HttpStatusCode.OK) { Content = new StringContent(point) }).Search(new("Area", true), default)).Geometry);
+    }
+    [Theory]
+    [InlineData("[]")]
+    [InlineData("[[[30,50],[31,50],[31,51]]]")]
+    [InlineData("[[[30,50],[31,50],[31,51],[32,50]]]")]
+    [InlineData("[[[181,50],[31,50],[31,51],[181,50]]]")]
+    [InlineData("[[[30,91],[31,50],[31,51],[30,91]]]")]
+    [InlineData("[[[30,50,1],[31,50],[31,51],[30,50,1]]]")]
+    [InlineData("[[[\"30\",50],[31,50],[31,51],[\"30\",50]]]")]
+    public async Task MapSearchRejectsMalformedPolygons(string coordinates)
+    {
+        var body = "[{\"display_name\":\"Area\",\"lat\":\"50\",\"lon\":\"30\",\"geojson\":{\"type\":\"Polygon\",\"coordinates\":" + coordinates + "}}]";
+        Assert.Equal(502, (await Assert.ThrowsAsync<ManagementException>(() => Client(_ => new(HttpStatusCode.OK) { Content = new StringContent(body) }).Search(new("Area", true), default))).Status);
+    }
     [Theory]
     [InlineData("<html>error</html>")]
     [InlineData("{}")]

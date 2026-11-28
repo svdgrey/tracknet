@@ -29,9 +29,10 @@ public sealed class AuthenticationTests
         }
     }
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task MapServicesRequireViewAndCsrfAndRecheckRightsAfterRequest(bool geocoding)
+    [InlineData(false, false)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task MapServicesRequireViewAndCsrfAndRecheckRightsAfterRequest(bool geocoding, bool geometry)
     {
         var directory = new Directory();
         var allowed = JsonSerializer.Deserialize<JsonElement>("{\"map\":{\"view\":true},\"vehicles\":{},\"users\":{}}");
@@ -42,7 +43,7 @@ public sealed class AuthenticationTests
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Routing:BaseUrl"] = "http://osrm.test", ["Geocoding:BaseUrl"] = "http://nominatim.test" }).Build();
         await using var factory = Create(directory).WithWebHostBuilder(b => b.ConfigureServices(s => { s.AddScoped(_ => new OsrmClient(upstream, config)); s.AddScoped(_ => new NominatimClient(upstream, config)); }));
         using var client = Client(factory);
-        object input = geocoding ? new AddressQuery("Київ") : new RoadRequest([new(50.45, 30.52), new(50.46, 30.53)]);
+        object input = geocoding ? new AddressQuery("Київ", geometry) : new RoadRequest([new(50.45, 30.52), new(50.46, 30.53)]);
         var path = geocoding ? "/api/geocoding/search" : "/api/routing/route";
         using var anonymous = factory.CreateClient();
         Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync(path, input)).StatusCode);
