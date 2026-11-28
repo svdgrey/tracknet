@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/.angular/
+.vs/
+.local/
+TestResults/
+*.user
+*.log
+**/appsettings.Local.json
+.env
+db-backup/

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/backend/">
+    <Project Path="backend/TrackNet.Api/TrackNet.Api.csproj" />
+    <Project Path="backend/TrackNet.AppHost/TrackNet.AppHost.csproj" />
+    <Project Path="backend/TrackNet.ServiceDefaults/TrackNet.ServiceDefaults.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TrackNet.Api.Tests/TrackNet.Api.Tests.csproj" />
+  </Folder>
+</Solution>
