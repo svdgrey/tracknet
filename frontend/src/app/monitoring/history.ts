@@ -8,7 +8,7 @@ interface Coordinate { time: string; latitude: number; longitude: number; speed:
 interface Trip { id: number; begin: string; end: string; endedWithStop: boolean; durationSeconds: number; stopBeforeSeconds: number | null; distanceMeters: number; points: Coordinate[] }
 interface Result { pointCount: number; invalidPointCount: number; gapCount: number; distanceMeters: number; trips: Trip[]; tracks: Coordinate[][] }
 
-@Component({ selector: 'app-history', templateUrl: './history.html', styleUrl: './history.scss' })
+@Component({ selector: 'app-history', templateUrl: './history.html', styleUrl: './history.scss',host:{'[style.width.px]':'width()'} })
 export class HistoryPanel {
   readonly map = input.required<L.Map>();
   readonly vehicle = input.required<{ id: number; name: string; latestPosTime: string | null }>();
@@ -22,6 +22,21 @@ export class HistoryPanel {
   private layer?: L.LayerGroup;
   private readonly vehicleId = computed(() => this.vehicle().id);
   readonly mode = signal<'day' | 'period'>('day');
+  readonly day = signal('');
+  readonly width = signal(430);
+  private resizeStart?:{x:number;width:number;target:HTMLElement};
+  resize(event:PointerEvent):void {
+    if(event.button!==0)return;event.preventDefault();
+    const target=event.currentTarget as HTMLElement;target.setPointerCapture(event.pointerId);
+    this.resizeStart={x:event.clientX,width:Math.min(this.width(),innerWidth),target};
+  }
+  resizeMove(event:PointerEvent):void {if(this.resizeStart)this.setWidth(this.resizeStart.width+this.resizeStart.x-event.clientX);}
+  resizeEnd():void {this.resizeStart=undefined;}
+  resizeKey(event:KeyboardEvent):void {
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();
+    this.setWidth(event.key==='Home'?300:event.key==='End'?innerWidth:this.width()+(event.key==='ArrowLeft'?20:-20));
+  }
+  private setWidth(width:number):void {this.width.set(Math.max(Math.min(300,innerWidth),Math.min(innerWidth,width)));}
   readonly from = signal('');
   readonly to = signal('');
   readonly loading = signal(false);
@@ -42,18 +57,21 @@ export class HistoryPanel {
       this.clear(); this.layer?.remove(); this.layer = L.layerGroup().addTo(map);
       const now = new Date();
       const date = vehicle.latestPosTime?.slice(0, 10) ?? `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
-      this.from.set(date); this.to.set(date);
+      this.day.set(date);this.to.set(date);
+      const start=new Date(date+'T00:00:00Z');start.setUTCDate(start.getUTCDate()-7);this.from.set(start.toISOString().slice(0,10));
+      untracked(()=>{void this.load();});
     });
     effect(() => { this.draw(this.paths()); });
     this.destroyRef.onDestroy(() => { ++this.generation; this.cancel.next(); this.cancel.complete(); this.layer?.remove(); });
   }
   clear(): void { ++this.generation; this.cancel.next(); this.loading.set(false); this.result.set(null); this.error.set(''); this.layer?.clearLayers(); }
-  changeMode(mode: 'day' | 'period'): void { this.clear(); this.mode.set(mode); }
-  changeDate(field: 'from' | 'to', value: string): void { this.clear(); (field === 'from' ? this.from : this.to).set(value); }
-  async load(event: Event): Promise<void> {
+  changeMode(mode: 'day' | 'period'): void { if(this.mode()===mode)return;this.mode.set(mode);void this.load(); }
+  changeDate(field: 'day'|'from' | 'to', value: string): void { this[field].set(value);void this.load(); }
+  tabKey(event:KeyboardEvent):void {if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();this.changeMode(event.key==='Home'?'day':event.key==='End'?'period':this.mode()==='day'?'period':'day');(event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(`[data-mode="${this.mode()}"]`)?.focus();}}
+  async load(event?: Event): Promise<void> {
     this.loadingStarted.emit();
-    event.preventDefault(); this.clear(); const generation = this.generation;
-    const from = this.from(), to = this.mode() === 'day' ? from : this.to(), id = this.vehicle().id;
+    event?.preventDefault(); this.clear(); const generation = this.generation;
+    const from = this.mode()==='day'?this.day():this.from(), to = this.mode() === 'day' ? from : this.to(), id = this.vehicle().id;
     if (!from || !to || to < from) { this.error.set('Перевірте початок і кінець періоду.'); return; }
     this.loading.set(true);
     try {
@@ -67,6 +85,10 @@ export class HistoryPanel {
     } finally { if (generation === this.generation) this.loading.set(false); }
   }
   toggle(trip: Trip): void { this.full.set(false); this.checked.update(ids => ids.includes(trip.id) ? ids.filter(id => id !== trip.id) : [...ids, trip.id]); }
+  dayChecked(trips:Trip[]):boolean {return trips.length>0 && trips.every(t=>this.checked().includes(t.id));}
+  toggleDay(trips:Trip[]):void {const remove=this.dayChecked(trips);this.full.set(false);this.checked.update(ids=>{const next=new Set(ids);for(const trip of trips)if(remove)next.delete(trip.id);else next.add(trip.id);return [...next];});}
+  focusEndpoint(trip:Trip,stop:boolean):void {if(!stop)return;const point=trip.points.at(-1);if(point)this.map().setView([point.latitude,point.longitude],this.map().getZoom(),{animate:false});}
+  mileage(metres:number):string {return metres<1000?`${metres} м`:`${Number((metres/1000).toFixed(1))} км`;}
   focus(trip: Trip): void { this.fitPaths([trip.points]); }
   duration(seconds: number | null): string { return seconds === null ? 'невідомо' : `${Math.floor(seconds / 3600)} год ${Math.floor(seconds % 3600 / 60)} хв`; }
   km(metres: number): string { return (metres / 1000).toFixed(2) + ' км'; }

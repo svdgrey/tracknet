@@ -8,7 +8,7 @@
     <div class="map-toolbar"><h1>Моніторинг</h1><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!located().length" (click)="fit()"><span class="ui-button-text">Показати всі</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!selected()" (click)="stopFollowing(); zoneHistoryOpen.set(false); historyOpen.set(true)"><span class="ui-button-text">Історія поїздок</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!selected()" (click)="historyOpen.set(false); zoneHistoryOpen.set(true)"><span class="ui-button-text">Історія геозон</span></button><span class="note">Останні дані з бази · оновлення кожні 30 с</span></div>
     @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
     @if (tileError()) { <p class="tile-message" role="status">Підкладка карти недоступна. Координати транспорту залишаються у списку.</p> }
-    <div class="split-box" [class.history-open]="(historyOpen() || zoneHistoryOpen()) && selected()">
+    <div class="split-box" [class.history-open]="zoneHistoryOpen() && selected()">
       <aside class="enterprise-tree" aria-label="Транспорт і групи">
         <details class="geozone-controls"><summary>Геозони ({{ geozones().length }})</summary>
           <label><input type="checkbox" [checked]="showGeozones()" (change)="showGeozones.set($any($event.target).checked)">Показувати геозони</label>

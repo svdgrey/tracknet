@@ -93,7 +93,7 @@ test('vehicle and selected history print with legacy track styling, hidden zones
   const points=[{time:'2026-11-28T10:00:00',latitude:50.45,longitude:30.52,speed:10},{time:'2026-11-28T10:10:00',latitude:50.46,longitude:30.53,speed:10}];
   await page.route('**/api/monitoring/vehicles/1/history?*',r=>r.fulfill({json:{pointCount:2,invalidPointCount:0,gapCount:0,distanceMeters:1000,trips:[],tracks:[points]}}));
   await page.locator('.vehicle-tree button').click();await page.getByRole('button',{name:'Історія поїздок',exact:true}).click();
-  await page.getByRole('button',{name:'Показати історію',exact:true}).click();await expect(page.locator('.history-track')).toHaveCount(1);
+  await expect(page.locator('.history-track')).toHaveCount(1);
   await page.getByText('Геозони (1)',{exact:true}).click();await page.getByRole('checkbox',{name:'Геозона: Зона',exact:true}).uncheck();
   await choose(page,'Альбомна орієнтація');await expect.poll(()=>page.evaluate(()=>window.prints.length)).toBe(1);
   const printed=await page.evaluate(()=>{

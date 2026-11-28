@@ -6,7 +6,7 @@ import * as L from 'leaflet/dist/leaflet-src.esm.js';
 
 interface ZoneEvent { zoneId: number; zoneName: string; kind: 'enter' | 'exit' | 'observedInside'; time: string; previousTime: string | null; latitude: number; longitude: number }
 interface Result { pointCount: number; invalidPointCount: number; gapCount: number; zoneCount: number; skippedZoneIds: number[]; events: ZoneEvent[] }
-@Component({ selector: 'app-geozone-history', templateUrl: './geozone-history.html', styleUrl: './history.scss' })
+@Component({ selector: 'app-geozone-history', templateUrl: './geozone-history.html', styleUrl: './geozone-history.scss' })
 export class GeozoneHistoryPanel {
   readonly map = input.required<L.Map>();
   readonly vehicle = input.required<{ id: number; name: string; latestPosTime: string | null }>();

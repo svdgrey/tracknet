@@ -1,0 +1,20 @@
+:host { display: block; min-width: 0; overflow: auto; background: white; border-left: 1px solid #ddd; }
+.right-panel { padding: 8px; font-size: 12px; }
+header { background: #f8f8f8; padding: 8px; }
+h2 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
+.close { float: right; border: 0; background: transparent; cursor: pointer; font-size: 20px; }
+.tabs { display: flex; border-bottom: 1px solid #bdbdbd; }
+.tabs button { border: 0; padding: 10px 15px; background: transparent; cursor: pointer; }
+.tabs .active { border-bottom: 2px solid #424242; }
+.dates { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0; }
+.dates label { flex: 1; min-width: 120px; } input[type=date], select { width: 100%; }
+small { display: block; width: 100%; color: #757575; }
+.summary { margin: 12px 0; padding: 10px; background: #f8f8f8; border-bottom: 1px solid #eee; }
+.full { display: inline-block; margin: 8px; }
+.timeline { margin-top: 15px; } summary { cursor: pointer; padding: 10px 0; border-bottom: 1px solid #ddd; }
+.trip { display: flex; gap: 8px; margin: 12px 0; }
+.trip-info { text-align: left; cursor: pointer; background: white; border: 0; font: inherit; width: 100%; padding: 8px; }
+.trip-info:hover { background: #eee; } .trip-info span { display: block; margin-bottom: 5px; }
+.event { color: #008577; } .distance { color: #276b2b; } .stop { color: #a85b00; }
+.message { background: #fff0ee; padding: 10px; color: #a12626; } .notice { color: #795500; }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
