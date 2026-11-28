@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string] $DatabaseContainer, [switch] $Routing, [switch] $Geocoding)
+param([Parameter(Mandatory)][string] $DatabaseContainer, [switch] $Routing, [switch] $Geocoding, [string] $TestFilter)
 $ErrorActionPreference = 'Stop'
 $deadline = [DateTime]::UtcNow.AddSeconds(45)
 $ready = $false
@@ -39,7 +39,7 @@ try {
     docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -v ON_ERROR_STOP=1 -qc "INSERT INTO public.position(time,mobile_id,state,latitude,longitude,speed,distance,digital_im,digital_is,digital_os,analog_is1,analog_is2,analog_is3) SELECT '2001-12-15'::timestamp + n * interval '1 second',$historyVehicleId,0,50 + (n % 86400)::numeric / 100000,30 + (n % 86400)::numeric / 100000,CASE WHEN n IN (120,300,720,86520) THEN 0 ELSE 20 END,100,0,0,0,0,0,0 FROM unnest(ARRAY[0,60,120,180,240,300,660,720,86400,86460,86520]) n;"
     if ($LASTEXITCODE -ne 0) { throw 'Could not create temporary history fixture.' }
     Push-Location (Join-Path $PSScriptRoot '..')
-    try { npx playwright test; if ($LASTEXITCODE -ne 0) { throw 'Browser tests failed.' } }
+    try { if ($TestFilter) { npx playwright test --grep $TestFilter } else { npx playwright test }; if ($LASTEXITCODE -ne 0) { throw 'Browser tests failed.' } }
     finally { Pop-Location }
 }
 finally {

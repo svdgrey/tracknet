@@ -1,0 +1,23 @@
+<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
+  <header class="topbar clearfix"><div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div><div class="topbar-right">
+    <button id="menu-button" type="button" aria-label="Меню" (click)="menuOpen.set(!menuOpen())"><i></i></button>
+    <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button class="ui-button ui-widget" (click)="logout()">Вийти</button></div>
+  </div></header>
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/vehicles">Транспорт</a><a routerLink="/monitoring">Моніторинг</a><a routerLink="/reports/trips">Звіти</a><a routerLink="/">Головна</a></nav> }
+  <main class="layout-main"><div class="layout-content"><section class="card">
+    <h1>Довідники</h1><div class="toolbar"><label>Довідник<select aria-label="Довідник" class="ui-inputtext" [value]="catalog()" [disabled]="busy()" (change)="choose($any($event.target).value)">@for (entry of catalogs(); track entry.id) { <option [value]="entry.id">{{ entry.localizedName || entry.name }} ({{ entry.locale }})</option> }</select></label><button class="ui-button ui-widget" [disabled]="busy() || loading()" (click)="load()">Оновити</button></div>
+    @if (error()) { <p role="alert" class="message">{{ error() }}</p> } @if (loading()) { <p role="status">Завантаження…</p> }
+    <div class="catalog-list"><table aria-label="Значення довідника"><thead><tr><th>{{ title() }}</th></tr></thead><tbody>
+      @for (row of rows(); track row.id) { <tr [class.selected]="selected()?.id === row.id"><td><button class="row-choice" [disabled]="busy()" [attr.aria-pressed]="selected()?.id === row.id" (click)="selected.set(row)">{{ row.value }}</button></td></tr> }
+      @empty { <tr><td>Немає значень.</td></tr> }
+    </tbody></table><div class="toolbar catalog-actions">
+      @if (canEdit()) { <button class="ui-button ui-widget" [disabled]="busy() || loading() || !catalog()" (click)="open('edit', null)">Додати</button><button class="ui-button ui-widget" [disabled]="busy() || !selected()" (click)="open('edit', selected())">Змінити</button> }
+      @if (canDelete()) { <button class="ui-button ui-widget" [disabled]="busy() || !selected()" (click)="open('delete', selected())">Видалити</button> }
+    </div></div>
+  </section></div></main>
+  <dialog #dialog (cancel)="close($event)" aria-labelledby="catalog-dialog-title"><form (submit)="submit($event)"><h2 id="catalog-dialog-title">{{ action() === 'delete' ? 'Підтвердження видалення' : item() ? 'Змінити значення' : 'Додати значення' }}</h2>
+    @if (action() === 'delete') { <p>Видалити «{{ item()?.value }}»?</p><p>Значення, що використовується, видалити неможливо.</p> } @else { <label>Значення<input class="ui-inputtext" required maxlength="200" [disabled]="busy()" [value]="value()" (input)="value.set($any($event.target).value)"></label> }
+    @if (dialogError()) { <p role="alert" class="message">{{ dialogError() }}</p> }
+    <div class="toolbar"><button type="submit" class="ui-button ui-widget" [disabled]="busy()">{{ action() === 'delete' ? 'Підтвердити видалення' : 'Зберегти' }}</button><button type="button" class="ui-button ui-widget" [disabled]="busy()" (click)="close()">Скасувати</button></div>
+  </form></dialog>
+</div></div>

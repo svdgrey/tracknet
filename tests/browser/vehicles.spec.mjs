@@ -102,6 +102,9 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     await member.request.get('/api/auth/csrf');
     const memberToken = (await member.cookies()).find(c => c.name === 'XSRF-TOKEN').value;
     const editHeaders = { 'X-XSRF-TOKEN': decodeURIComponent(memberToken) };
+    const catalogs = await member.request.get('/api/catalogs'); expect(catalogs.status()).toBe(200);
+    const catalogData = await catalogs.json(); expect(catalogData.canManage).toBe(false);
+    expect((await member.request.put(`/api/catalogs/${catalogData.items[0].id}/0`, { data: { value: 'forbidden' }, headers: editHeaders })).status()).toBe(403);
     expect((await member.request.put('/api/modules/0', { data: { data: { serialNo: 'forbidden', imei: null, vehicleId: null }, version: '' }, headers: editHeaders })).status()).toBe(403);
     expect((await member.request.put(`/api/vehicles/${hiddenVehicle.id}`, { data: { data: editable.data, version: editable.version }, headers: editHeaders })).status()).toBe(404);
     expect((await member.request.put(`/api/vehicles/${expected[0].id}`, { data: { data: { ...editable.data, groupIds: [hiddenGroup.id] }, version: editable.version }, headers: editHeaders })).status()).toBe(403);

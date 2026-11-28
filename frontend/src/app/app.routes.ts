@@ -2,6 +2,7 @@ import { Routes } from '@angular/router';
 import { authGuard } from './auth/auth.guard';
 
 export const routes: Routes = [
+  { path: 'catalogs', canActivate: [authGuard], loadComponent: () => import('./catalogs/catalogs').then(m => m.CatalogsPage) },
   { path: 'reports/vehicles-trip-report', data: { view: 'daily' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
   { path: 'reports/vehicles-period-trip-report', data: { view: 'summary' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
   { path: 'reports/vehicles-period-trip-stops', data: { view: 'stops' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
