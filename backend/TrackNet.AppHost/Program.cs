@@ -6,6 +6,20 @@ var builder = DistributedApplication.CreateBuilder(args);
 var api = builder.AddDotnetProject("api", "../TrackNet.Api/TrackNet.Api.csproj", options => options.LaunchProfileName = "http")
     .WithHttpHealthCheck("/alive");
 
+if (builder.Configuration.GetValue<bool>("Routing:UseContainer"))
+{
+    var data = Path.GetFullPath(builder.Configuration["Routing:DataDirectory"] ?? Path.Combine(builder.AppHostDirectory, "../../.local/osrm"));
+    if (!File.Exists(Path.Combine(data, "kyiv.osrm.partition")) || !File.Exists(Path.Combine(data, "kyiv.osrm.cells")) || !File.Exists(Path.Combine(data, "kyiv.osrm.mldgr")))
+        throw new InvalidOperationException("Prepare OSRM data first: scripts/Prepare-Osrm.ps1.");
+    var osrm = builder.AddContainer("osrm", "ghcr.io/project-osrm/osrm-backend", "v6.0.0")
+        .WithBindMount(data, "/data", isReadOnly: true)
+        .WithArgs("osrm-routed", "--algorithm", "mld", "--max-viaroute-size", "100", "/data/kyiv.osrm")
+        .WithHttpEndpoint(targetPort: 5000);
+    api.WithEnvironment("Routing__BaseUrl", osrm.GetEndpoint("http")).WaitFor(osrm);
+}
+else if (!string.IsNullOrWhiteSpace(builder.Configuration["Routing:BaseUrl"]))
+    api.WithEnvironment("Routing__BaseUrl", builder.Configuration["Routing:BaseUrl"]!);
+
 // Local identity provider. Production uses an externally configured HTTPS OIDC provider.
 if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Identity:UseContainer", true))
 {

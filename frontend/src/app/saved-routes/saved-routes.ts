@@ -2,13 +2,15 @@ import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, s
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Router, RouterLink } from '@angular/router';
-import { firstValueFrom, timeout } from 'rxjs';
+import { firstValueFrom, timeout, Subscription } from 'rxjs';
 import * as L from 'leaflet/dist/leaflet-src.esm.js';
 
 import { AuthService } from '../auth/auth.service';
 
 interface Waypoint { latLng: { lat: number; lng: number } | null; name?: string; [key: string]: unknown }
 interface Card { id: number; name: string; data: string; version: string }
+interface RoadStep { name: string; type: string; modifier: string | null; exit: number | null; distance: number; duration: number }
+interface RoadResult { coordinates: number[][]; distance: number; duration: number; steps: RoadStep[] }
 
 @Component({ selector: 'app-saved-routes', imports: [RouterLink], templateUrl: './saved-routes.html', styleUrls: ['../vehicles/vehicles.scss', '../geozones/geozones.scss', './saved-routes.scss'] })
 export class SavedRoutesPage {
@@ -32,6 +34,12 @@ export class SavedRoutesPage {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly tileError = signal(false);
+  readonly road = signal<RoadResult | null>(null);
+  readonly routing = signal(false);
+  readonly routingError = signal('');
+  private routingVersion = 0;
+  private routingTimer?: ReturnType<typeof setTimeout>;
+  private routingRequest?: Subscription;
   private map?: L.Map;
   private layer?: L.FeatureGroup;
 
@@ -42,7 +50,7 @@ export class SavedRoutesPage {
     afterNextRender(() => { void this.initialize(); });
     const unload = (event: BeforeUnloadEvent) => { if (this.dirty()) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', unload);
-    this.destroyRef.onDestroy(() => { this.disposed = true; window.removeEventListener('beforeunload', unload); this.resize?.disconnect(); this.map?.remove(); });
+    this.destroyRef.onDestroy(() => { this.disposed = true; this.resetRoad(); window.removeEventListener('beforeunload', unload); this.resize?.disconnect(); this.map?.remove(); });
   }
   confirmLeave(): boolean { return !this.busy() && ((!this.dirty()) || window.confirm('Відкинути незбережені зміни маршруту?')); }
   private async initialize(): Promise<void> {
@@ -67,11 +75,11 @@ export class SavedRoutesPage {
     } catch { this.tileError.set(true); }
     if (!this.disposed) await this.refresh();
   }
-  private clear(): void { this.card.set(null); this.dirty.set(false); this.points.set([]); this.selectedPoint.set(null); this.render(); }
+  private clear(): void { this.resetRoad(); this.card.set(null); this.dirty.set(false); this.points.set([]); this.selectedPoint.set(null); this.render(); }
   private parse(card: Card): void {
     const points = card.data === '' ? [] : JSON.parse(card.data) as Waypoint[];
     if (!Array.isArray(points) || points.some(p => !p || !('latLng' in p) || (p.latLng !== null && (!Number.isFinite(p.latLng?.lat) || !Number.isFinite(p.latLng?.lng) || Math.abs(p.latLng.lat) > 90 || Math.abs(p.latLng.lng) > 180)))) throw new Error('Непідтримуваний формат маршруту. Дані не змінено.');
-    this.card.set(card); this.name.set(card.name); this.points.set(points); this.dirty.set(false); this.selectedPoint.set(null); this.render(); this.fit();
+    this.card.set(card); this.name.set(card.name); this.points.set(points); this.dirty.set(false); this.selectedPoint.set(null); this.queueRouting(); this.render(); this.fit();
   }
   async refresh(): Promise<void> {
     if (!this.confirmLeave()) return;
@@ -90,10 +98,10 @@ export class SavedRoutesPage {
   }
   private read(id: number): Promise<Card> { return firstValueFrom(this.http.get<Card>(`/api/saved-routes/${id}`).pipe(timeout(15000), takeUntilDestroyed(this.destroyRef))); }
   rename(value: string): void { if (!this.busy() && this.canEdit()) { this.name.set(value); this.dirty.set(true); } }
-  private changed(): void { this.dirty.set(true); this.error.set(''); this.render(); }
+  private changed(): void { this.dirty.set(true); this.error.set(''); this.queueRouting(); this.render(); }
   setPointName(index: number, name: string): void {
     if (!this.canEdit() || this.busy()) return;
-    this.points.update(points => points.map((p, i) => i === index ? { ...p, name } : p)); this.changed();
+    this.points.update(points => points.map((p, i) => i === index ? { ...p, name } : p)); this.dirty.set(true); this.render();
   }
   setCoordinate(index: number, key: 'lat' | 'lng', input: HTMLInputElement): void {
     const value = input.valueAsNumber, limit = key === 'lat' ? 90 : 180;
@@ -114,9 +122,11 @@ export class SavedRoutesPage {
   }
   private render(): void {
     this.layer?.clearLayers(); if (!this.layer) return;
+    const road = this.road();
+    if (road) L.polyline(road.coordinates.map(p => [p[1], p[0]]), { color: '#315f9d', weight: 5, interactive: false, className: 'road-route' }).addTo(this.layer);
     // Do not connect across legacy placeholders with no coordinates.
     let segment: L.LatLngExpression[] = [];
-    const line = () => { if (segment.length > 1) L.polyline(segment, { color: '#315f9d', weight: 3, dashArray: '6 6', interactive: false }).addTo(this.layer!); segment = []; };
+    const line = () => { if (!road && segment.length > 1) L.polyline(segment, { color: '#315f9d', weight: 3, dashArray: '6 6', interactive: false }).addTo(this.layer!); segment = []; };
     this.points().forEach((point, index) => {
       if (!point.latLng) { line(); return; }
       const { lat, lng } = point.latLng; segment.push([lat, lng]);
@@ -131,6 +141,42 @@ export class SavedRoutesPage {
     }); line();
   }
   fit(): void { const bounds = this.layer?.getBounds(); if (bounds?.isValid()) this.map?.fitBounds(bounds, { padding: [30, 30], maxZoom: 16, animate: false }); }
+  private resetRoad(): void {
+    ++this.routingVersion; clearTimeout(this.routingTimer); this.routingRequest?.unsubscribe();
+    this.road.set(null); this.routing.set(false); this.routingError.set('');
+  }
+  private queueRouting(): void {
+    this.resetRoad();
+    if (this.points().length >= 2) this.routingTimer = setTimeout(() => void this.calculate(), 400);
+  }
+  async calculate(): Promise<void> {
+    this.resetRoad(); this.render();
+    const points = this.points().map(p => p.latLng);
+    if (points.length < 2 || points.length > 100 || points.some(p => !p)) { this.routingError.set('Для розрахунку потрібно від 2 до 100 заповнених точок.'); return; }
+    const version = this.routingVersion; this.routing.set(true);
+    try {
+      await this.csrf();
+      if (this.disposed || version !== this.routingVersion) return;
+      this.routingRequest = this.http.post<RoadResult>('/api/routing/route', { points }).pipe(timeout(20000), takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: road => { if (version !== this.routingVersion) return; this.road.set(road); this.routing.set(false); this.render(); },
+        error: error => this.routingFailed(error, version)
+      });
+    } catch (error) { this.routingFailed(error, version); }
+  }
+  private routingFailed(error: unknown, version: number): void {
+    if (version !== this.routingVersion || this.disposed) return;
+    this.routing.set(false); this.road.set(null);
+    if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) { this.fail(error); return; }
+    this.routingError.set(error instanceof HttpErrorResponse ? error.error?.message ?? 'Не вдалося розрахувати маршрут. Спробуйте ще раз.' : 'Розрахунок не завершено. Спробуйте ще раз.');
+    this.render();
+  }
+  distance(meters: number): string { return meters >= 1000 ? (meters / 1000).toLocaleString('uk-UA', { maximumFractionDigits: 1 }) + ' км' : Math.round(meters) + ' м'; }
+  duration(seconds: number): string { const minutes = Math.max(1, Math.round(seconds / 60)); return minutes >= 60 ? Math.floor(minutes / 60) + ' год ' + minutes % 60 + ' хв' : minutes + ' хв'; }
+  instruction(step: RoadStep): string {
+    const types: Record<string, string> = { depart: 'Початок руху', arrive: 'Прибуття', turn: 'Поворот', 'new name': 'Продовжуйте рух', continue: 'Продовжуйте рух', merge: 'Приєднання до дороги', 'on ramp': 'Виїзд на дорогу', 'off ramp': 'З’їзд', fork: 'Розгалуження', 'end of road': 'Кінець дороги', roundabout: 'Круговий рух', rotary: 'Круговий рух', 'exit roundabout': 'Виїзд із кола', 'exit rotary': 'Виїзд із кола', 'roundabout turn': 'Поворот на колі', 'use lane': 'Оберіть смугу', notification: 'Продовжуйте рух' };
+    const modifiers: Record<string, string> = { left: 'ліворуч', right: 'праворуч', 'slight left': 'плавно ліворуч', 'slight right': 'плавно праворуч', 'sharp left': 'різко ліворуч', 'sharp right': 'різко праворуч', straight: 'прямо', uturn: 'розворот' };
+    return [types[step.type] ?? 'Продовжуйте рух', modifiers[step.modifier ?? ''], step.exit ? `виїзд ${step.exit}` : '', step.name].filter(Boolean).join(' — ');
+  }
   async save(): Promise<void> {
     const card = this.card(); if (!card || this.busy()) return;
     this.busy.set(true); this.error.set(''); this.render();

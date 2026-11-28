@@ -6,3 +6,8 @@
 .waypoint button { border: 1px solid #bbb; background: white; padding: 6px; cursor: pointer; }
 @media (max-width: 800px) { .waypoint { flex-wrap: wrap; } .waypoint .point-name { flex: 1 1 80%; } .waypoint input { width: 80px; } }
 @media (max-width: 640px) { .split-box { grid-template-rows: auto auto; } .zone-map { min-height: 340px; } }
+.routing-toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 5px; }
+.route-instructions { padding: 6px; background: #f8f8f8; max-height: 160px; overflow: auto; flex-shrink: 0; }
+.route-instructions li { margin: 6px 0; overflow-wrap: anywhere; }
+.route-instructions li span { white-space: nowrap; margin-left: 8px; }
+.split-box { height: auto; min-height: max(500px, calc(100vh - 230px)); }

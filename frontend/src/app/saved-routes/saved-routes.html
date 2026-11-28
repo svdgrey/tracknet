@@ -36,7 +36,17 @@
           </div>
           @if (canEdit()) { <small>Натисніть на карту, щоб додати точку. Перетягуйте маркери або змінюйте координати та порядок у списку.</small> }
         }
-        <small>Пунктир показує порядок точок, а не шлях дорогами. Розрахунок шляху дорогами ще не підключений.</small>
+        @if (card()) {
+          <div class="routing-toolbar"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || routing() || points().length < 2" (click)="calculate()"><span class="ui-button-text">Розрахувати маршрут</span></button>
+          @if (routing()) { <span role="status">Розраховуємо шлях дорогами…</span> }
+          @if (road(); as route) { <strong role="status">{{ distance(route.distance) }} · {{ duration(route.duration) }}</strong> }
+          </div>
+        }
+        @if (routingError()) { <p class="message" role="alert">{{ routingError() }}</p> }
+        @if (road(); as route) {
+          <details class="route-instructions"><summary>Інструкції руху ({{ route.steps.length }})</summary><ol>@for (step of route.steps; track $index) { <li>{{ instruction(step) }} <span>{{ distance(step.distance) }}</span></li> }</ol></details>
+          <small>Орієнтовний час без урахування поточних заторів. © OpenStreetMap contributors</small>
+        } @else { <small>Пунктир показує лише порядок точок. Шлях дорогами ще не розраховано.</small> }
         <div #map class="zone-map" role="region" aria-label="Карта маршрутів"></div>
       </div>
     </div>

@@ -21,6 +21,7 @@ builder.Services.AddScoped<ModuleManagement>();
 builder.Services.AddMonitoring();
 builder.Services.AddGeozones();
 builder.Services.AddSavedRoutes();
+builder.Services.AddRoadRouting();
 builder.Services.AddScoped<UserManagement>();
 builder.Services.AddHttpClient<IIdentityUsers, KeycloakUsers>(client => client.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
@@ -52,6 +53,7 @@ app.MapModules();
 app.MapMonitoring();
 app.MapGeozones();
 app.MapSavedRoutes();
+app.MapRoadRouting();
 app.MapDefaultEndpoints();
 app.MapGet("/api/system", async (HealthCheckService health, CancellationToken cancellationToken) =>
 {
