@@ -4,10 +4,12 @@ using TrackNet.Api;
 using TrackNet.ServiceDefaults;
 using Microsoft.EntityFrameworkCore;
 using TrackNet.Data;
+using TrackNet.Api.Authentication;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
+builder.AddTrackNetAuthentication();
 builder.Services.AddSingleton<LegacyDatabase>();
 builder.Services.AddDbContext<TrackNetDbContext>((services, options) =>
     options.UseNpgsql(services.GetRequiredService<LegacyDatabase>().Source
@@ -19,6 +21,9 @@ builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgresql");
 
 var app = builder.Build();
 app.UseExceptionHandler();
+app.UseAuthentication();
+app.UseAuthorization();
+app.MapTrackNetAuthentication();
 app.MapDefaultEndpoints();
 app.MapGet("/api/system", async (HealthCheckService health, CancellationToken cancellationToken) =>
 {

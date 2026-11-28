@@ -1,0 +1,6 @@
+/* Original login template/classes and unmodified legacy theme assets are retained. */
+.guest-form { margin-top: 10px; width: 100%; }
+.login-panel form { width: 100%; }
+.login-message { position: fixed; top: 20px; right: 20px; width: 300px; padding: 14px; background: #2196f3; color: white; box-shadow: 0 2px 5px #0004; border-radius: 3px; }
+.login-message p { margin-bottom: 0; }
+@media (max-width: 360px) { .login-panel { max-width: 100%; } .login-message { left: 16px; right: 16px; width: auto; } }

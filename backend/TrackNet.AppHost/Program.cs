@@ -4,6 +4,29 @@ var builder = DistributedApplication.CreateBuilder(args);
 var api = builder.AddDotnetProject("api", "../TrackNet.Api/TrackNet.Api.csproj", options => options.LaunchProfileName = "http")
     .WithHttpHealthCheck("/alive");
 
+// Local identity provider. Production uses an externally configured HTTPS OIDC provider.
+if (builder.Environment.IsDevelopment())
+{
+    var adminPassword = builder.CreateDefaultPasswordParameter("identity-admin-password", special: false);
+    var clientSecret = builder.CreateDefaultPasswordParameter("identity-client-secret", special: false);
+    var identity = builder.AddContainer("identity", "quay.io/keycloak/keycloak", "26.8.2")
+        .WithArgs("start-dev", "--import-realm")
+        .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
+        .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", adminPassword)
+        .WithEnvironment("TRACKNET_CLIENT_SECRET", clientSecret)
+        .WithEnvironment("KC_HOSTNAME", "http://localhost:18080")
+        .WithVolume("tracknet-identity-data", "/opt/keycloak/data")
+        .WithBindMount("../../identity/realm", "/opt/keycloak/data/import", isReadOnly: true)
+        .WithBindMount("../../identity/themes/tracknet", "/opt/keycloak/themes/tracknet", isReadOnly: true)
+        .WithHttpEndpoint(port: 18080, targetPort: 8080)
+        .WithHttpHealthCheck("/realms/tracknet/.well-known/openid-configuration");
+    api.WithEnvironment("Authentication__Authority", "http://localhost:18080/realms/tracknet")
+        .WithEnvironment("Authentication__ClientId", "tracknet-web")
+        .WithEnvironment("Authentication__ClientSecret", clientSecret)
+        .WithEnvironment("Authentication__PublicOrigin", "http://localhost:4200")
+        .WaitFor(identity);
+}
+
 // External is the default: never create, migrate or seed the legacy database.
 if (builder.Configuration.GetValue<bool>("Database:UseContainer"))
 {
