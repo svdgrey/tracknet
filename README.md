@@ -158,6 +158,8 @@ API слушает http://localhost:5173. Angular проксирует `/api` н
 Все семь активных видов старых отчётов доступны с печатью и Excel через ClosedXML:
 [соответствие старым отчётам и особенности расчётов](docs/report-coverage.md).
 
+Новый отдельный приёмник [Vitex Proto2 в Aspire](docs/vitex-collector.md) сохраняет GPS через общую библиотеку `TrackNet.Gps`.
+
 ## Проверки
 
 ```powershell

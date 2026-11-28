@@ -73,17 +73,33 @@ if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Ident
         .WaitFor(identity);
 }
 
+var vitexEnabled = builder.Configuration.GetValue<bool>("Collectors:VitexProto2:Enabled");
+var vitexPort = builder.Configuration.GetValue("Collectors:VitexProto2:Port", 5028);
+var vitex = vitexEnabled ? builder.AddDotnetProject("vitex-proto2", "../TrackNet.Collectors.VitexProto2/TrackNet.Collectors.VitexProto2.csproj")
+    .WithEnvironment("Gps__LegacyTimeZone", builder.Configuration["Collectors:LegacyTimeZone"] ?? throw new InvalidOperationException("Set Collectors:LegacyTimeZone before enabling GPS ingestion."))
+    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue<bool>("Collectors:CreatePartitions").ToString())
+    .WithEnvironment("Receiver__Port", vitexPort.ToString())
+    .WithEnvironment("Receiver__Address", "127.0.0.1")
+    .WithEnvironment("ASPNETCORE_URLS", "http://localhost:5188")
+    .WithHttpEndpoint(port: 5188, targetPort: 5188, isProxied: false)
+    .WithEndpoint(port: vitexPort, targetPort: vitexPort, name: "tcp", scheme: "tcp", isProxied: false)
+    .WithHttpHealthCheck("/health") : null;
+
 // External is the default: never create, migrate or seed the legacy database.
 if (builder.Configuration.GetValue<bool>("Database:UseContainer"))
 {
     var database = builder.AddPostgres("postgres").WithImageTag("17")
         .WithDataVolume().AddDatabase("tracknet");
     api.WithReference(database).WaitFor(database);
+    vitex?.WithReference(database).WaitFor(database);
 }
 else if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("tracknet")))
 {
-    api.WithReference(builder.AddConnectionString("tracknet"));
+    var database = builder.AddConnectionString("tracknet");
+    api.WithReference(database);
+    vitex?.WithReference(database);
 }
+else if (vitexEnabled) throw new InvalidOperationException("Vitex collector requires a configured database.");
 
 builder.AddJavaScriptApp("frontend", "../../frontend", "start")
     .WithNpm()
