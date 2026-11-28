@@ -189,6 +189,8 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     expect((await member.request.get(`/api/monitoring/vehicles/${hiddenVehicle.id}/history?from=2001-12-15&to=2001-12-15`)).status()).toBe(404);
     expect((await member.request.get(`/api/monitoring/vehicles/${hiddenVehicle.id}/geozone-history?from=2001-12-15&to=2001-12-15`)).status()).toBe(404);
     for (const format of ['json', 'xlsx']) {
+      expect((await member.request.get(`/api/reports/trips?from=2001-12-15&to=2001-12-15&vehicles=${hiddenVehicle.id}&format=${format}`)).status()).toBe(404);
+      expect((await member.request.get(`/api/reports/trips?from=2001-12-15&to=2001-12-15&vehicles=${expected[0].id}&format=${format}`)).status()).toBe(200);
       expect((await member.request.get(`/api/reports/geozones?from=2001-12-15&to=2001-12-15&vehicles=${hiddenVehicle.id}&zones=2&format=${format}`)).status()).toBe(404);
       expect((await member.request.get(`/api/reports/geozones?from=2001-12-15&to=2001-12-15&vehicles=${expected[0].id}&zones=2&format=${format}`)).status()).toBe(200);
     }
@@ -203,6 +205,7 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     expect((await member.request.get(`/api/monitoring/vehicles/${expected[0].id}/history?from=2001-12-15&to=2001-12-15`)).status()).toBe(403);
     expect((await member.request.get(`/api/monitoring/vehicles/${expected[0].id}/geozone-history?from=2001-12-15&to=2001-12-15`)).status()).toBe(403);
     for (const format of ['json', 'xlsx']) expect((await member.request.get(`/api/reports/geozones?from=2001-12-15&to=2001-12-15&vehicles=${expected[0].id}&zones=2&format=${format}`)).status()).toBe(403);
+    for (const format of ['json', 'xlsx']) expect((await member.request.get(`/api/reports/trips?from=2001-12-15&to=2001-12-15&vehicles=${expected[0].id}&format=${format}`)).status()).toBe(403);
   } finally {
     const zones = await context.request.get('/api/geozones');
     if (zones.ok()) for (const zone of (await zones.json()).filter(g => g.name === name || g.name === name + '-denied')) {

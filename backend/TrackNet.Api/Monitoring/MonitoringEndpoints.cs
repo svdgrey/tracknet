@@ -11,6 +11,7 @@ public static class MonitoringEndpoints
         services.AddScoped<HistoryReader>();
         services.AddScoped<GeozoneHistoryReader>();
         services.AddScoped<GeozoneReport>();
+        services.AddScoped<TripReport>();
         services.AddAuthorization(options => options.AddPolicy("map.read", policy => policy.RequireAuthenticatedUser()
             .RequireAssertion(context => context.Resource is HttpContext http && http.Items[typeof(CurrentUser)] is CurrentUser user &&
                 UserRights.Parse(user.Rights.GetRawText()).Map.View)));
@@ -33,6 +34,26 @@ public static class MonitoringEndpoints
                 if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
                 if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
                 return file == null ? Results.Ok(report) : Results.File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"geozones-{from}-{to}.xlsx");
+            }
+            catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Results.Json(new { message = "Формування триває надто довго. Скоротіть період або вибір транспорту." }, statusCode: 422); }
+        }).RequireAuthorization("map.read");
+        app.MapGet("/api/reports/trips", async (string from, string to, string vehicles, string? format, TripReport reports, GeozoneReport access, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                if (format is not (null or "json" or "xlsx")) throw new ManagementException(400, "Невідомий формат звіту.");
+                var vehicleIds = GeozoneReport.ParseIds(vehicles, 50);
+                var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
+                using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct); deadline.CancelAfter(TimeSpan.FromSeconds(120));
+                var report = await reports.Read(actor.Id, from, to, vehicleIds, deadline.Token);
+                var file = format == "xlsx" ? TripReport.Excel(report, deadline.Token) : null;
+                await access.VerifyVehicles(actor.Id, report.Totals.Select(t => t.Vehicle).ToArray(), ct);
+                var current = await directory.FindEnabledAsync(actor.Id, ct);
+                if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
+                if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
+                return file == null ? Results.Ok(report) : Results.File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"trips-{from}-{to}.xlsx");
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Results.Json(new { message = "Формування триває надто довго. Скоротіть період або вибір транспорту." }, statusCode: 422); }

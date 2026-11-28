@@ -21,7 +21,7 @@ public sealed class GeozoneReport(TrackNetDbContext db, VehicleReader visibility
             throw new ManagementException(400, $"Оберіть від 1 до {max} елементів.");
         return parts.Select(int.Parse).Distinct().Order().ToArray();
     }
-    private IQueryable<ReportVehicle> Vehicles(int actor, int[] ids) => visibility.VisibleVehicles(actor).Where(v => ids.Contains(v.Id)).OrderBy(v => v.Id)
+    public IQueryable<ReportVehicle> Vehicles(int actor, int[] ids) => visibility.VisibleVehicles(actor).Where(v => ids.Contains(v.Id)).OrderBy(v => v.Id)
         .Select(v => new ReportVehicle(v.Id, v.Name, v.LicenseNo, v.Brand == null ? null : v.Brand.Value, v.Type == null ? null : v.Type.Value, v.Motorcade == null ? null : v.Motorcade.Value));
     public async Task<GeozoneReportData> Read(int actor, string from, string to, int[] vehicleIds, int[] zoneIds, CancellationToken ct)
     {
@@ -92,7 +92,7 @@ public sealed class GeozoneReport(TrackNetDbContext db, VehicleReader visibility
         summary.Range(row, 1, row, 8).Style.Font.Bold = true; summary.PageSetup.PrintAreas.Clear(); summary.PageSetup.PrintAreas.Add(1, 1, row, 8);
         using var stream = new MemoryStream(); ct.ThrowIfCancellationRequested(); book.SaveAs(stream); ct.ThrowIfCancellationRequested(); return stream.ToArray();
     }
-    private static void SetTime(IXLCell cell, DateTime? time)
+    internal static void SetTime(IXLCell cell, DateTime? time)
     {
         if (!time.HasValue) { cell.Value = "Невідомо"; return; }
         if (time.Value.Year < 1900) cell.Value = time.Value.ToString("yyyy-MM-dd HH:mm:ss", System.Globalization.CultureInfo.InvariantCulture);
@@ -115,7 +115,7 @@ public sealed class GeozoneReport(TrackNetDbContext db, VehicleReader visibility
         sheet.PageSetup.Margins.Top = .35; sheet.PageSetup.Margins.Bottom = .35; sheet.PageSetup.Margins.Left = .25; sheet.PageSetup.Margins.Right = .25;
         sheet.PageSetup.Footer.Center.AddText(XLHFPredefinedText.PageNumber);
     }
-    private static void Finish(IXLWorksheet sheet, int columns, int last)
+    internal static void Finish(IXLWorksheet sheet, int columns, int last)
     {
         sheet.Range(6, 1, 6, columns).Style.Fill.BackgroundColor = XLColor.FromHtml("#3c454a");
         sheet.Range(6, 1, 6, columns).Style.Font.FontColor = XLColor.White; sheet.Row(6).Style.Font.Bold = true; sheet.Row(6).Height = 32;

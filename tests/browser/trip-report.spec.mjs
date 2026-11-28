@@ -1,0 +1,38 @@
+import { test, expect } from '@playwright/test';
+import { readFile } from 'node:fs/promises';
+
+test('trip and stop reports agree with history, export Excel and print with protected data', async ({ page, context }) => {
+  test.skip(!process.env.TRACKNET_LOGIN_USERNAME || !process.env.TRACKNET_EDIT_VEHICLE_ID, 'Run Test-Login.ps1.');
+  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/');
+  const vehicle = (await (await context.request.get('/api/monitoring')).json()).vehicles.find(v => v.id === Number(process.env.TRACKNET_EDIT_VEHICLE_ID));
+  const url = `/api/reports/trips?from=2001-12-15&to=2001-12-15&vehicles=${vehicle.id}`;
+  const response = await context.request.get(url); expect(response.status()).toBe(200); expect(response.headers()['cache-control']).toBe('no-store');
+  const data = await response.json(); expect(data.rows.map(r => r.kind)).toEqual(['trip','stop','trip']);
+  expect(data.totals[0]).toMatchObject({ trips: 2, stops: 1, distanceMeters: 600, tripSeconds: 360, stopSeconds: 360, points: 8 });
+  const history = await (await context.request.get(`/api/monitoring/vehicles/${vehicle.id}/history?from=2001-12-15&to=2001-12-15`)).json();
+  expect(data.totals[0].distanceMeters).toBe(history.distanceMeters);
+  await page.goto('/reports/trips'); await page.getByRole('checkbox', { name: vehicle.name, exact: true }).check();
+  await page.getByLabel('Дата', { exact: true }).fill('2001-12-15'); const show = page.getByRole('button', { name: 'Сформувати звіт', exact: true }); await show.click();
+  const output = page.getByRole('region', { name: 'Готовий звіт' });
+  await expect(output.locator('.totals')).toHaveText('Поїздки: 2 · Стоянки: 1');
+  await expect(page.getByRole('table', { name: 'Поїздки і стоянки', exact: true }).locator('tbody tr')).toHaveCount(3);
+  await page.getByRole('tab', { name: 'Період', exact: true }).click(); await expect(output).toHaveCount(0);
+  await page.getByLabel('Час закінчення', { exact: true }).fill('2001-12-16'); await show.click();
+  await expect(output.locator('.totals')).toHaveText('Поїздки: 3 · Стоянки: 1');
+  await page.screenshot({ path: '.local/screenshots/trip-report-desktop.png', fullPage: true });
+  await page.setViewportSize({ width: 375, height: 812 }); expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.screenshot({ path: '.local/screenshots/trip-report-mobile.png', fullPage: true });
+  const pending = page.waitForEvent('download'); await page.getByRole('button', { name: 'Сформувати Excel файл', exact: true }).click(); const download = await pending;
+  expect(download.suggestedFilename()).toBe('trips-2001-12-15-2001-12-16.xlsx'); await download.saveAs('.local/trip-report-test.xlsx'); expect((await readFile('.local/trip-report-test.xlsx')).subarray(0,2).toString()).toBe('PK');
+  await page.evaluate(() => { window.print = () => { window.printCalled = true; }; }); await page.getByRole('button', { name: 'Друк', exact: true }).click(); await expect.poll(() => page.evaluate(() => window.printCalled)).toBe(true);
+  await page.setViewportSize({ width: 1280, height: 900 }); await page.emulateMedia({ media: 'print' }); await expect(page.locator('.report-controls')).toBeHidden(); await expect(output).toBeVisible();
+  await page.screenshot({ path: '.local/screenshots/trip-report-print.png', fullPage: true }); await page.emulateMedia({ media: 'screen' });
+  await page.getByLabel('Час закінчення', { exact: true }).fill('2002-02-01'); await show.click(); await expect(page.getByRole('alert')).toContainText('31 дня');
+  await page.getByRole('tab', { name: 'День', exact: true }).click(); await page.getByLabel('Дата', { exact: true }).fill('2001-12-14'); await show.click(); await expect(output.getByText('Подій за цей період немає.', { exact: true })).toBeVisible();
+  let release; const gate = new Promise(resolve => { release = resolve; }); let started; const incoming = new Promise(resolve => { started = resolve; });
+  await page.route('**/api/reports/trips?*', async route => { started(); await gate; try { await route.fulfill({ json: data }); } catch {} });
+  await show.click(); await incoming; await page.getByLabel('Дата', { exact: true }).fill('2001-12-15'); release(); await expect(output).toHaveCount(0); await page.unroute('**/api/reports/trips?*');
+  await show.click(); await expect(output).toBeVisible();
+  await page.route('**/api/reports/trips?*', route => route.fulfill({ status: 403 })); await page.getByRole('button', { name: 'Сформувати Excel файл', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('Недостатньо прав'); await expect(output).toHaveCount(0); await expect(page.getByRole('checkbox', { name: vehicle.name, exact: true })).toHaveCount(0);
+});
