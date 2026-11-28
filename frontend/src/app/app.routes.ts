@@ -5,6 +5,7 @@ export const routes: Routes = [
   { path: 'map/monitoring', redirectTo: 'monitoring', pathMatch: 'full' },
   { path: 'map/routes', redirectTo: 'saved-routes', pathMatch: 'full' },
   { path: 'map/geozones', redirectTo: 'geozones', pathMatch: 'full' },
+  { path: 'catalog/:name', canActivate: [authGuard], loadComponent: () => import('./catalogs/catalogs').then(m => m.CatalogsPage) },
   { path: 'catalogs', canActivate: [authGuard], loadComponent: () => import('./catalogs/catalogs').then(m => m.CatalogsPage) },
   { path: 'reports/vehicles-trip-report', data: { view: 'daily' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
   { path: 'reports/vehicles-period-trip-report', data: { view: 'summary' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
