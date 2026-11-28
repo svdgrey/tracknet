@@ -1,0 +1,92 @@
+<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
+  <header class="topbar clearfix">
+    <div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div>
+    <div class="topbar-right">
+      <button id="menu-button" type="button" aria-label="Меню" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"><i></i></button>
+      <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="logout()"><span class="ui-button-text">Вийти</span></button></div>
+    </div>
+  </header>
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/users">Керування користувачами</a><a routerLink="/">Головна</a></nav> }
+  <main class="layout-main"><div class="layout-content">
+    @if (error()) { <div class="message" role="alert">{{ error() }}</div> }
+    @if (!loaded() && !error()) { <p role="status">Завантаження…</p> }
+    @if (loaded()) {
+      @if (!editor) {
+        <div class="ui-g"><div class="ui-g-12"><section class="card card-w-title">
+          <h1>Керування користувачами</h1>
+          <div class="ui-tabview ui-widget ui-widget-content ui-corner-all ui-tabview-top">
+            <div class="ui-tabview-nav ui-widget-header ui-corner-all" role="tablist">
+              <button role="tab" [attr.aria-selected]="tab === 'users'" [class.active]="tab === 'users'" (click)="changeTab('users')">Користувачі</button>
+              <button role="tab" [attr.aria-selected]="tab === 'groups'" [class.active]="tab === 'groups'" (click)="changeTab('groups')">Групи користувачів</button>
+            </div>
+            <div class="ui-tabview-panels"><div class="ui-tabview-panel ui-widget-content" role="tabpanel">
+              <div class="ui-datatable ui-widget"><div class="table-scroll">
+                <table aria-label="Користувачі та групи">
+                  <thead class="ui-datatable-thead"><tr>
+                    @if (tab === 'users') {
+                      <th><button (click)="sort('username')">Ім'я користувача</button></th><th><button (click)="sort('lastname')">ПІБ</button></th><th><button (click)="sort('email')">email</button></th><th>Група</th>
+                    } @else { <th>Найменування групи</th><th>Шаблон для назви транспорту</th> }
+                  </tr></thead>
+                  <tbody class="ui-datatable-data ui-widget-content">
+                    @if (tab === 'users') {
+                      @for (row of sortedUsers(); track row.id) {
+                        <tr tabindex="0" [class.ui-state-highlight]="selected === row.id" [attr.aria-selected]="selected === row.id" (click)="selected = row.id" (keydown.enter)="selected = row.id" (keydown.space)="$event.preventDefault(); selected = row.id">
+                          <td>{{ row.username }} @if (!row.enabled) { <span class="disabled-user">(вимкнено)</span> }</td><td>{{ row.lastname }} {{ row.firstname }}</td><td>{{ row.email }}</td><td>{{ groupName(row.groupId) }}</td>
+                        </tr>
+                      } @empty { <tr><td colspan="4">Записів немає</td></tr> }
+                    } @else {
+                      @for (row of options().groups; track row.id) {
+                        <tr tabindex="0" [class.ui-state-highlight]="selected === row.id" [attr.aria-selected]="selected === row.id" (click)="selected = row.id" (keydown.enter)="selected = row.id" (keydown.space)="$event.preventDefault(); selected = row.id"><td>{{ row.name }}</td><td>{{ row.vehiclePattern }}</td></tr>
+                      }
+                    }
+                  </tbody>
+                </table>
+              </div><div class="ui-datatable-footer ui-widget-header actions">
+                @if (can('edit')) {
+                  <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="edit(0)"><span class="ui-button-text">Додати</span></button>
+                  <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selected === null || protectedSelection() || busy()" (click)="edit(selected!)"><span class="ui-button-text">Редагувати</span></button>
+                }
+                @if (can('delete')) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selected === null || protectedSelection() || busy()" (click)="confirmDelete = true"><span class="ui-button-text">Видалити</span></button> }
+              </div></div>
+              @if (selected !== null && protectedSelection()) { <p>Власний обліковий запис і системні групи захищено від змін у цьому розділі.</p> }
+            </div></div>
+          </div>
+        </section></div></div>
+      } @else {
+        <div class="ui-g ui-fluid"><div class="ui-g-12 ui-g-nopad"><div class="ui-g-12 ui-lg-6" style="padding-top:0"><section class="card card-w-title">
+          <h1>{{ editor === 'user' ? 'Редагування користувача' : 'Редагування групи користувачів' }}</h1>
+          <form (ngSubmit)="save()" #form="ngForm">
+            <fieldset [disabled]="busy() || !can('edit') || (editor === 'user' ? user.id === auth.user()?.id : group.system || group.id === auth.user()?.groupId)">
+              <div class="ui-g form-group">
+                @if (editor === 'user') {
+                  <div class="ui-g-12"><span class="md-inputfield"><input id="username" name="username" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="user.username" required maxlength="100" pattern="[a-zA-Z0-9_.@\-]+" autocomplete="off"><label for="username">Ім'я користувача</label></span></div>
+                  <div class="ui-g-12"><span class="md-inputfield"><input id="password" name="password" type="password" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="password" [required]="user.id === 0" minlength="12" maxlength="128" autocomplete="new-password"><label for="password">Пароль</label></span><small>{{ user.id ? 'Залиште порожнім, щоб не змінювати пароль.' : 'Щонайменше 12 символів.' }}</small></div>
+                  <div class="ui-g-12 ui-md-6"><span class="md-inputfield"><input id="lastname" name="lastname" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="user.lastname" maxlength="100"><label for="lastname">Прізвище</label></span></div>
+                  <div class="ui-g-12 ui-md-6"><span class="md-inputfield"><input id="firstname" name="firstname" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="user.firstname" maxlength="100"><label for="firstname">Ім'я</label></span></div>
+                  <div class="ui-g-12 ui-md-4"><span class="md-inputfield"><input id="email" name="email" type="email" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="user.email" maxlength="254"><label for="email">Поштова скринька</label></span></div>
+                  <div class="ui-g-12"><label class="ui-g-12 ui-md-2" for="group">Группа</label><div class="ui-g-12 ui-md-8"><select id="group" name="groupId" class="ui-inputtext ui-widget" [(ngModel)]="user.groupId"><option [ngValue]="null">Не вибрано</option>@for (g of options().groups; track g.id) { <option [ngValue]="g.id">{{ g.name }}</option> }</select></div></div>
+                  <div class="ui-g-12"><span class="ui-g-12 ui-md-2" id="visibility-label">Видимість груп ТС</span><div class="ui-g-12 ui-md-8"><details class="visibility"><summary aria-labelledby="visibility-label">{{ vehicleGroupIds.length ? vehicleGroupIds.length + ' груп вибрано' : 'Не вибрано' }}</summary><div class="visibility-panel ui-widget-content">@for (g of options().vehicleGroups; track g.id) { <label><input type="checkbox" [checked]="vehicleGroupIds.includes(g.id)" (change)="toggleVisibility(g.id)"> {{ g.name }}</label> }</div></details></div></div>
+                  <div class="ui-g-12"><label><input type="checkbox" name="enabled" [(ngModel)]="user.enabled"> Обліковий запис увімкнено</label></div>
+                } @else {
+                  <div class="ui-g-12"><span class="md-inputfield"><input id="group-name" name="name" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="group.name" required maxlength="100"><label for="group-name">Найменування групи</label></span></div>
+                  <div class="ui-g-12"><span class="md-inputfield"><input id="pattern" name="pattern" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="group.vehiclePattern" maxlength="200"><label for="pattern">Шаблон для назви транспорту</label></span></div>
+                  <div class="ui-g-12 rights-row"><div>Права на модулі</div><div>Перегляд</div><div>Редагування</div><div>Видалення</div></div>
+                  @for (module of modules; track module.key) { <div class="ui-g-12 rights-row"><div>{{ module.label }}</div>@for (action of actions; track action) { <div><label class="switch"><input type="checkbox" role="switch" [attr.aria-label]="module.label + ' ' + action" [name]="module.key + action" [(ngModel)]="group.rights[module.key][action]"><span></span></label></div> }</div> }
+                }
+              </div>
+              <button type="submit" class="ui-button ui-widget ui-state-default ui-corner-all save" [disabled]="form.invalid || busy()"><span class="ui-button-text">Зберегти</span></button>
+            </fieldset>
+            <button type="button" class="ui-button ui-widget ui-state-default ui-corner-all cancel" [disabled]="busy()" (click)="cancel()"><span class="ui-button-text">Скасувати</span></button>
+          </form>
+        </section></div></div></div>
+      }
+    }
+  </div></main>
+  @if (confirmDelete) {
+    <div class="dialog-mask"><section role="alertdialog" aria-modal="true" aria-labelledby="delete-title" class="ui-dialog ui-widget ui-widget-content ui-corner-all">
+      <div class="ui-dialog-titlebar ui-widget-header"><span id="delete-title">Підтвердження видалення</span></div>
+      <div class="ui-dialog-content">{{ tab === 'users' ? 'Ви бажаєте видалити цього користувача?' : 'Ви бажаєте видалити цю групу?' }}</div>
+      <div class="ui-dialog-footer actions"><button type="button" class="ui-button ui-widget" (click)="remove()">Так</button><button type="button" class="ui-button ui-widget" (click)="confirmDelete = false">Ні</button></div>
+    </section></div>
+  }
+</div></div>

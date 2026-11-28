@@ -1,5 +1,6 @@
 <header><a href="/" class="brand">TrackNet<span>GPS monitoring</span></a><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button (click)="logout()">Вийти</button></header>
 <main>
+  <p><a href="/users">Керування користувачами</a></p>
   <p class="eyebrow">Модернизация TrackNet</p>
   <h1>Основа новой системы</h1>
   <p class="intro">Angular и .NET запускаются вместе через Aspire. Здесь можно проверить соединение сервисов перед переносом рабочих разделов.</p>
@@ -12,6 +13,6 @@
     </div>
     @if (error()) { <p class="error" role="alert">{{ error() }}</p> }
   </section>
-  <section class="note"><h2>Перенос функций</h2><p>Это технический каркас. Транспорт, карта, геозоны, пользователи и отчёты старого приложения пока не перенесены.</p><p>Подключение к существующей базе выполняет только проверку чтения. Схема и данные автоматически не изменяются.</p></section>
+  <section class="note"><h2>Перенос функций</h2><p>Доступно управление пользователями. Транспорт, карта, геозоны и отчёты ещё переносятся.</p><p>Схема существующей базы автоматически не изменяется.</p></section>
 </main>
 <footer>TrackNet · .NET + Angular + Aspire</footer>

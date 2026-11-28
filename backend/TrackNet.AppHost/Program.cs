@@ -11,11 +11,13 @@ if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Ident
 {
     var adminPassword = builder.AddParameter("identity-admin-password", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
     var clientSecret = builder.AddParameter("identity-client-secret", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
+    var managementSecret = builder.AddParameter("identity-management-secret", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
     var identity = builder.AddContainer("identity", "quay.io/keycloak/keycloak", "26.8.2")
         .WithArgs("start-dev", "--import-realm")
         .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
         .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", adminPassword)
         .WithEnvironment("TRACKNET_CLIENT_SECRET", clientSecret)
+        .WithEnvironment("TRACKNET_MANAGEMENT_SECRET", managementSecret)
         .WithEnvironment("KC_HOSTNAME", "http://localhost:18080")
         .WithVolume("tracknet-identity-data", "/opt/keycloak/data")
         .WithBindMount("../../identity/realm", "/opt/keycloak/data/import", isReadOnly: true)
@@ -26,6 +28,7 @@ if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Ident
         .WithEnvironment("Authentication__ClientId", "tracknet-web")
         .WithEnvironment("Authentication__ClientSecret", clientSecret)
         .WithEnvironment("Authentication__PublicOrigin", "http://localhost:4200")
+        .WithEnvironment("IdentityManagement__ClientSecret", managementSecret)
         .WaitFor(identity);
 }
 

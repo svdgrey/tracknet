@@ -42,6 +42,7 @@ try {
             $skipped++
             continue # Never reset an existing user's password on rerun.
         }
+        if ($user.password.StartsWith('!oidc:')) { throw 'Managed account has no legacy password. Restore the identity volume or reset its password through TrackNet.' }
         $payload = @{
             username=$user.username; enabled=$user.enabled; firstName=$user.firstname; lastName=$user.lastname
             attributes=@{ tracknet_user_id=@([string]$user.id) }

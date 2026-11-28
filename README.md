@@ -32,12 +32,15 @@ Angular: http://localhost:4200. Вход перенаправляет на Keycl
 ```powershell
 docker ps --format '{{.ID}} {{.Names}} {{.Image}}'
 ./scripts/Import-DevelopmentUsers.ps1 -DatabaseContainer POSTGRES_ID -IdentityContainer IDENTITY_ID
+./scripts/Configure-DevelopmentManagement.ps1 -IdentityContainer IDENTITY_ID
 ```
 
 Для тестовой копии импортированы 10 пользователей с исходными логинами и паролями.
 Повторный импорт не сбрасывает credentials. Вход через Code + PKCE, сессия в HttpOnly cookie,
 выход завершает также сеанс Keycloak. [Подробности авторизации и проверки](docs/authentication.md).
-Редактирование пользователей останется в интерфейсе TrackNet; этот CRUD-раздел ещё не перенесён.
+Раздел `/users` управляет пользователями, паролями, группами, правами и видимостью групп транспорта
+в интерфейсе TrackNet со старыми стилями. Сервер обращается к Keycloak через отдельную сервисную
+учётную запись; секреты не попадают в браузер. См. [управление пользователями](docs/user-management.md).
 
 ## Подключение к старой базе
 
@@ -53,8 +56,9 @@ Aspire передаёт подключение API. Для запуска без
 Не записывайте рабочий пароль в отслеживаемые файлы репозитория.
 
 Npgsql проверяет чтение колонок `public.vehicle`, в том числе унаследованных от `mobile`.
-Никакие CREATE/ALTER/INSERT/UPDATE/DELETE и автоматические миграции не выполняются.
-Для этой проверки достаточно учётной записи с правом SELECT на `vehicle`.
+Health check выполняет только чтение; CREATE/ALTER и автоматические миграции не выполняются.
+Для health check достаточно SELECT на `vehicle`. Управление пользователями требует прав записи
+на `principal`, `user_group`, таблицы видимости и использования соответствующих sequences.
 Подключение проверено на копии старой БД, восстановленной из `db-backup/tracknet-2024-06-24.dmp`
 в отдельный PostgreSQL 17 контейнер Aspire. Рабочий сервер не изменялся.
 

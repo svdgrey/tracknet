@@ -5,11 +5,15 @@ using TrackNet.ServiceDefaults;
 using Microsoft.EntityFrameworkCore;
 using TrackNet.Data;
 using TrackNet.Api.Authentication;
+using TrackNet.Api.Users;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
 builder.AddTrackNetAuthentication();
+builder.Services.AddScoped<UserManagement>();
+builder.Services.AddHttpClient<IIdentityUsers, KeycloakUsers>(client => client.Timeout = TimeSpan.FromSeconds(15))
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddSingleton<LegacyDatabase>();
 builder.Services.AddDbContext<TrackNetDbContext>((services, options) =>
     options.UseNpgsql(services.GetRequiredService<LegacyDatabase>().Source
@@ -24,6 +28,7 @@ app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
 app.MapTrackNetAuthentication();
+app.MapUserManagement();
 app.MapDefaultEndpoints();
 app.MapGet("/api/system", async (HealthCheckService health, CancellationToken cancellationToken) =>
 {

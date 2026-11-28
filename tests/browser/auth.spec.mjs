@@ -73,6 +73,7 @@ test('legacy login remains usable on a narrow screen', async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/login');
   await expect(page.locator('#username')).toBeVisible();
+  await expect(page.locator('.login-panel')).toHaveCSS('width', '300px');
   const panel = await page.locator('.login-panel').boundingBox();
   expect(panel.width).toBe(300);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);

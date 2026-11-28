@@ -14,6 +14,7 @@ public static class AuthenticationExtensions
     public const string UserIdClaim = "tracknet_user_id";
     public const string CookieScheme = "tracknet-session";
     public const string OidcScheme = "oidc";
+    public const string SessionVersionClaim = "tracknet_session_version";
 
     public static void AddTrackNetAuthentication(this WebApplicationBuilder builder)
     {
@@ -139,7 +140,8 @@ public static class AuthenticationExtensions
 
     internal static ClaimsPrincipal BuildPrincipal(ClaimsPrincipal original, CurrentUser user)
     {
-        var identity = new ClaimsIdentity(original.Claims.Where(c => c.Type != ClaimTypes.Role && c.Type != ClaimTypes.Name), CookieScheme);
+        var identity = new ClaimsIdentity(original.Claims.Where(c => c.Type != ClaimTypes.Role && c.Type != ClaimTypes.Name && c.Type != SessionVersionClaim), CookieScheme);
+        identity.AddClaim(new Claim(SessionVersionClaim, user.SessionVersion));
         identity.AddClaim(new Claim(ClaimTypes.Name, user.Username));
         identity.AddClaim(new Claim(ClaimTypes.Role, user.Role));
         return new(identity);
@@ -151,7 +153,7 @@ public sealed class SessionEvents : CookieAuthenticationEvents
     public override async Task ValidatePrincipal(CookieValidatePrincipalContext context)
     {
         var user = await AuthenticationExtensions.ResolveUser(context.Principal!, context.HttpContext);
-        if (user is null)
+        if (user is null || (context.Principal!.FindFirstValue(AuthenticationExtensions.SessionVersionClaim) ?? "") != user.SessionVersion)
         {
             context.RejectPrincipal();
             await context.HttpContext.SignOutAsync(AuthenticationExtensions.CookieScheme);

@@ -110,6 +110,17 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
+    public async Task ChangedSessionVersionRevokesAnExistingCookie()
+    {
+        var directory = new Directory();
+        await using var factory = Create(directory);
+        using var client = Client(factory);
+        Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+        directory.User = directory.User! with { SessionVersion = "changed-by-management" };
+        Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync("/api/auth/me")).StatusCode);
+    }
+
+    [Fact]
     public async Task LogoutWithoutAntiforgeryTokenIsRejected()
     {
         await using var factory = Create(new Directory());

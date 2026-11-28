@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string] $Container)
+param([Parameter(Mandatory)][string] $Container, [switch] $ManagementWrites)
 $ErrorActionPreference = 'Stop'
 $info = docker inspect $Container | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Container not found.' }
@@ -9,9 +9,11 @@ $binding = $info[0].NetworkSettings.Ports.'5432/tcp' | Select-Object -First 1
 if (-not $binding -or $binding.HostIp -notin @('127.0.0.1', '0.0.0.0')) { throw 'No local PostgreSQL port published.' }
 $password = ($info[0].Config.Env | Where-Object { $_.StartsWith('POSTGRES_PASSWORD=') }).Substring('POSTGRES_PASSWORD='.Length)
 $previous = $env:TRACKNET_TEST_CONNECTION
+$previousWrites = $env:TRACKNET_TEST_WRITES
 try {
     $env:TRACKNET_TEST_CONNECTION = 'Host=127.0.0.1;Port=' + $binding.HostPort + ';Database=tracknet;Username=postgres;Password="' + $password.Replace('"','""') + '"'
+    $env:TRACKNET_TEST_WRITES = if ($ManagementWrites) { '1' } else { '0' }
     dotnet test (Join-Path $PSScriptRoot '../tests/TrackNet.Api.Tests/TrackNet.Api.Tests.csproj') --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Database tests failed.' }
 }
-finally { $env:TRACKNET_TEST_CONNECTION = $previous }
+finally { $env:TRACKNET_TEST_CONNECTION = $previous; $env:TRACKNET_TEST_WRITES = $previousWrites }
