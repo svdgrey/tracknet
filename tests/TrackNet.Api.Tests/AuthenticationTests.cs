@@ -20,39 +20,42 @@ namespace TrackNet.Api.Tests;
 
 public sealed class AuthenticationTests
 {
-    private sealed class RoutingHandler(Action sent) : HttpMessageHandler
+    private sealed class RoutingHandler(Action sent, string response) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             sent();
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(OsrmTests.Response) });
+            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(response) });
         }
     }
-    [Fact]
-    public async Task RoadRoutingRequiresViewAndCsrfAndRechecksRightsAfterCalculation()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MapServicesRequireViewAndCsrfAndRecheckRightsAfterRequest(bool geocoding)
     {
         var directory = new Directory();
         var allowed = JsonSerializer.Deserialize<JsonElement>("{\"map\":{\"view\":true},\"vehicles\":{},\"users\":{}}");
         var denied = JsonSerializer.Deserialize<JsonElement>("{\"map\":{},\"vehicles\":{},\"users\":{}}");
         directory.User = directory.User! with { Rights = allowed };
         var revoke = false; var calls = 0;
-        using var upstream = new HttpClient(new RoutingHandler(() => { calls++; if (revoke) directory.User = directory.User! with { Rights = denied }; }));
-        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Routing:BaseUrl"] = "http://osrm.test" }).Build();
-        await using var factory = Create(directory).WithWebHostBuilder(b => b.ConfigureServices(s => s.AddScoped(_ => new OsrmClient(upstream, config))));
+        using var upstream = new HttpClient(new RoutingHandler(() => { calls++; if (revoke) directory.User = directory.User! with { Rights = denied }; }, geocoding ? NominatimTests.Response : OsrmTests.Response));
+        var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?> { ["Routing:BaseUrl"] = "http://osrm.test", ["Geocoding:BaseUrl"] = "http://nominatim.test" }).Build();
+        await using var factory = Create(directory).WithWebHostBuilder(b => b.ConfigureServices(s => { s.AddScoped(_ => new OsrmClient(upstream, config)); s.AddScoped(_ => new NominatimClient(upstream, config)); }));
         using var client = Client(factory);
-        var input = new RoadRequest([new(50.45, 30.52), new(50.46, 30.53)]);
+        object input = geocoding ? new AddressQuery("Київ") : new RoadRequest([new(50.45, 30.52), new(50.46, 30.53)]);
+        var path = geocoding ? "/api/geocoding/search" : "/api/routing/route";
         using var anonymous = factory.CreateClient();
-        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync("/api/routing/route", input)).StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/routing/route", input)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsJsonAsync(path, input)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path, input)).StatusCode);
         Assert.Equal(0, calls);
         var csrf = await client.GetAsync("/api/auth/csrf");
         var cookies = csrf.Headers.GetValues("Set-Cookie").Select(v => v.Split(';')[0]).ToArray();
         client.DefaultRequestHeaders.Add("Cookie", string.Join("; ", cookies));
         client.DefaultRequestHeaders.Add("X-XSRF-TOKEN", Uri.UnescapeDataString(cookies.Single(c => c.StartsWith("XSRF-TOKEN=")).Substring("XSRF-TOKEN=".Length)));
-        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync("/api/routing/route", input)).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await client.PostAsJsonAsync(path, input)).StatusCode);
         revoke = true;
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/routing/route", input)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/api/routing/route", input)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path, input)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(path, input)).StatusCode);
         Assert.Equal(2, calls);
     }
     [Fact]

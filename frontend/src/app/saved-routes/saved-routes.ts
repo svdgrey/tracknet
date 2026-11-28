@@ -11,6 +11,7 @@ interface Waypoint { latLng: { lat: number; lng: number } | null; name?: string;
 interface Card { id: number; name: string; data: string; version: string }
 interface RoadStep { name: string; type: string; modifier: string | null; exit: number | null; distance: number; duration: number }
 interface RoadResult { coordinates: number[][]; distance: number; duration: number; steps: RoadStep[] }
+interface AddressResult { name: string; lat: number; lng: number }
 
 @Component({ selector: 'app-saved-routes', imports: [RouterLink], templateUrl: './saved-routes.html', styleUrls: ['../vehicles/vehicles.scss', '../geozones/geozones.scss', './saved-routes.scss'] })
 export class SavedRoutesPage {
@@ -37,6 +38,14 @@ export class SavedRoutesPage {
   readonly road = signal<RoadResult | null>(null);
   readonly routing = signal(false);
   readonly routingError = signal('');
+  readonly addressQuery = signal('');
+  readonly addresses = signal<AddressResult[]>([]);
+  readonly addressSearching = signal(false);
+  readonly addressSearched = signal(false);
+  readonly addressError = signal('');
+  private addressVersion = 0;
+  private addressRequest?: Subscription;
+  private addressPreview?: L.CircleMarker;
   private routingVersion = 0;
   private routingTimer?: ReturnType<typeof setTimeout>;
   private routingRequest?: Subscription;
@@ -50,7 +59,7 @@ export class SavedRoutesPage {
     afterNextRender(() => { void this.initialize(); });
     const unload = (event: BeforeUnloadEvent) => { if (this.dirty()) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', unload);
-    this.destroyRef.onDestroy(() => { this.disposed = true; this.resetRoad(); window.removeEventListener('beforeunload', unload); this.resize?.disconnect(); this.map?.remove(); });
+    this.destroyRef.onDestroy(() => { this.disposed = true; this.resetRoad(); this.resetAddresses(); window.removeEventListener('beforeunload', unload); this.resize?.disconnect(); this.map?.remove(); });
   }
   confirmLeave(): boolean { return !this.busy() && ((!this.dirty()) || window.confirm('Відкинути незбережені зміни маршруту?')); }
   private async initialize(): Promise<void> {
@@ -75,8 +84,9 @@ export class SavedRoutesPage {
     } catch { this.tileError.set(true); }
     if (!this.disposed) await this.refresh();
   }
-  private clear(): void { this.resetRoad(); this.card.set(null); this.dirty.set(false); this.points.set([]); this.selectedPoint.set(null); this.render(); }
+  private clear(): void { this.resetRoad(); this.resetAddresses(); this.addressQuery.set(''); this.card.set(null); this.dirty.set(false); this.points.set([]); this.selectedPoint.set(null); this.render(); }
   private parse(card: Card): void {
+    this.resetAddresses(); this.addressQuery.set('');
     const points = card.data === '' ? [] : JSON.parse(card.data) as Waypoint[];
     if (!Array.isArray(points) || points.some(p => !p || !('latLng' in p) || (p.latLng !== null && (!Number.isFinite(p.latLng?.lat) || !Number.isFinite(p.latLng?.lng) || Math.abs(p.latLng.lat) > 90 || Math.abs(p.latLng.lng) > 180)))) throw new Error('Непідтримуваний формат маршруту. Дані не змінено.');
     this.card.set(card); this.name.set(card.name); this.points.set(points); this.dirty.set(false); this.selectedPoint.set(null); this.queueRouting(); this.render(); this.fit();
@@ -97,6 +107,45 @@ export class SavedRoutesPage {
     finally { this.busy.set(false); this.render(); }
   }
   private read(id: number): Promise<Card> { return firstValueFrom(this.http.get<Card>(`/api/saved-routes/${id}`).pipe(timeout(15000), takeUntilDestroyed(this.destroyRef))); }
+  private resetAddresses(): void {
+    ++this.addressVersion; this.addressRequest?.unsubscribe(); this.addresses.set([]); this.addressSearching.set(false);
+    this.addressSearched.set(false); this.addressError.set(''); this.addressPreview?.remove(); this.addressPreview = undefined;
+  }
+  updateAddressQuery(value: string): void { this.resetAddresses(); this.addressQuery.set(value); }
+  async findAddresses(): Promise<void> {
+    if (!this.card() || this.busy()) return;
+    this.resetAddresses();
+    const query = this.addressQuery().trim();
+    if (query.length < 2 || query.length > 200) { this.addressError.set('Вкажіть адресу від 2 до 200 символів.'); return; }
+    const version = this.addressVersion; this.addressSearching.set(true);
+    try {
+      await this.csrf();
+      if (this.disposed || version !== this.addressVersion) return;
+      this.addressRequest = this.http.post<AddressResult[]>('/api/geocoding/search', { query }).pipe(timeout(20000), takeUntilDestroyed(this.destroyRef)).subscribe({
+        next: results => { if (version !== this.addressVersion) return; this.addresses.set(results); this.addressSearching.set(false); this.addressSearched.set(true); },
+        error: error => this.addressFailed(error, version)
+      });
+    } catch (error) { this.addressFailed(error, version); }
+  }
+  private addressFailed(error: unknown, version: number): void {
+    if (this.disposed || version !== this.addressVersion) return;
+    this.addressSearching.set(false);
+    if (error instanceof HttpErrorResponse && [401, 403].includes(error.status)) { this.fail(error); return; }
+    this.addressError.set(error instanceof HttpErrorResponse ? error.error?.message ?? 'Не вдалося знайти адресу. Спробуйте ще раз.' : 'Пошук не завершено. Спробуйте ще раз.');
+  }
+  showAddress(address: AddressResult): void {
+    if (!this.map || this.busy()) return;
+    this.addressPreview?.remove();
+    const label = document.createElement('span'); label.textContent = address.name;
+    this.addressPreview = L.circleMarker([address.lat, address.lng], { radius: 9, color: '#c47800', fillOpacity: 0.5 }).bindTooltip(label).addTo(this.map);
+    this.map.setView([address.lat, address.lng], 16, { animate: false });
+  }
+  addAddress(address: AddressResult): void {
+    if (!this.card() || !this.canEdit() || this.busy()) return;
+    if (this.points().length >= 500) { this.addressError.set('Дозволено не більше 500 точок.'); return; }
+    this.points.update(points => [...points, { latLng: { lat: address.lat, lng: address.lng }, name: address.name, options: {} }]);
+    this.selectedPoint.set(this.points().length - 1); this.resetAddresses(); this.addressQuery.set(''); this.changed(); this.fit();
+  }
   rename(value: string): void { if (!this.busy() && this.canEdit()) { this.name.set(value); this.dirty.set(true); } }
   private changed(): void { this.dirty.set(true); this.error.set(''); this.queueRouting(); this.render(); }
   setPointName(index: number, name: string): void {

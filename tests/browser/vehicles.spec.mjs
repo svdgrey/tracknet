@@ -170,6 +170,16 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     await expect(memberPage.locator('#zone-name')).toHaveCount(0);
     const routeUnchanged = await (await member.request.get(`/api/saved-routes/${routeId}`)).json();
     expect(routeUnchanged.name).toBe(name);
+    await memberPage.route('**/api/geocoding/search', route => route.fulfill({ json: [{ name: 'Хрещатик, Київ', lat: 50.45, lng: 30.52 }] }));
+    await memberPage.goto('/saved-routes');
+    await memberPage.locator('.zone-list button').filter({ hasText: name }).click();
+    await expect(memberPage.locator('#zone-name')).toHaveValue(name);
+    await memberPage.locator('#address-query').fill('Хрещатик');
+    await memberPage.locator('#address-query').press('Enter');
+    await expect(memberPage.getByRole('button', { name: 'Показати на карті', exact: true })).toBeVisible();
+    await expect(memberPage.getByRole('button', { name: 'Додати точку', exact: true })).toHaveCount(0);
+    await memberPage.getByRole('button', { name: 'Показати на карті', exact: true }).click();
+    await expect(memberPage.locator('.route-point')).toHaveCount(0);
     rights.map.delete = true;
     await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
     expect((await member.request.put(`/api/saved-routes/${routeId}`, { data: routeUnchanged, headers: editHeaders })).status()).toBe(403);
@@ -181,6 +191,7 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     expect((await member.request.get('/api/monitoring')).status()).toBe(403);
     expect((await member.request.get('/api/geozones')).status()).toBe(403);
     expect((await member.request.get('/api/saved-routes')).status()).toBe(403);
+    expect((await member.request.post('/api/geocoding/search', { data: { query: 'Київ' }, headers: editHeaders })).status()).toBe(403);
     expect((await member.request.get(`/api/monitoring/vehicles/${expected[0].id}/history?from=2001-12-15&to=2001-12-15`)).status()).toBe(403);
   } finally {
     const zones = await context.request.get('/api/geozones');

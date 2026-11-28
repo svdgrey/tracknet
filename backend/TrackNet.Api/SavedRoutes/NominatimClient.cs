@@ -1,0 +1,44 @@
+using System.Globalization;
+using System.Net;
+using System.Text.Json;
+using TrackNet.Api.Users;
+
+namespace TrackNet.Api.SavedRoutes;
+
+public sealed record AddressQuery(string? Query);
+public sealed record AddressResult(string Name, double Lat, double Lng);
+
+public sealed class NominatimClient(HttpClient http, IConfiguration configuration)
+{
+    public async Task<AddressResult[]> Search(AddressQuery input, CancellationToken ct)
+    {
+        var query = input.Query?.Trim();
+        if (query == null || query.Length is < 2 or > 200 || query.Any(char.IsControl))
+            throw new ManagementException(400, "Вкажіть адресу від 2 до 200 символів.");
+        if (!Uri.TryCreate(configuration["Geocoding:BaseUrl"], UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https") || !string.IsNullOrEmpty(endpoint.UserInfo) || !string.IsNullOrEmpty(endpoint.Query) || !string.IsNullOrEmpty(endpoint.Fragment) || endpoint.Host.Equals("nominatim.openstreetmap.org", StringComparison.OrdinalIgnoreCase))
+            throw new ManagementException(503, "Сервіс пошуку адрес не налаштований. Потрібен власний сервер Nominatim.");
+        var url = new Uri(endpoint.AbsoluteUri.TrimEnd('/') + "/search?format=jsonv2&limit=8&addressdetails=0&accept-language=uk&q=" + Uri.EscapeDataString(query));
+        try
+        {
+            using var response = await http.GetAsync(url, ct);
+            if (response.StatusCode == HttpStatusCode.TooManyRequests) throw new ManagementException(429, "Сервіс пошуку перевантажений. Повторіть пошук пізніше.");
+            if (!response.IsSuccessStatusCode) throw new ManagementException(502, "Сервіс пошуку адрес тимчасово недоступний.");
+            using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            var root = document.RootElement;
+            if (root.ValueKind != JsonValueKind.Array || root.GetArrayLength() > 8) throw Invalid();
+            return root.EnumerateArray().Select(item =>
+            {
+                var name = item.GetProperty("display_name").GetString();
+                if (string.IsNullOrWhiteSpace(name) || name.Length > 1000 ||
+                    !double.TryParse(item.GetProperty("lat").GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var lat) ||
+                    !double.TryParse(item.GetProperty("lon").GetString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var lng) ||
+                    !double.IsFinite(lat) || !double.IsFinite(lng) || Math.Abs(lat) > 90 || Math.Abs(lng) > 180) throw Invalid();
+                return new AddressResult(name, lat, lng);
+            }).ToArray();
+        }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new ManagementException(504, "Сервіс пошуку не відповів вчасно. Спробуйте ще раз."); }
+        catch (HttpRequestException) { throw new ManagementException(502, "Сервіс пошуку адрес тимчасово недоступний."); }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or OverflowException) { throw Invalid(); }
+    }
+    private static ManagementException Invalid() => new(502, "Сервіс повернув некоректні результати пошуку.");
+}

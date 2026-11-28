@@ -11,3 +11,10 @@
 .route-instructions li { margin: 6px 0; overflow-wrap: anywhere; }
 .route-instructions li span { white-space: nowrap; margin-left: 8px; }
 .split-box { height: auto; min-height: max(500px, calc(100vh - 230px)); }
+.address-search { padding: 6px; background: #f8f8f8; margin-bottom: 5px; }
+.address-search form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.address-search label { width: auto; }
+.address-search input { flex: 1; min-width: 160px; width: auto; }
+.address-results { max-height: 180px; overflow: auto; padding: 0; margin: 8px 0; list-style: none; }
+.address-results li { border-top: 1px solid #ddd; padding: 8px 0; overflow-wrap: anywhere; }
+.address-results button { border: 1px solid #bbb; background: white; margin: 5px 6px 0 0; padding: 6px; cursor: pointer; }

@@ -19,6 +19,19 @@
       </aside>
       <div class="map-area">
         @if (card()) {
+          <section class="address-search" aria-label="Пошук адреси">
+            <form (submit)="$event.preventDefault(); findAddresses()">
+              <label for="address-query">Адреса</label><input id="address-query" class="ui-inputtext ui-widget" type="search" maxlength="200" placeholder="Вулиця, номер будинку, місто" [value]="addressQuery()" [disabled]="busy()" (input)="updateAddressQuery($any($event.target).value)">
+              <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || addressSearching() || addressQuery().trim().length < 2"><span class="ui-button-text">Знайти адресу</span></button>
+            </form>
+            @if (addressSearching()) { <p role="status">Шукаємо адресу…</p> }
+            @if (addressError()) { <p class="message" role="alert">{{ addressError() }}</p> }
+            @if (addressSearched() && addresses().length === 0) { <p role="status">Адрес не знайдено. Уточніть запит або перевірте покриття карти.</p> }
+            @if (addresses().length) { <ul class="address-results" aria-label="Знайдені адреси">@for (address of addresses(); track $index) {
+              <li><span>{{ address.name }}</span><div><button type="button" [disabled]="busy()" (click)="showAddress(address)">Показати на карті</button>
+              @if (canEdit()) { <button type="button" [disabled]="busy() || points().length >= 500" (click)="addAddress(address)">Додати точку</button> }</div></li>
+            }</ul><small>Пошук: Nominatim · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></small> }
+          </section>
           <div class="waypoints" aria-label="Точки маршруту">
             @for (point of points(); track $index; let i = $index) {
               <div class="waypoint" [class.selected]="selectedPoint() === i">

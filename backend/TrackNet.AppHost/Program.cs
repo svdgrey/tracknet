@@ -20,6 +20,33 @@ if (builder.Configuration.GetValue<bool>("Routing:UseContainer"))
 else if (!string.IsNullOrWhiteSpace(builder.Configuration["Routing:BaseUrl"]))
     api.WithEnvironment("Routing__BaseUrl", builder.Configuration["Routing:BaseUrl"]!);
 
+if (builder.Configuration.GetValue<bool>("Geocoding:UseContainer"))
+{
+    var pbf = Path.GetFullPath(builder.Configuration["Geocoding:PbfPath"] ?? Path.Combine(builder.AppHostDirectory, "../../.local/osrm/kyiv.osm.pbf"));
+    if (!File.Exists(pbf)) throw new InvalidOperationException("Set Geocoding:PbfPath to a local OSM PBF file (the OSRM Kyiv extract can be reused).");
+    var password = builder.AddParameter("geocoding-db-password", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
+    var geocoder = builder.AddContainer("nominatim", "mediagis/nominatim", "5.3")
+        .WithBindMount(pbf, "/data/region.osm.pbf", isReadOnly: true)
+        .WithVolume(builder.Configuration["Geocoding:VolumeName"] ?? "tracknet-nominatim-5-3-data", "/var/lib/postgresql/16/main")
+        .WithEnvironment("PBF_PATH", "/data/region.osm.pbf")
+        .WithEnvironment("NOMINATIM_PASSWORD", password)
+        .WithEnvironment("THREADS", "2")
+        .WithEnvironment("GUNICORN_WORKERS", "2")
+        .WithEnvironment("POSTGRES_SHARED_BUFFERS", "256MB")
+        .WithEnvironment("POSTGRES_MAINTENANCE_WORK_MEM", "256MB")
+        .WithEnvironment("POSTGRES_AUTOVACUUM_WORK_MEM", "128MB")
+        .WithEnvironment("POSTGRES_WORK_MEM", "16MB")
+        .WithEnvironment("POSTGRES_EFFECTIVE_CACHE_SIZE", "1GB")
+        .WithEnvironment("UPDATE_MODE", "none")
+        .WithEnvironment("NOMINATIM_SERVE_DEBUG_OUTPUT", "no")
+        .WithHttpEndpoint(targetPort: 8080)
+        .WithHttpHealthCheck("/status?format=json");
+    // Imports can take minutes. The rest of TrackNet remains available while the service starts.
+    api.WithEnvironment("Geocoding__BaseUrl", geocoder.GetEndpoint("http"));
+}
+else if (!string.IsNullOrWhiteSpace(builder.Configuration["Geocoding:BaseUrl"]))
+    api.WithEnvironment("Geocoding__BaseUrl", builder.Configuration["Geocoding:BaseUrl"]!);
+
 // Local identity provider. Production uses an externally configured HTTPS OIDC provider.
 if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Identity:UseContainer", true))
 {

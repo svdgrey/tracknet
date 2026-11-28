@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string] $DatabaseContainer, [switch] $Routing)
+param([Parameter(Mandatory)][string] $DatabaseContainer, [switch] $Routing, [switch] $Geocoding)
 $ErrorActionPreference = 'Stop'
 $deadline = [DateTime]::UtcNow.AddSeconds(45)
 $ready = $false
@@ -22,10 +22,12 @@ $previousPassword = $env:TRACKNET_LOGIN_PASSWORD
 $previousVehicle = $env:TRACKNET_EDIT_VEHICLE_ID
 $previousGroup = $env:TRACKNET_EDIT_GROUP_ID
 $previousRouting = $env:TRACKNET_TEST_OSRM
+$previousGeocoding = $env:TRACKNET_TEST_NOMINATIM
 $fixtureName = 'browser-edit-' + [Guid]::NewGuid().ToString('N')
 $fixture = $null
 try {
     $env:TRACKNET_TEST_OSRM = if ($Routing) { '1' } else { '0' }
+    $env:TRACKNET_TEST_NOMINATIM = if ($Geocoding) { '1' } else { '0' }
     $env:TRACKNET_LOGIN_USERNAME = $account.username
     $env:TRACKNET_LOGIN_PASSWORD = $account.password
     $fixtureRows = docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -v ON_ERROR_STOP=1 -Atc "WITH g AS (INSERT INTO public.vehicle_group(name) VALUES ('$fixtureName') RETURNING id), v AS (INSERT INTO public.vehicle(name,image_id,latitude,longitude,speed) VALUES ('$fixtureName',1,50,30,19) RETURNING id), l AS (INSERT INTO public.vehicle_group_link(vehicle_id,group_id) SELECT v.id,g.id FROM v,g) SELECT json_build_object('vehicle',v.id,'group',g.id) FROM v,g;"
@@ -42,6 +44,7 @@ try {
 }
 finally {
     $env:TRACKNET_TEST_OSRM = $previousRouting
+    $env:TRACKNET_TEST_NOMINATIM = $previousGeocoding
     $env:TRACKNET_LOGIN_USERNAME = $previousUsername
     $env:TRACKNET_LOGIN_PASSWORD = $previousPassword
     $env:TRACKNET_EDIT_VEHICLE_ID = $previousVehicle
