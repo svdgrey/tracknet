@@ -8,6 +8,7 @@ import { AuthService } from '../auth/auth.service';
 import { HistoryPanel } from './history';
 import { GeozoneHistoryPanel } from './geozone-history';
 import { SensorsPanel } from './sensors';
+import { RulerControl } from './ruler';
 
 interface Vehicle { id: number; name: string; licenseNo: string | null; latitude: number | null; longitude: number | null; direction: number | null; speed: number | null; latestPosTime: string | null; imageId: number; moduleState: boolean | null; moduleUpdateTime: string | null }
 interface Geozone { id: number; name: string; shapes: string | null }
@@ -46,6 +47,7 @@ export class MonitoringPage {
   });
   readonly located = computed(() => this.filtered().filter(v => this.hasPosition(v)));
   private map?: L.Map;
+  private ruler?: RulerControl;
   private layer?: L.LayerGroup;
   private readonly markers = new Map<number, L.Marker>();
   private disposed = false;
@@ -85,11 +87,13 @@ export class MonitoringPage {
       const value = await firstValueFrom(this.http.get<Snapshot>('/api/monitoring').pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
       if (this.disposed) return;
       this.snapshot.set(value);
+      if(this.map && !this.ruler) this.ruler=new RulerControl().addTo(this.map);
       this.hiddenGeozones.update(hidden => new Set([...hidden].filter(id => value.geozones?.some(g => g.id === id))));
       if (this.group() !== null && !value.groups.some(g => g.id === this.group())) this.group.set(null);
       if (!value.vehicles.some(v => v.id === this.selectedId())) this.selectedId.set(null);
     } catch (error) {
       if (this.disposed) return;
+      this.ruler?.remove(); this.ruler=undefined;
       this.snapshot.set({ vehicles: [], groups: [], memberships: [] }); this.selectedId.set(null); this.group.set(null);
       if (error instanceof HttpErrorResponse && error.status === 401) { void this.router.navigate(['/login']); return; }
       this.error.set(error instanceof HttpErrorResponse && error.status === 403 ? 'Недостатньо прав для перегляду карти.' : 'Не вдалося оновити позиції. Повторіть спробу.');
