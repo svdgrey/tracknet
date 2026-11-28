@@ -23,14 +23,14 @@ public static class MonitoringEndpoints
     }
     public static void MapMonitoring(this WebApplication app)
     {
-        app.MapGet("/api/monitoring/vehicles/{id:int}/fuel-history", async (int id, int? sensor, string from, string to, FuelHistory history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
+        app.MapGet("/api/monitoring/vehicles/{id:int}/fuel-history", async (int id, int? sensor, string from, string to, decimal? minimumChangeLitres, FuelHistory history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             try
             {
                 var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct); deadline.CancelAfter(TimeSpan.FromSeconds(30));
-                var result = await history.Read(actor.Id,id,sensor,from,to,deadline.Token);
+                var result = await history.Read(actor.Id,id,sensor,from,to,deadline.Token,minimumChangeLitres ?? 20);
                 var current = await directory.FindEnabledAsync(actor.Id, ct);
                 if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
                 if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();

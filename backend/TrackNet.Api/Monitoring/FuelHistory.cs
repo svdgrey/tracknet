@@ -8,13 +8,14 @@ namespace TrackNet.Api.Monitoring;
 
 public sealed record FuelHistoryPoint(DateTime Time, decimal? Litres, string Status);
 public sealed record FuelSensorOption(int Id, string Name);
-public sealed record FuelHistoryResult(int SensorId, string Name, DateTime From, DateTime Until, FuelSensorOption[] Sensors, FuelHistoryPoint[] Points);
+public sealed record FuelHistoryResult(int SensorId, string Name, DateTime From, DateTime Until, FuelSensorOption[] Sensors, FuelHistoryPoint[] Points, FuelEvent[] Events, decimal MinimumChangeLitres);
 
 public sealed class FuelHistory(TrackNetDbContext db, FuelCalibration calibration)
 {
     public const int MaxPoints = 20000;
-    public async Task<FuelHistoryResult> Read(int actor, int vehicle, int? sensor, string from, string to, CancellationToken ct)
+    public async Task<FuelHistoryResult> Read(int actor, int vehicle, int? sensor, string from, string to, CancellationToken ct, decimal minimumChangeLitres = 20)
     {
+        FuelEvents.Validate(minimumChangeLitres);
         var range = HistoryReader.Range(from, to);
         var card = await calibration.Read(actor, vehicle, ct); // Includes visibility checks, before accessing IO.
         var curve = sensor.HasValue ? card.Curves.SingleOrDefault(c => c.Id == sensor.Value) : card.Curves.FirstOrDefault();
@@ -33,8 +34,9 @@ public sealed class FuelHistory(TrackNetDbContext db, FuelCalibration calibratio
         var current = await calibration.Read(actor, vehicle, ct);
         if (current.Version != card.Version) throw new ManagementException(409, "Калібрування або модуль змінилися. Побудуйте графік повторно.");
         if (rows.Length > MaxPoints) throw new ManagementException(422, "Понад 20 000 вимірювань. Скоротіть період; неповний графік не відображається.");
+        var points = rows.Select(r => Point(curve, r.Time, r.Hex)).ToArray();
         return new(curve.Id, curve.Name, range.From, range.Until, card.Curves.Select(c => new FuelSensorOption(c.Id,c.Name)).ToArray(),
-            rows.Select(r => Point(curve, r.Time, r.Hex)).ToArray());
+            points, FuelEvents.Detect(points, minimumChangeLitres), minimumChangeLitres);
     }
     public static FuelHistoryPoint Point(FuelCurve curve, DateTime time, string? hex)
     {

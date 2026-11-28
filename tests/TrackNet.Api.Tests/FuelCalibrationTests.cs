@@ -71,6 +71,11 @@ public sealed class FuelCalibrationTests
             Assert.Equal(422,(await Assert.ThrowsAsync<ManagementException>(()=>history.Read(actor.Id,vehicle.Id,999,"2001-12-15","2001-12-15",default))).Status);
             await db.Database.ExecuteSqlAsync($"INSERT INTO public.tracknet_gps_io(mobile_id,time,source,payload) SELECT {vehicle.Id},TIMESTAMP '2001-12-18' + n * interval '1 second','teltonika',CAST({payload} AS jsonb) FROM generate_series(0,20000) n");
             Assert.Equal(422,(await Assert.ThrowsAsync<ManagementException>(()=>history.Read(actor.Id,vehicle.Id,201,"2001-12-18","2001-12-18",default))).Status);
+            var high="{\"Values\":[{\"Id\":201,\"Hex\":\"05DC\"}]}";
+            await db.Database.ExecuteSqlAsync($"INSERT INTO public.tracknet_gps_io(mobile_id,time,source,payload) SELECT {vehicle.Id},TIMESTAMP '2001-12-19' + n * interval '1 minute','teltonika',CASE WHEN n<3 THEN CAST({payload} AS jsonb) ELSE CAST({high} AS jsonb) END FROM generate_series(0,5) n");
+            var eventResult=await history.Read(actor.Id,vehicle.Id,201,"2001-12-19","2001-12-19",default,40);
+            Assert.Equal(50,Assert.Single(eventResult.Events).Litres);
+            Assert.Empty((await history.Read(actor.Id,vehicle.Id,201,"2001-12-19","2001-12-19",default,60)).Events);
             var cleared=await service.Save(actor.Id,vehicle.Id,new(saved.Version,[]),default);
             Assert.Equal("unknown",Assert.Single((await sensor.Read(actor.Id,vehicle.Id,default)).Sensors).Status);
             saved=await service.Save(actor.Id,vehicle.Id,new(cleared.Version,[Curve]),default);
