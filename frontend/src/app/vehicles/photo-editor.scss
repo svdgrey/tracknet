@@ -1,0 +1,13 @@
+:host, label, small { display: block; }
+.photo { display: block; background: transparent; border: 0; padding: 0; cursor: pointer; margin: 8px 0; max-width: 100%; }
+.photo img { max-width: 100%; max-height: 200px; }
+dialog { width: 440px; max-width: 94vw; max-height: 90vh; overflow: auto; border: 0; border-radius: 3px; padding: 20px; box-shadow: 0 4px 16px #0005; color: #212121; }
+dialog::backdrop { background: #0006; }
+dialog h2 { font-size: 20px; margin-top: 0; }
+dialog label { margin: 12px 0; }
+dialog input { display: block; max-width: 100%; width: 100%; }
+canvas { max-width: 100%; height: auto; border: 1px solid #bdbdbd; }
+.buttons { display: flex; gap: 5px; }
+.buttons button { width: 100px; }
+small { color: #757575; margin-top: 8px; }
+p[role=alert] { color: #a12626; }

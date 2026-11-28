@@ -24,3 +24,4 @@ tbody tr { cursor: pointer; }
 button:disabled { opacity: .6; }
 button:focus-visible, tr:focus-visible, .table-scroll:focus-visible { outline: 2px solid #1565c0; outline-offset: -2px; }
 @media (max-width: 640px) { .account > span { display: none; } .toolbar { align-items: stretch; gap: 12px; } .toolbar label, .toolbar input, .toolbar select { width: 100%; min-width: 0; max-width: 100%; } }
+.delete-dialog { border: 0; width: min(440px, 90vw); box-sizing: border-box; } .delete-dialog::backdrop { background: #0006; } .dialog-actions, .ui-datatable-footer { display: flex; gap: 8px; flex-wrap: wrap; }

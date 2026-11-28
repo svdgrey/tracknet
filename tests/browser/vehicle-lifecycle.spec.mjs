@@ -1,0 +1,83 @@
+import { test, expect } from '@playwright/test';
+
+test('create transport and group, crop and remove photo, cancel and confirm deletion', async ({ page, context }) => {
+  test.skip(!process.env.TRACKNET_LOGIN_USERNAME, 'Run scripts/Test-Login.ps1.');
+  const name = `Lifecycle-${Date.now()}`;
+  let vehicle, group;
+  const headers = async () => {
+    await context.request.get('/api/auth/csrf');
+    return { 'X-XSRF-TOKEN': decodeURIComponent((await context.cookies()).find(c => c.name === 'XSRF-TOKEN').value) };
+  };
+  const cleanup = async (kind, id) => {
+    if (!id) return;
+    const result = await context.request.get(`/api/${kind}/${id}/deletion`);
+    if (result.ok()) await context.request.delete(`/api/${kind}/${id}`, { headers: { ...await headers(), 'If-Match': (await result.json()).version } });
+  };
+  await page.goto('/');
+  await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME);
+  await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD);
+  await page.locator('input[type=submit]').click();
+  await expect(page).toHaveURL('http://localhost:4200/');
+  try {
+    await page.goto('/vehicles?tab=groups');
+    await page.getByRole('button', { name: 'Додати', exact: true }).click();
+    await page.locator('#group-name').fill(name);
+    const createdGroup = page.waitForResponse(r => r.url().endsWith('/api/vehicle-groups/0') && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
+    group = (await (await createdGroup).json()).id;
+    expect(group).toBeGreaterThan(0);
+    await expect(page).toHaveURL(/\/vehicles\?tab=groups/);
+    await page.getByRole('tab', { name: 'Транспорт', exact: true }).click();
+    await page.getByRole('button', { name: 'Додати', exact: true }).click();
+    await page.locator('#name').fill(name);
+    await page.getByLabel(name, { exact: true }).check();
+    await page.getByRole('button', { name: 'Редагувати фотографію' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.locator('input[type=file]').setInputFiles({ name: 'unsafe.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg/>') });
+    await expect(dialog.getByRole('alert')).toContainText('JPEG, PNG або WebP');
+    const png = await page.evaluate(() => {
+      const c = document.createElement('canvas'); c.width = 800; c.height = 400;
+      const x = c.getContext('2d'); x.fillStyle = '#1565c0'; x.fillRect(0, 0, 800, 400); x.fillStyle = '#ff9800'; x.fillRect(400, 0, 400, 400);
+      return c.toDataURL('image/png').split(',')[1];
+    });
+    await dialog.locator('input[type=file]').setInputFiles({ name: 'vehicle.png', mimeType: 'image/png', buffer: Buffer.from(png, 'base64') });
+    await expect(dialog.locator('canvas')).toBeVisible();
+    await dialog.getByLabel('Масштаб', { exact: true }).fill('2');
+    await page.screenshot({ path: '.local/screenshots/photo-editor-desktop.png' });
+    await page.setViewportSize({ width: 375, height: 812 });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+    await page.screenshot({ path: '.local/screenshots/photo-editor-mobile.png' });
+    await dialog.getByRole('button', { name: 'Зберегти', exact: true }).click();
+    const createdVehicle = page.waitForResponse(r => r.url().endsWith('/api/vehicles/0') && r.request().method() === 'PUT');
+    await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
+    const result = await createdVehicle;
+    expect(result.status(), await result.text()).toBe(200);
+    vehicle = (await result.json()).id;
+    await expect(page).toHaveURL('http://localhost:4200/vehicles');
+    const photo = await context.request.get(`/api/vehicles/${vehicle}/photo`);
+    expect(photo.status()).toBe(200); expect(photo.headers()['content-type']).toBe('image/png');
+    const bytes = await photo.body(); expect(bytes.readUInt32BE(16)).toBe(356); expect(bytes.readUInt32BE(20)).toBe(200);
+    await page.goto(`/vehicle/${vehicle}`);
+    await expect(page.getByAltText('Фотографія транспорту')).toBeVisible();
+    await page.getByRole('button', { name: 'Прибрати фото' }).click();
+    await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
+    await expect(page).toHaveURL('http://localhost:4200/vehicles');
+    expect((await context.request.get(`/api/vehicles/${vehicle}/photo`)).status()).toBe(204);
+    await page.getByRole('tab', { name: 'Групи транспорту' }).click();
+    await page.getByRole('cell', { name, exact: true }).click();
+    await page.getByRole('button', { name: 'Видалити', exact: true }).click();
+    await expect(dialog).toContainText(name);
+    await dialog.getByRole('button', { name: 'Скасувати' }).click();
+    expect((await context.request.get(`/api/vehicle-groups/${group}/edit`)).status()).toBe(200);
+    await page.getByRole('button', { name: 'Видалити', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Видалити', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    expect((await context.request.get(`/api/vehicles/${vehicle}/edit`)).status()).toBe(200);
+    await page.getByRole('tab', { name: 'Транспорт', exact: true }).click();
+    await page.getByRole('cell', { name, exact: true }).click();
+    await page.getByRole('button', { name: 'Видалити', exact: true }).click();
+    await dialog.getByRole('button', { name: 'Видалити', exact: true }).click();
+    await expect(dialog).not.toBeVisible();
+    expect((await context.request.get(`/api/vehicles/${vehicle}/edit`)).status()).toBe(404);
+  } finally { await cleanup('vehicles', vehicle); await cleanup('vehicle-groups', group); }
+});

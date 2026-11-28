@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -25,6 +25,11 @@ export class VehiclesPage {
   readonly groups = signal<VehicleGroup[]>([]);
   readonly tab = signal<'vehicles' | 'groups'>(inject(ActivatedRoute).snapshot.queryParamMap.get('tab') === 'groups' ? 'groups' : 'vehicles');
   readonly canEdit = computed(() => (this.auth.user()?.rights['vehicles'] as { edit?: boolean } | undefined)?.edit === true);
+  readonly canDelete = computed(() => (this.auth.user()?.rights['vehicles'] as { delete?: boolean } | undefined)?.delete === true);
+  readonly deletion = signal<{ id: number; group: boolean; name: string; version: string } | null>(null);
+  readonly deleting = signal(false);
+  readonly deleteError = signal('');
+  private readonly deleteDialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
   readonly menuOpen = signal(false);
   readonly search = signal('');
   readonly groupId = signal<number | null>(null);
@@ -77,5 +82,28 @@ export class VehiclesPage {
   }
   selectGroup(id: number | null): void { this.groupId.set(id); this.tab.set('vehicles'); void this.refresh(); }
   edit(id: number, group = false): void { void this.router.navigate([group ? '/vehiclegroup' : '/vehicle', id]); }
+  async confirmDelete(id: number, group = false): Promise<void> {
+    this.deletion.set(null); this.deleteError.set(''); this.deleting.set(true);
+    this.deleteDialog().nativeElement.showModal();
+    try {
+      const result = await firstValueFrom(this.http.get<{ name: string; version: string }>(`/api/${group ? 'vehicle-groups' : 'vehicles'}/${id}/deletion`).pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
+      this.deletion.set({ ...result, id, group });
+    } catch (error) { this.deleteError.set(error instanceof HttpErrorResponse ? error.error?.message ?? 'Не вдалося підготувати видалення.' : 'Не вдалося підготувати видалення.'); }
+    finally { this.deleting.set(false); }
+  }
+  cancelDelete(event?: Event): void {
+    if (this.deleting()) { event?.preventDefault(); return; }
+    this.deleteDialog().nativeElement.close(); this.deletion.set(null);
+  }
+  async remove(): Promise<void> {
+    const item = this.deletion(); if (!item || this.deleting()) return;
+    this.deleting.set(true); this.deleteError.set('');
+    try {
+      await firstValueFrom(this.http.get('/api/auth/csrf').pipe(timeout(10000), takeUntilDestroyed(this.destroyRef)));
+      await firstValueFrom(this.http.delete(`/api/${item.group ? 'vehicle-groups' : 'vehicles'}/${item.id}`, { headers: { 'If-Match': item.version } }).pipe(timeout(20000), takeUntilDestroyed(this.destroyRef)));
+      this.deleteDialog().nativeElement.close(); this.deletion.set(null); await this.refresh();
+    } catch (error) { this.deleteError.set(error instanceof HttpErrorResponse ? error.error?.message ?? 'Не вдалося видалити запис. Оновіть список і повторіть спробу.' : 'Не вдалося видалити запис.'); }
+    finally { this.deleting.set(false); }
+  }
   async logout(): Promise<void> { try { await this.auth.logout(); } catch { this.error.set('Не вдалося завершити сеанс. Повторіть спробу.'); } }
 }

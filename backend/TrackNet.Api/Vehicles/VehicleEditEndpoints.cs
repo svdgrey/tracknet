@@ -8,7 +8,7 @@ public static class VehicleEditEndpoints
 {
     public static void MapVehicleEditing(this WebApplication app)
     {
-        var api = app.MapGroup("/api").RequireAuthorization("vehicles.edit");
+        var api = app.MapGroup("/api").RequireAuthorization("vehicles.read");
         api.AddEndpointFilter(async (context, next) =>
         {
             var http = context.HttpContext;
@@ -24,18 +24,32 @@ public static class VehicleEditEndpoints
                     var current = await http.RequestServices.GetRequiredService<IUserDirectory>().FindEnabledAsync(old.Id, http.RequestAborted);
                     if (current is null || current.SessionVersion != old.SessionVersion) return (object)Results.Unauthorized();
                     var rights = UserRights.Parse(current.Rights.GetRawText()).Vehicles;
-                    if (!rights.View || !rights.Edit) return Results.Forbid();
+                    if (!rights.View || (http.Request.Method == "DELETE" ? !rights.Delete : !rights.Edit)) return Results.Forbid();
                     return await next(context);
                 }, http.RequestAborted);
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
         });
-        api.MapGet("/vehicles/{id:int}/edit", async (int id, VehicleEditor editor, HttpContext http, CancellationToken ct) => Results.Ok(await editor.Read(Actor(http), id, ct)));
-        api.MapGet("/vehicle-groups/{id:int}/edit", async (int id, VehicleEditor editor, HttpContext http, CancellationToken ct) => Results.Ok(await editor.ReadGroup(Actor(http), id, ct)));
+        api.MapGet("/vehicles/{id:int}/edit", async (int id, VehicleEditor editor, HttpContext http, CancellationToken ct) => Results.Ok(await editor.Read(Actor(http), id, ct))).RequireAuthorization("vehicles.edit");
+        api.MapGet("/vehicle-groups/{id:int}/edit", async (int id, VehicleEditor editor, HttpContext http, CancellationToken ct) => Results.Ok(await editor.ReadGroup(Actor(http), id, ct))).RequireAuthorization("vehicles.edit");
         api.MapPut("/vehicles/{id:int}", async (int id, VehicleUpdate input, VehicleEditor editor, HttpContext http, CancellationToken ct) =>
-        { await editor.Save(Actor(http), id, input, ct); return Results.NoContent(); });
+            Results.Ok(new { id = await editor.Save(Actor(http), id, input, ct) })).RequireAuthorization("vehicles.edit");
         api.MapPut("/vehicle-groups/{id:int}", async (int id, VehicleGroupUpdate input, VehicleEditor editor, HttpContext http, CancellationToken ct) =>
-        { await editor.SaveGroup(Actor(http), id, input, ct); return Results.NoContent(); });
+            Results.Ok(new { id = await editor.SaveGroup(Actor(http), id, input, ct) })).RequireAuthorization("vehicles.edit");
+        api.MapGet("/vehicles/{id:int}/photo", async (int id, VehicleEditor editor, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers["X-Content-Type-Options"] = "nosniff";
+            var photo = await editor.ReadPhoto(Actor(http), id, ct);
+            return photo is null ? Results.NoContent() : Results.File(photo.Value.Bytes, photo.Value.ContentType);
+        });
+        api.MapGet("/vehicles/{id:int}/deletion", async (int id, VehicleEditor editor, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await editor.Deletion(Actor(http), id, false, ct))).RequireAuthorization("vehicles.delete");
+        api.MapGet("/vehicle-groups/{id:int}/deletion", async (int id, VehicleEditor editor, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await editor.Deletion(Actor(http), id, true, ct))).RequireAuthorization("vehicles.delete");
+        api.MapDelete("/vehicles/{id:int}", async (int id, HttpContext http, VehicleEditor editor, CancellationToken ct) =>
+        { await editor.Delete(Actor(http), id, false, http.Request.Headers["If-Match"].ToString(), ct); return Results.NoContent(); }).RequireAuthorization("vehicles.delete");
+        api.MapDelete("/vehicle-groups/{id:int}", async (int id, HttpContext http, VehicleEditor editor, CancellationToken ct) =>
+        { await editor.Delete(Actor(http), id, true, http.Request.Headers["If-Match"].ToString(), ct); return Results.NoContent(); }).RequireAuthorization("vehicles.delete");
     }
     private static int Actor(HttpContext http) => ((CurrentUser)http.Items[typeof(CurrentUser)]!).Id;
 }

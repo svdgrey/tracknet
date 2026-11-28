@@ -12,12 +12,16 @@ namespace TrackNet.Api.Vehicles;
 public sealed record VehicleFields(string Name, string? ItNo, int? ModuleId, string? Vincode, string? LicenseNo,
     string? AssembleYear, string? DriverFullname, string? DriverPhone, string? DriverWorkTime,
     int? BrandId, int? TypeId, int? MotorcadeId, int? DeptId, int? AreaId, string? Notes, int ImageId, int[] GroupIds);
-public sealed record VehicleUpdate(VehicleFields Data, string Version);
+public sealed record PhotoChange(string? DataUrl, bool Remove = false);
+public sealed record VehicleUpdate(VehicleFields Data, string Version, PhotoChange? Photo = null);
 public sealed record VehicleGroupUpdate(string Name, string Version);
 
-public sealed class VehicleEditor(TrackNetDbContext db, VehicleReader reader, IDataProtectionProvider protection)
+public sealed partial class VehicleEditor(TrackNetDbContext db, VehicleReader reader, IDataProtectionProvider protection)
 {
     private readonly IDataProtector tokens = protection.CreateProtector("TrackNet.VehicleEdit.v1");
+    private static readonly VehicleFields Empty = new("Нове ТС", null, null, null, null, null, null, null, null, null, null, null, null, null, null, 1, []);
+    private async Task<object> Snapshot(int id, VehicleFields fields, CancellationToken ct) => new
+    { fields, photoId = id == 0 ? null : await db.Vehicles.Where(v => v.Id == id).Select(v => v.ImageViewId).SingleAsync(ct) };
     private static ManagementException Missing() => new(404, "Запис не знайдено або він недоступний.");
     private Task<bool> IsSystem(int actor, CancellationToken ct) => db.Principals.AnyAsync(p => p.Id == actor && p.Enabled && p.Group != null && p.Group.System, ct);
     private async Task<VehicleFields> Fields(int actor, int id, CancellationToken ct)
@@ -41,41 +45,54 @@ public sealed class VehicleEditor(TrackNetDbContext db, VehicleReader reader, ID
     }
     public async Task<object> Read(int actor, int id, CancellationToken ct)
     {
-        var fields = await Fields(actor, id, ct);
+        var fields = id == 0 ? Empty : await Fields(actor, id, ct);
         var system = await IsSystem(actor, ct);
         var groups = await reader.Groups(actor, ct);
         var visibleIds = groups.Select(g => g.Id).ToHashSet();
         var modules = db.Modules.AsNoTracking().Where(m => m.Id == fields.ModuleId ||
             (system && !db.Vehicles.Any(v => v.ModuleId == m.Id)));
         return new { data = fields with { GroupIds = fields.GroupIds.Where(visibleIds.Contains).ToArray() },
-            version = Version(actor, "vehicle", id, fields), canManageAssignments = system, groups,
+            version = Version(actor, "vehicle", id, await Snapshot(id, fields, ct)), canManageAssignments = system, groups,
+            photoUrl = id == 0 ? null : $"/api/vehicles/{id}/photo",
             modules = await modules.OrderBy(m => m.SerialNo).Select(m => new { m.Id, name = m.SerialNo }).ToArrayAsync(ct),
             catalogs = await db.Catalogs.AsNoTracking().OrderBy(c => c.Value).Select(c => new { c.Id, name = c.Value, kind = c.CatalogName.Name }).ToArrayAsync(ct) };
     }
     public async Task<object> ReadGroup(int actor, int id, CancellationToken ct)
     {
+        if (id == 0) return new { Name = "Нова Група", version = Version(actor, "group", 0, "") };
         var group = await reader.VisibleGroups(actor).SingleOrDefaultAsync(g => g.Id == id, ct) ?? throw Missing();
         return new { group.Name, version = Version(actor, "group", id, group.Name) };
     }
-    public async Task SaveGroup(int actor, int id, VehicleGroupUpdate input, CancellationToken ct)
+    public async Task<int> SaveGroup(int actor, int id, VehicleGroupUpdate input, CancellationToken ct)
     {
-        if (!await reader.VisibleGroups(actor).AnyAsync(g => g.Id == id, ct)) throw Missing();
+        if (id != 0 && !await reader.VisibleGroups(actor).AnyAsync(g => g.Id == id, ct)) throw Missing();
+        if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 200) throw new ManagementException(400, "Вкажіть назву групи (до 200 символів).");
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        if (id == 0)
+        {
+            CheckVersion(actor, "group", 0, "", input.Version);
+            var created = new VehicleGroup { Name = input.Name.Trim() };
+            db.VehicleGroups.Add(created); await db.SaveChangesAsync(ct);
+            await db.Database.ExecuteSqlAsync($"INSERT INTO public.vehicle_group_visibility (user_id,vehicle_group_id) VALUES ({actor},{created.Id})", ct);
+            await transaction.CommitAsync(ct);
+            return created.Id;
+        }
         await db.Database.ExecuteSqlAsync($"SELECT id FROM public.vehicle_group WHERE id = {id} FOR UPDATE", ct);
         var group = await reader.VisibleGroups(actor).SingleOrDefaultAsync(g => g.Id == id, ct) ?? throw Missing();
         CheckVersion(actor, "group", id, group.Name, input.Version);
-        if (string.IsNullOrWhiteSpace(input.Name) || input.Name.Length > 200) throw new ManagementException(400, "Вкажіть назву групи (до 200 символів).");
         var name = input.Name.Trim();
         await db.VehicleGroups.Where(g => g.Id == id).ExecuteUpdateAsync(s => s.SetProperty(g => g.Name, name), ct);
         await transaction.CommitAsync(ct);
+        return id;
     }
-    public async Task Save(int actor, int id, VehicleUpdate input, CancellationToken ct)
+    public async Task<int> Save(int actor, int id, VehicleUpdate input, CancellationToken ct)
     {
-        if (!await reader.VisibleVehicles(actor).AnyAsync(v => v.Id == id, ct)) throw Missing();
+        var creating = id == 0;
+        if (!creating && !await reader.VisibleVehicles(actor).AnyAsync(v => v.Id == id, ct)) throw Missing();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
-        await db.Database.ExecuteSqlAsync($"SELECT id FROM public.vehicle WHERE id = {id} FOR UPDATE", ct);
-        var before = await Fields(actor, id, ct);
-        CheckVersion(actor, "vehicle", id, before, input.Version);
+        if (!creating) await db.Database.ExecuteSqlAsync($"SELECT id FROM public.vehicle WHERE id = {id} FOR UPDATE", ct);
+        var before = creating ? Empty : await Fields(actor, id, ct);
+        CheckVersion(actor, "vehicle", id, await Snapshot(id, before, ct), input.Version);
         var data = input.Data;
         if (data is null || string.IsNullOrWhiteSpace(data.Name) || data.Name.Length > 200 || data.GroupIds is null || data.GroupIds.Length > 1000 ||
             new[] { data.ItNo, data.Vincode, data.LicenseNo, data.DriverFullname, data.DriverPhone }.Any(s => s?.Length > 200) || data.Notes?.Length > 10000 ||
@@ -103,7 +120,20 @@ public sealed class VehicleEditor(TrackNetDbContext db, VehicleReader reader, ID
             (data.MotorcadeId, before.MotorcadeId, "motorcade"), (data.DeptId, before.DeptId, "department"), (data.AreaId, before.AreaId, "area") })
             if (value != previous && value.HasValue && !await db.Catalogs.AnyAsync(c => c.Id == value && c.CatalogName.Name == kind, ct))
                 throw new ManagementException(400, "Значення не належить потрібному довіднику.");
-        // Update only editable fields. GPS coordinates, speed, timestamps, color and photo stay intact.
+        byte[]? photo = null;
+        if (input.Photo is not null)
+        {
+            if (input.Photo.Remove && input.Photo.DataUrl is not null) throw new ManagementException(400, "Некоректна зміна фотографії.");
+            if (!input.Photo.Remove) photo = VehiclePhotoCodec.ValidateUpload(input.Photo.DataUrl);
+        }
+        if (creating)
+        {
+            var created = new Vehicle { Name = data.Name.Trim(), ImageId = data.ImageId };
+            db.Vehicles.Add(created); await db.SaveChangesAsync(ct); id = created.Id;
+            // A regular creator can always find an ungrouped new vehicle without granting access to others.
+            await db.Database.ExecuteSqlAsync($"INSERT INTO public.vehicle_visibility (user_id,vehicle_id) VALUES ({actor},{id})", ct);
+        }
+        // Update only editable fields. Telemetry and color stay intact; photos are changed explicitly below.
         await db.Vehicles.Where(v => v.Id == id).ExecuteUpdateAsync(s => s.SetProperty(v => v.Name, data.Name.Trim())
             .SetProperty(v => v.ItNo, data.ItNo).SetProperty(v => v.ModuleId, data.ModuleId).SetProperty(v => v.Vincode, data.Vincode)
             .SetProperty(v => v.LicenseNo, data.LicenseNo).SetProperty(v => v.AssembleYear, data.AssembleYear)
@@ -116,6 +146,8 @@ public sealed class VehicleEditor(TrackNetDbContext db, VehicleReader reader, ID
             await db.Database.ExecuteSqlAsync($"DELETE FROM public.vehicle_group_link WHERE vehicle_id = {id}", ct);
             foreach (var group in groups) await db.Database.ExecuteSqlAsync($"INSERT INTO public.vehicle_group_link (vehicle_id,group_id) VALUES ({id},{group})", ct);
         }
+        if (input.Photo is not null) await ReplacePhoto(id, photo, ct);
         await transaction.CommitAsync(ct);
+        return id;
     }
 }

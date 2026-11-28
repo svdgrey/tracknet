@@ -26,6 +26,13 @@ builder.Services.AddScoped(services => new PositionReader(
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgresql");
 
 var app = builder.Build();
+app.Use(async (context, next) =>
+{
+    if (context.Request.Path.StartsWithSegments("/api") && context.Request.Method is "POST" or "PUT" &&
+        context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } size)
+        size.MaxRequestBodySize = 1_000_000;
+    await next(context);
+});
 app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();

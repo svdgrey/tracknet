@@ -34,7 +34,7 @@
                   @for (column of columns; track column.key) { <td>{{ row[column.key] ?? '—' }}</td> }
                 </tr> } @empty { <tr><td colspan="8">{{ search().trim() ? 'За вашим запитом нічого не знайдено.' : 'Немає доступного транспорту.' }}</td></tr> }
               </tbody></table>
-            </div>@if (canEdit()) { <div class="ui-datatable-footer ui-widget-header"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedVehicle() === null" (click)="edit(selectedVehicle()!)"><span class="ui-button-text">Редагувати</span></button></div> }</div>
+            </div>@if (canEdit() || canDelete()) { <div class="ui-datatable-footer ui-widget-header">@if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" (click)="edit(0)"><span class="ui-button-text">Додати</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedVehicle() === null" (click)="edit(selectedVehicle()!)"><span class="ui-button-text">Редагувати</span></button> } @if (canDelete()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedVehicle() === null" (click)="confirmDelete(selectedVehicle()!)"><span class="ui-button-text">Видалити</span></button> }</div> }</div>
             <p class="count" role="status">Транспорт: {{ filteredVehicles().length }} @if (groupId() !== null) { · {{ selectedGroupName() }} }</p>
           } @else {
             <div class="ui-datatable ui-widget"><div class="table-scroll" tabindex="0" role="region" aria-label="Список груп транспорту">
@@ -43,10 +43,23 @@
                   <tr tabindex="0" [class.ui-state-highlight]="selectedGroup() === group.id" [attr.aria-selected]="selectedGroup() === group.id" (click)="selectedGroup.set(group.id)" (dblclick)="selectGroup(group.id)" (keydown.enter)="selectGroup(group.id)" (keydown.space)="$event.preventDefault(); selectedGroup.set(group.id)"><td>{{ group.name }}</td></tr>
                 } @empty { <tr><td>Немає доступних груп транспорту.</td></tr> }</tbody>
               </table>
-            </div><div class="ui-datatable-footer ui-widget-header"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="selectGroup(selectedGroup())"><span class="ui-button-text">Переглянути транспорт</span></button>@if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="edit(selectedGroup()!, true)"><span class="ui-button-text">Редагувати</span></button> }</div></div>
+            </div><div class="ui-datatable-footer ui-widget-header"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="selectGroup(selectedGroup())"><span class="ui-button-text">Переглянути транспорт</span></button>@if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="edit(selectedGroup()!, true)"><span class="ui-button-text">Редагувати</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" (click)="edit(0, true)"><span class="ui-button-text">Додати</span></button> } @if (canDelete()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="confirmDelete(selectedGroup()!, true)"><span class="ui-button-text">Видалити</span></button> }</div></div>
           }
         }
       </div></div>
     </div>
   </section></div></div></div></main>
 </div></div>
+<dialog #deleteDialog class="delete-dialog card" aria-labelledby="delete-title" (cancel)="cancelDelete($event)">
+  <h2 id="delete-title">Підтвердження видалення</h2>
+  @if (deletion(); as item) {
+    <p>Видалити {{ item.group ? 'групу' : 'транспорт' }} «{{ item.name }}»?</p>
+    <p>{{ item.group ? 'Транспорт із цієї групи залишиться у системі.' : 'Історія поїздок залишиться у базі даних.' }}</p>
+  }
+  @if (deleting()) { <p role="status">Зачекайте…</p> }
+  @if (deleteError()) { <p class="message" role="alert">{{ deleteError() }}</p> }
+  <div class="dialog-actions">
+    <button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="deleting() || !deletion() || !!deleteError()" (click)="remove()"><span class="ui-button-text">Видалити</span></button>
+    <button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="deleting()" (click)="cancelDelete()"><span class="ui-button-text">Скасувати</span></button>
+  </div>
+</dialog>

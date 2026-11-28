@@ -37,6 +37,7 @@
             }
             <div class="ui-g-12 ui-md-8"><label for="notes">Нотатки</label><textarea id="notes" rows="5" class="ui-inputtext ui-widget" maxlength="10000" [value]="data()!.notes ?? ''" (input)="setText('notes', $any($event.target).value)"></textarea></div>
             <div class="ui-g-12"><label for="imageId">Вигляд на мапі</label><div class="icon-row"><img [src]="'/assets/images/cars/' + data()!.imageId + '/move/15.png'" alt="Значок транспорту"><select id="imageId" class="ui-inputtext ui-widget" (change)="setId('imageId', $any($event.target).value)">@for (icon of icons; track icon.id) { <option [value]="icon.id" [selected]="data()!.imageId === icon.id">{{ icon.name }}</option> }</select></div></div>
+            <div class="ui-g-12 ui-md-8"><app-photo-editor [source]="photoUrl()" [disabled]="busy()" (changed)="photoChange.set($event)" /></div>
           }
         </div><div class="buttons"><button type="submit" class="ui-button ui-widget ui-state-default ui-corner-all"><span class="ui-button-text">Зберегти</span></button><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="cancel()"><span class="ui-button-text">Скасувати</span></button></div></fieldset></form>
       </section></div></div></div>

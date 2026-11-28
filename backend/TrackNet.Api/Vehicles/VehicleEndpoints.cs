@@ -10,6 +10,9 @@ public static class VehicleEndpoints
     {
         services.AddScoped<VehicleReader>();
         services.AddScoped<VehicleEditor>();
+        services.AddAuthorization(options => options.AddPolicy("vehicles.delete", policy => policy.RequireAuthenticatedUser()
+            .RequireAssertion(context => context.Resource is HttpContext http && http.Items[typeof(CurrentUser)] is CurrentUser user &&
+                UserRights.Parse(user.Rights.GetRawText()).Vehicles is { View: true, Delete: true })));
         services.AddAuthorization(options => options.AddPolicy("vehicles.edit", policy => policy.RequireAuthenticatedUser()
             .RequireAssertion(context => context.Resource is HttpContext http && http.Items[typeof(CurrentUser)] is CurrentUser user &&
                 UserRights.Parse(user.Rights.GetRawText()).Vehicles is { View: true, Edit: true })));

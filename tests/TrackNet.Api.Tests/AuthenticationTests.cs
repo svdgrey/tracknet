@@ -76,6 +76,9 @@ public sealed class AuthenticationTests
     [InlineData("/api/vehicle-groups/1/vehicles")]
     [InlineData("/api/vehicles/1/edit")]
     [InlineData("/api/vehicle-groups/1/edit")]
+    [InlineData("/api/vehicles/1/photo")]
+    [InlineData("/api/vehicles/1/deletion")]
+    [InlineData("/api/vehicle-groups/1/deletion")]
     public async Task AnonymousRequestsGet401NotHtmlRedirect(string path)
     {
         await using var factory = Create(new Directory());
@@ -137,6 +140,8 @@ public sealed class AuthenticationTests
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path + "/edit")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync(path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"))).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path + "/deletion")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync(path)).StatusCode);
         }
     }
 
