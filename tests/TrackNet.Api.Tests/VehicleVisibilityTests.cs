@@ -62,6 +62,7 @@ public sealed class VehicleVisibilityTests
         var revoked = JsonSerializer.SerializeToElement(await monitoring.Read(actor.Id, default), new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Empty(revoked.GetProperty("vehicles").EnumerateArray());
         Assert.Empty(revoked.GetProperty("memberships").EnumerateArray());
+        Assert.Equal(await db.Geozones.CountAsync(), revoked.GetProperty("geozones").GetArrayLength()); // Shared zones do not depend on transport grants.
         group.System = true; await db.SaveChangesAsync();
         Assert.Equal(await db.Vehicles.CountAsync(), (await reader.List(actor.Id, null, default)).Length);
         Assert.Equal(await db.VehicleGroups.CountAsync(), (await reader.Groups(actor.Id, default)).Length);

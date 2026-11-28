@@ -120,6 +120,8 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     const map = await (await member.request.get('/api/monitoring')).json();
     expect(map.vehicles.map(v => v.id).sort()).toEqual(expected.map(v => v.id).sort());
     expect(map.groups).toEqual([visibleGroup]);
+    const globalZones = await (await context.request.get('/api/geozones')).json();
+    expect(map.geozones.map(g => g.id).sort()).toEqual(globalZones.map(g => g.id).sort());
     expect(map.memberships.every(m => m.groupId === visibleGroup.id)).toBe(true);
     expect((await member.request.get('/api/monitoring/config')).status()).toBe(200);
     const zoneDraft = await (await member.request.get('/api/geozones/0')).json();

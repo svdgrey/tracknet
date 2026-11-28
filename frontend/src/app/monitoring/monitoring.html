@@ -10,6 +10,16 @@
     @if (tileError()) { <p class="tile-message" role="status">Підкладка карти недоступна. Координати транспорту залишаються у списку.</p> }
     <div class="split-box" [class.history-open]="historyOpen() && selected()">
       <aside class="enterprise-tree" aria-label="Транспорт і групи">
+        <details class="geozone-controls"><summary>Геозони ({{ geozones().length }})</summary>
+          <label><input type="checkbox" [checked]="showGeozones()" (change)="showGeozones.set($any($event.target).checked)">Показувати геозони</label>
+          @for (zone of geozones(); track zone.id) {
+            <div class="geozone-row"><label><input type="checkbox" [attr.aria-label]="'Геозона: ' + (zone.name || '[Без назви]')" [checked]="!hiddenGeozones().has(zone.id)" [disabled]="invalidGeozones().has(zone.id) || emptyGeozones().has(zone.id)" (change)="toggleGeozone(zone.id)">{{ zone.name || '[Без назви]' }}</label>
+              <button type="button" [attr.aria-label]="'Показати геозону ' + (zone.name || '[Без назви]')" [disabled]="invalidGeozones().has(zone.id) || emptyGeozones().has(zone.id)" (click)="focusGeozone(zone.id)">Показати</button>
+              @if (invalidGeozones().has(zone.id)) { <small>Некоректні межі геозони.</small> }
+              @else if (emptyGeozones().has(zone.id)) { <small>Межі не задані.</small> }
+            </div>
+          } @empty { <small>Геозон немає.</small> }
+        </details>
         <label class="search">Пошук<input type="search" class="ui-inputtext ui-widget" placeholder="Назва або номер" [value]="search()" (input)="search.set($any($event.target).value); selectedId.set(null)"></label>
         <div class="groups"><button [class.active]="group() === null" (click)="selectGroup(null)">Увесь транспорт <span class="count-box">{{ snapshot().vehicles.length }}</span></button>
           @for (item of snapshot().groups; track item.id) { <button [class.active]="group() === item.id" (click)="selectGroup(item.id)">▸ {{ item.name }} <span class="count-box">{{ count(item.id) }}</span></button> }

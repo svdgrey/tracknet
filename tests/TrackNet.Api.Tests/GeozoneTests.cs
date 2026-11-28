@@ -11,6 +11,23 @@ namespace TrackNet.Api.Tests;
 [Collection("Database")]
 public sealed class GeozoneTests
 {
+    [ManagementDatabaseFact]
+    public async Task MonitoringIncludesSharedZonesAndIsolatesDamagedLegacyGeometry()
+    {
+        await using var db = new TrackNetDbContext(new DbContextOptionsBuilder<TrackNetDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION")).Options);
+        await using var tx = await db.Database.BeginTransactionAsync();
+        var good = new TrackNet.Data.Entities.Geozone { Name = "monitoring-valid", Shapes = Shape("[" + Ring + "]") };
+        var broken = new TrackNet.Data.Entities.Geozone { Name = "monitoring-invalid", Shapes = "broken JSON" };
+        db.Geozones.AddRange(good, broken); await db.SaveChangesAsync();
+        var reader = new TrackNet.Api.Monitoring.MonitoringReader(db, new TrackNet.Api.Vehicles.VehicleReader(db));
+        var actor = await db.Principals.Select(p => p.Id).FirstAsync();
+        var result = JsonSerializer.SerializeToElement(await reader.Read(actor, default), new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        var zones = result.GetProperty("geozones").EnumerateArray().ToArray();
+        Assert.Equal(good.Shapes, zones.Single(g => g.GetProperty("id").GetInt32() == good.Id).GetProperty("shapes").GetString());
+        Assert.Equal(JsonValueKind.Null, zones.Single(g => g.GetProperty("id").GetInt32() == broken.Id).GetProperty("shapes").ValueKind);
+        Assert.Equal("broken JSON", (await db.Geozones.AsNoTracking().SingleAsync(g => g.Id == broken.Id)).Shapes);
+        await tx.RollbackAsync();
+    }
     private static string Shape(string coordinates, string type = "Polygon") => "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":{\"label\":\"old\"},\"geometry\":{\"type\":\"" + type + "\",\"coordinates\":" + coordinates + "}}]}";
     private const string Ring = "[[30,50],[31,50],[31,51],[30,51],[30,50]]";
     [Fact]

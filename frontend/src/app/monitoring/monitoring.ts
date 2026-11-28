@@ -8,7 +8,8 @@ import { AuthService } from '../auth/auth.service';
 import { HistoryPanel } from './history';
 
 interface Vehicle { id: number; name: string; licenseNo: string | null; latitude: number | null; longitude: number | null; direction: number | null; speed: number | null; latestPosTime: string | null; imageId: number; moduleState: boolean | null; moduleUpdateTime: string | null }
-interface Snapshot { vehicles: Vehicle[]; groups: { id: number; name: string }[]; memberships: { vehicleId: number; groupId: number }[] }
+interface Geozone { id: number; name: string; shapes: string | null }
+interface Snapshot { vehicles: Vehicle[]; groups: { id: number; name: string }[]; memberships: { vehicleId: number; groupId: number }[]; geozones?: Geozone[] }
 
 @Component({ selector: 'app-monitoring', imports: [RouterLink, HistoryPanel], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss'] })
 export class MonitoringPage {
@@ -27,6 +28,13 @@ export class MonitoringPage {
   readonly selectedId = signal<number | null>(null);
   readonly historyOpen = signal(false);
   readonly historyMap = signal<L.Map | null>(null);
+  readonly showGeozones = signal(true);
+  readonly hiddenGeozones = signal<Set<number>>(new Set());
+  readonly geozones = computed(() => this.snapshot().geozones ?? []);
+  readonly invalidGeozones = signal<Set<number>>(new Set());
+  readonly emptyGeozones = signal<Set<number>>(new Set());
+  private geozoneLayer?: L.LayerGroup;
+  private readonly geozoneLayers = new Map<number, L.GeoJSON>();
   readonly selected = computed(() => this.snapshot().vehicles.find(v => v.id === this.selectedId()) ?? null);
   readonly filtered = computed(() => {
     const term = this.search().trim().toLocaleLowerCase(), group = this.group(), snapshot = this.snapshot();
@@ -41,6 +49,7 @@ export class MonitoringPage {
   private fitted = false;
   constructor() {
     effect(() => { const rows = this.located(); this.paint(rows); });
+    effect(() => { this.paintGeozones(this.geozones(), this.showGeozones(), this.hiddenGeozones()); });
     afterNextRender(() => { void this.initialize(); });
     const timer = setInterval(() => { if (!document.hidden) void this.refresh(); }, 30000);
     const focus = () => { if (!document.hidden) void this.refresh(); };
@@ -51,6 +60,8 @@ export class MonitoringPage {
   private async initialize(): Promise<void> {
     this.map = L.map(this.canvas().nativeElement, { zoomControl: true, fadeAnimation: false }).setView([50.45, 30.52], 11);
     this.layer = L.layerGroup().addTo(this.map);
+    this.map.createPane('geozones').style.zIndex = '350';
+    this.geozoneLayer = L.layerGroup().addTo(this.map);
     this.historyMap.set(this.map);
     this.resize = new ResizeObserver(() => { this.map?.invalidateSize({ pan: false }); this.markers.get(this.selectedId() ?? -1)?.getPopup()?.update(); }); this.resize.observe(this.canvas().nativeElement);
     try {
@@ -71,6 +82,7 @@ export class MonitoringPage {
       const value = await firstValueFrom(this.http.get<Snapshot>('/api/monitoring').pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
       if (this.disposed) return;
       this.snapshot.set(value);
+      this.hiddenGeozones.update(hidden => new Set([...hidden].filter(id => value.geozones?.some(g => g.id === id))));
       if (this.group() !== null && !value.groups.some(g => g.id === this.group())) this.group.set(null);
       if (!value.vehicles.some(v => v.id === this.selectedId())) this.selectedId.set(null);
     } catch (error) {
@@ -111,4 +123,30 @@ export class MonitoringPage {
     if (!this.fitted && rows.length) { this.fit(); this.fitted = true; }
   }
   async logout(): Promise<void> { try { await this.auth.logout(); } catch { this.error.set('Не вдалося завершити сеанс.'); } }
+  toggleGeozone(id: number): void { this.hiddenGeozones.update(value => { const next = new Set(value); if (next.has(id)) next.delete(id); else next.add(id); return next; }); }
+  focusGeozone(id: number): void {
+    const layer = this.geozoneLayers.get(id), bounds = layer?.getBounds();
+    if (!bounds?.isValid()) return;
+    this.showGeozones.set(true); this.hiddenGeozones.update(value => new Set([...value].filter(v => v !== id)));
+    this.map?.fitBounds(bounds, { padding: [30, 30], maxZoom: 16, animate: false });
+  }
+  private paintGeozones(zones: Geozone[], visible: boolean, hidden: Set<number>): void {
+    if (!this.geozoneLayer) return;
+    this.geozoneLayer.clearLayers(); this.geozoneLayers.clear();
+    const invalid = new Set<number>(), empty = new Set<number>();
+    for (const zone of zones) {
+      try {
+        if (!zone.shapes) throw new Error('Invalid geometry');
+        const shapes = JSON.parse(zone.shapes);
+        if (shapes.type !== 'FeatureCollection' || !Array.isArray(shapes.features) || shapes.features.some((f: { geometry?: { type: string } }) => !['Polygon', 'MultiPolygon'].includes(f.geometry?.type ?? ''))) throw new Error('Unsupported geometry');
+        const layer = L.geoJSON(shapes, { pane: 'geozones', style: { color: '#3388ff', weight: 3, fillOpacity: 0.2, className: `monitoring-geozone geozone-${zone.id}` }, onEachFeature: (_, feature) => {
+          const label = document.createElement('span'); label.textContent = zone.name || '[Без назви]'; feature.bindTooltip(label);
+        } });
+        this.geozoneLayers.set(zone.id, layer);
+        if (!layer.getBounds().isValid()) empty.add(zone.id);
+        if (visible && !hidden.has(zone.id)) layer.addTo(this.geozoneLayer);
+      } catch { invalid.add(zone.id); }
+    }
+    this.invalidGeozones.set(invalid); this.emptyGeozones.set(empty);
+  }
 }

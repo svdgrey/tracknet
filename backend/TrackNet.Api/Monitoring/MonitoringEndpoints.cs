@@ -17,8 +17,15 @@ public static class MonitoringEndpoints
     {
         var api = app.MapGroup("/api/monitoring").RequireAuthorization("map.read");
         api.AddEndpointFilter(async (context, next) => { context.HttpContext.Response.Headers.CacheControl = "no-store"; return await next(context); });
-        api.MapGet("", async (MonitoringReader reader, HttpContext http, CancellationToken ct) =>
-            Results.Ok(await reader.Read(((CurrentUser)http.Items[typeof(CurrentUser)]!).Id, ct)));
+        api.MapGet("", async (MonitoringReader reader, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
+        {
+            var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
+            var result = await reader.Read(actor.Id, ct);
+            var current = await directory.FindEnabledAsync(actor.Id, ct);
+            if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
+            if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
+            return Results.Ok(result);
+        });
         api.MapGet("/vehicles/{id:int}/history", async (int id, string from, string to, HistoryReader history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             try
