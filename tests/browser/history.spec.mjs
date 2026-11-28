@@ -17,7 +17,7 @@ test('day and period history render tracks and trips, survive refresh and clear 
   await page.locator('.vehicle-tree button').click();
   await page.getByRole('button', { name: 'Історія поїздок', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Історія поїздок', exact: true });
-  await panel.getByLabel('Дата', { exact: true }).fill('2001-12-15');
+  await panel.getByLabel('Дата', { exact: true }).fill('15.12.2001');
   await expect(panel.locator('.trip')).toHaveCount(2);
   await expect(page.locator('.history-track')).toHaveCount(1);
   await page.getByRole('button', { name: 'Оновити', exact: true }).click();
@@ -28,8 +28,7 @@ test('day and period history render tracks and trips, survive refresh and clear 
   await panel.getByLabel('Поїздка 2', { exact: true }).uncheck();
   await expect(page.locator('.history-track')).toHaveCount(0);
   await panel.getByRole('tab', { name: 'Период', exact: true }).click();
-  await panel.getByLabel('З', { exact: true }).fill('2001-12-15');
-  await panel.getByLabel('По', { exact: true }).fill('2001-12-16');
+  await panel.getByLabel('Період', { exact: true }).fill('15.12.2001 - 16.12.2001');
   await expect(panel.locator('.trip')).toHaveCount(3);
   await expect(page.locator('.history-track')).toHaveCount(2);
   await expect(panel.locator('summary')).toContainText(['16.12.2001 (воскресенье)', '15.12.2001 (суббота)']);
@@ -37,16 +36,16 @@ test('day and period history render tracks and trips, survive refresh and clear 
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.screenshot({ path: '.local/screenshots/history-mobile.png', fullPage: true });
-  await panel.getByLabel('По', { exact: true }).fill('2002-02-01');
+  await panel.getByLabel('Період', { exact: true }).fill('15.12.2001 - 01.02.2002');
   await expect(page.locator('.history-track')).toHaveCount(0);
   await expect(panel.getByRole('alert')).toContainText('31 дня');
   await panel.getByRole('tab', { name: 'День', exact: true }).click();
-  await panel.getByLabel('Дата', { exact: true }).fill('2001-12-14');
+  await panel.getByLabel('Дата', { exact: true }).fill('14.12.2001');
   await expect(panel.getByText('За цей період позицій немає.', { exact: true })).toBeVisible();
   let release; const gate = new Promise(resolve => { release = resolve; });
   let started; const incoming = new Promise(resolve => { started = resolve; });
   await page.route('**/api/monitoring/vehicles/*/history?*', async route => { started(); await gate; try { await route.fulfill({ json: day }); } catch {} });
-  await panel.getByLabel('Дата', { exact: true }).fill('2001-12-15');
+  await panel.getByLabel('Дата', { exact: true }).fill('15.12.2001');
   await incoming;
   await panel.getByRole('button', { name: 'Закрити історію' }).click();
   release();
@@ -54,7 +53,7 @@ test('day and period history render tracks and trips, survive refresh and clear 
   await expect(page.locator('.history-track')).toHaveCount(0);
   await page.unroute('**/api/monitoring/vehicles/*/history?*');
   await page.getByRole('button', { name: 'Історія поїздок', exact: true }).click();
-  await panel.getByLabel('Дата', { exact: true }).fill('2001-12-16');
+  await panel.getByLabel('Дата', { exact: true }).fill('16.12.2001');
   await expect(panel.locator('.trip')).toHaveCount(1);
   await page.getByRole('button', { name: 'Увесь транспорт', exact: false }).click();
   await expect(panel).toHaveCount(0);

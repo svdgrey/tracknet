@@ -2,13 +2,14 @@ import { Component, DestroyRef, computed, effect, inject, input, output, signal,
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, firstValueFrom, takeUntil, timeout } from 'rxjs';
+import { HistoryCalendar } from './history-calendar';
 import * as L from 'leaflet/dist/leaflet-src.esm.js';
 
 interface Coordinate { time: string; latitude: number; longitude: number; speed: number | null }
 interface Trip { id: number; begin: string; end: string; endedWithStop: boolean; durationSeconds: number; stopBeforeSeconds: number | null; distanceMeters: number; points: Coordinate[] }
 interface Result { pointCount: number; invalidPointCount: number; gapCount: number; distanceMeters: number; trips: Trip[]; tracks: Coordinate[][] }
 
-@Component({ selector: 'app-history', templateUrl: './history.html', styleUrl: './history.scss',host:{'[style.width.px]':'width()'} })
+@Component({ selector: 'app-history', imports:[HistoryCalendar], templateUrl: './history.html', styleUrl: './history.scss',host:{'[style.width.px]':'width()'} })
 export class HistoryPanel {
   readonly map = input.required<L.Map>();
   readonly vehicle = input.required<{ id: number; name: string; latestPosTime: string | null }>();
@@ -81,6 +82,7 @@ export class HistoryPanel {
   }
   clear(): void { ++this.generation; this.cancel.next(); this.loading.set(false); this.result.set(null); this.addresses.set({}); this.expandedDays.set([]); this.addressQueue={generation:this.generation,times:[],pending:new Set<string>(),active:0}; this.error.set(''); this.layer?.clearLayers(); }
   changeMode(mode: 'day' | 'period'): void { if(this.mode()===mode)return;this.mode.set(mode);void this.load(); }
+  changeRange(value:{from:string;to:string}):void {this.from.set(value.from);this.to.set(value.to);void this.load();}
   changeDate(field: 'day'|'from' | 'to', value: string): void { this[field].set(value);void this.load(); }
   tabKey(event:KeyboardEvent):void {if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();this.changeMode(event.key==='Home'?'day':event.key==='End'?'period':this.mode()==='day'?'period':'day');(event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(`[data-mode="${this.mode()}"]`)?.focus();}}
   async load(event?: Event): Promise<void> {

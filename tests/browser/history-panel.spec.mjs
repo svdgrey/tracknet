@@ -18,9 +18,9 @@ test('legacy overlay and tabs auto-load independent dates; per-day selection and
   expect(state.calls).toEqual(['from=2026-11-28&to=2026-11-28']);await expect(panel).toHaveCSS('width','430px');
   await expect(panel).toHaveCSS('position','fixed');await expect(panel.locator('.mileage')).toHaveText('Пробег: 1 км');
   await panel.getByRole('tab',{name:'Период',exact:true}).click();await expect.poll(()=>state.calls.at(-1)).toBe('from=2026-11-21&to=2026-11-28');
-  await panel.getByLabel('З',{exact:true}).fill('2026-11-22');await expect.poll(()=>state.calls.at(-1)).toBe('from=2026-11-22&to=2026-11-28');
-  await panel.getByRole('tab',{name:'День',exact:true}).click();await expect(panel.getByLabel('Дата',{exact:true})).toHaveValue('2026-11-28');
-  await panel.getByLabel('Дата',{exact:true}).fill('2026-11-27');await expect.poll(()=>state.calls.at(-1)).toBe('from=2026-11-27&to=2026-11-27');
+  await panel.getByLabel('Період',{exact:true}).fill('22.11.2026 - 28.11.2026');await expect.poll(()=>state.calls.at(-1)).toBe('from=2026-11-22&to=2026-11-28');
+  await panel.getByRole('tab',{name:'День',exact:true}).click();await expect(panel.getByLabel('Дата',{exact:true})).toHaveValue('28.11.2026');
+  await panel.getByLabel('Дата',{exact:true}).fill('27.11.2026');await expect.poll(()=>state.calls.at(-1)).toBe('from=2026-11-27&to=2026-11-27');
   await expect(page.locator('.history-track')).toHaveCount(1);await panel.getByRole('checkbox',{name:'Усі поїздки 2026-11-28'}).uncheck();await expect(page.locator('.history-track')).toHaveCount(0);
   await panel.getByRole('checkbox',{name:'Усі поїздки 2026-11-28'}).check();await expect(page.locator('.history-track')).toHaveCount(1);
   await page.screenshot({path:'.local/screenshots/history-panel.png'});
@@ -37,7 +37,7 @@ test('resize with pointer and keyboard, mobile bounds, and access revocation',as
 test('late history response cannot repopulate a closed panel',async({page})=>{
   await setup(page);let release,started;const wait=new Promise(r=>release=r),sent=new Promise(r=>started=r);
   await page.route('**/api/monitoring/vehicles/1/history?*',async r=>{started();await wait;await r.fulfill({json:result}).catch(()=>{});});
-  await page.locator('app-history').getByLabel('Дата',{exact:true}).fill('2026-11-26');await sent;
+  await page.locator('app-history').getByLabel('Дата',{exact:true}).fill('26.11.2026');await sent;
   await page.getByRole('button',{name:'Закрити історію'}).click();release();await expect(page.locator('app-history')).toHaveCount(0);await expect(page.locator('.history-track')).toHaveCount(0);
 });
 
@@ -45,18 +45,18 @@ test('address failures preserve trips; text is escaped and old address responses
   await setup(page);
   let release,started;const gate=new Promise(r=>release=r),sent=new Promise(r=>started=r);
   await page.route('**/api/monitoring/vehicles/1/history/address?*',async r=>{started();await gate;await r.fulfill({json:{address:'OLD ADDRESS'}}).catch(()=>{});});
-  const date=page.locator('app-history').getByLabel('Дата',{exact:true});await date.fill('2026-11-26');await sent;
+  const date=page.locator('app-history').getByLabel('Дата',{exact:true});await date.fill('26.11.2026');await sent;
   await page.unroute('**/api/monitoring/vehicles/1/history/address?*');
   await page.route('**/api/monitoring/vehicles/1/history/address?*',r=>r.fulfill({json:{address:'<img src=x onerror=alert(1)>'}}));
-  await date.fill('2026-11-25');await expect(page.locator('.event-text').first()).toHaveText('<img src=x onerror=alert(1)>');release();
+  await date.fill('25.11.2026');await expect(page.locator('.event-text').first()).toHaveText('<img src=x onerror=alert(1)>');release();
   await expect(page.locator('.event-text img')).toHaveCount(0);await expect(page.getByText('OLD ADDRESS')).toHaveCount(0);
   await page.route('**/api/monitoring/vehicles/1/history/address?*',r=>r.fulfill({status:503,json:{}}));
-  await date.fill('2026-11-24');await expect(page.locator('app-history .trip')).toHaveCount(1);await expect(page.locator('.event-text')).toHaveText(['','']);await expect(page.locator('.history-track')).toHaveCount(1);
+  await date.fill('24.11.2026');await expect(page.locator('app-history .trip')).toHaveCount(1);await expect(page.locator('.event-text')).toHaveText(['','']);await expect(page.locator('.history-track')).toHaveCount(1);
 });
 test('denied address request clears both the history and previously loaded addresses',async({page})=>{
   const state=await setup(page);
   await page.route('**/api/monitoring/vehicles/1/history/address?*',r=>{state.denied=true;return r.fulfill({status:403,json:{}});});
-  await page.locator('app-history').getByLabel('Дата',{exact:true}).fill('2026-11-23');
+  await page.locator('app-history').getByLabel('Дата',{exact:true}).fill('23.11.2026');
   await expect(page.locator('app-history')).toHaveCount(0);await expect(page.locator('.history-track')).toHaveCount(0);
 });
 
@@ -73,4 +73,31 @@ test('only newest day starts open; expanding loads addresses once and preserves 
   await days.nth(1).locator('summary').click();await expect(days.nth(1)).not.toHaveAttribute('open');await days.nth(1).locator('summary').press('Enter');await expect(days.nth(1)).toHaveAttribute('open','');expect(calls.length).toBe(4);
   await expect(days.nth(1).getByRole('checkbox',{name:'Поїздка 2',exact:true})).toBeChecked();await expect(page.locator('.history-track')).toHaveCount(1);
   await page.screenshot({path:'.local/screenshots/history-days.png'});
+});
+
+test('legacy calendar selects day and complete period, supports month/year navigation and invalid text',async({page})=>{
+  const state=await setup(page),panel=page.locator('app-history');
+  await panel.getByRole('button',{name:'Відкрити календар',exact:true}).click();const calendar=panel.getByRole('dialog',{name:'Календар',exact:true});
+  await expect(calendar).toHaveCSS('width','252px');await expect(calendar).toHaveCSS('height','232px');await expect(calendar.locator('.weekdays')).toHaveText('ПнВтСрЧтПтСбНд');
+  await calendar.getByRole('button',{name:'27.11.2026',exact:true}).click();await expect.poll(()=>state.calls.at(-1)).toBe('from=2026-11-27&to=2026-11-27');await expect(calendar).toHaveCount(0);
+  await panel.getByRole('tab',{name:'Период',exact:true}).click();await expect.poll(()=>state.calls.at(-1)).toBe('from=2026-11-21&to=2026-11-28');
+  await panel.getByRole('button',{name:'Відкрити календар',exact:true}).click();const before=state.calls.length;
+  await calendar.getByRole('button',{name:'25.11.2026',exact:true}).click();await expect(calendar.locator('.range-title')).toHaveText('25.11.2026 - Виберіть кінцеву дату');expect(state.calls.length).toBe(before);
+  await expect(calendar.getByRole('button',{name:'Застосувати період'})).toBeDisabled();
+  await page.screenshot({path:'.local/screenshots/history-calendar-period.png'});
+  await calendar.getByRole('button',{name:'27.11.2026',exact:true}).click();await expect.poll(()=>state.calls.at(-1)).toBe('from=2026-11-25&to=2026-11-27');expect(state.calls.length).toBe(before+1);
+  await panel.getByRole('tab',{name:'День',exact:true}).click();await expect(panel.getByLabel('Дата',{exact:true})).toHaveValue('27.11.2026');
+  await panel.getByRole('button',{name:'Відкрити календар',exact:true}).click();await calendar.getByRole('button',{name:'Вибрати рік',exact:true}).click();await calendar.getByRole('button',{name:'2024',exact:true}).click();await calendar.getByRole('button',{name:'Вибрати місяць',exact:true}).click();await calendar.getByRole('button',{name:'Лют',exact:true}).click();await calendar.getByRole('button',{name:'29.02.2024',exact:true}).click();await expect.poll(()=>state.calls.at(-1)).toBe('from=2024-02-29&to=2024-02-29');
+  await expect(panel.getByLabel('Дата',{exact:true})).toHaveValue('29.02.2024');
+  const count=state.calls.length;await panel.getByLabel('Дата',{exact:true}).fill('31.02.2024');await expect(panel.getByLabel('Дата',{exact:true})).toHaveAttribute('aria-invalid','true');expect(state.calls.length).toBe(count);
+  await panel.getByRole('button',{name:'Очистити дату',exact:true}).click();await expect(page.locator('.history-track')).toHaveCount(0);expect(state.calls.length).toBe(count);
+});
+test('calendar fits mobile, dismisses without committing and disappears with revoked access',async({page})=>{
+  const state=await setup(page);await page.setViewportSize({width:375,height:812});
+  const open=page.getByRole('button',{name:'Відкрити календар',exact:true});await open.click();const calendar=page.getByRole('dialog',{name:'Календар',exact:true});
+  const box=await calendar.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(375);
+  await page.screenshot({path:'.local/screenshots/history-calendar-mobile.png'});
+  const count=state.calls.length;await calendar.getByRole('button',{name:'Наступний місяць',exact:true}).press('Enter');await expect(calendar.getByRole('button',{name:'Вибрати місяць',exact:true})).toHaveText('Гру');await calendar.press('Escape');await expect(calendar).toHaveCount(0);expect(state.calls.length).toBe(count);
+  await open.click();await page.locator('.mileage').click({position:{x:10,y:5}});await expect(calendar).toHaveCount(0);expect(state.calls.length).toBe(count);
+  await open.click();state.denied=true;await calendar.getByRole('button',{name:'27.11.2026',exact:true}).click();await expect(page.locator('app-history')).toHaveCount(0);await expect(calendar).toHaveCount(0);
 });

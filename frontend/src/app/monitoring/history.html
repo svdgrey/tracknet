@@ -8,8 +8,8 @@
         <button type="button" id="history-period-tab" data-mode="period" role="tab" [tabIndex]="mode()==='period'?0:-1" [attr.aria-selected]="mode()==='period'" aria-controls="history-dates" [class.ui-state-active]="mode()==='period'" (keydown)="tabKey($event)" (click)="changeMode('period')"><span class="ui-icon-date-range" aria-hidden="true"></span>Период</button>
       </div>
       <div id="history-dates" class="dates ui-tabview-panel" role="tabpanel" [attr.aria-labelledby]="mode()==='day'?'history-day-tab':'history-period-tab'">
-        @if (mode()==='day') {<label>Дата<input type="date" class="ui-inputtext ui-widget" [value]="day()" (change)="changeDate('day',$any($event.target).value)"></label>}
-        @else {<label>З<input type="date" class="ui-inputtext ui-widget" [value]="from()" (change)="changeDate('from',$any($event.target).value)"></label><label>По<input type="date" class="ui-inputtext ui-widget" [value]="to()" [min]="from()" (change)="changeDate('to',$any($event.target).value)"></label>}
+        @if (mode()==='day') {<app-history-calendar [from]="day()" (changed)="changeDate('day',$event.from)"/>}
+        @else {<app-history-calendar [range]="true" [from]="from()" [to]="to()" (changed)="changeRange($event)"/>}
       </div>
     </div>
   </div>
