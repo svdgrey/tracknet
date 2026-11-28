@@ -9,6 +9,7 @@ public static class MonitoringEndpoints
     {
         services.AddScoped<MonitoringReader>();
         services.AddScoped<HistoryReader>();
+        services.AddScoped<GeozoneHistoryReader>();
         services.AddAuthorization(options => options.AddPolicy("map.read", policy => policy.RequireAuthenticatedUser()
             .RequireAssertion(context => context.Resource is HttpContext http && http.Items[typeof(CurrentUser)] is CurrentUser user &&
                 UserRights.Parse(user.Rights.GetRawText()).Map.View)));
@@ -39,6 +40,17 @@ public static class MonitoringEndpoints
                 return Results.Ok(result);
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
+        });
+        api.MapGet("/vehicles/{id:int}/geozone-history", async (int id, string from, string to, int? zoneId, GeozoneHistoryReader history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
+        {
+            try {
+                var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
+                var result = await history.Read(actor.Id, id, from, to, zoneId, ct);
+                var current = await directory.FindEnabledAsync(actor.Id, ct);
+                if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
+                if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
+                return Results.Ok(result);
+            } catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
         });
         api.MapGet("/config", (IConfiguration configuration) => Results.Ok(new {
             tileUrl = configuration["Map:TileUrl"] ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png",

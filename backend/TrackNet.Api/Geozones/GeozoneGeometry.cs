@@ -8,7 +8,8 @@ public static class GeozoneGeometry
 {
     public const string Empty = "{\"type\":\"FeatureCollection\",\"features\":[]}";
     private static ManagementException Invalid() => new(400, "Перевірте межі геозони: замкнені полігони без самоперетинів, коректні координати та отвори.");
-    public static void Validate(string? shapes)
+    public static void Validate(string? shapes) => Parse(shapes);
+    public static Geometry[] Parse(string? shapes)
     {
         if (shapes == null || shapes.Length > 500000) throw Invalid();
         try
@@ -18,7 +19,7 @@ public static class GeozoneGeometry
             if (root.GetProperty("type").GetString() != "FeatureCollection") throw Invalid();
             var features = root.GetProperty("features");
             if (features.ValueKind != JsonValueKind.Array || features.GetArrayLength() > 100) throw Invalid();
-            var factory = new GeometryFactory(); var count = 0;
+            var factory = new GeometryFactory(); var count = 0; var result = new List<Geometry>();
             LinearRing Ring(JsonElement value)
             {
                 if (value.ValueKind != JsonValueKind.Array || value.GetArrayLength() < 4 || value.GetArrayLength() > 5000) throw Invalid();
@@ -47,14 +48,17 @@ public static class GeozoneGeometry
                 var geometry = feature.GetProperty("geometry"); var coordinates = geometry.GetProperty("coordinates");
                 switch (geometry.GetProperty("type").GetString())
                 {
-                    case "Polygon": Polygon(coordinates); break;
+                    case "Polygon": result.Add(Polygon(coordinates)); break;
                     case "MultiPolygon":
                         if (coordinates.ValueKind != JsonValueKind.Array || coordinates.GetArrayLength() is < 1 or > 100) throw Invalid();
-                        if (!factory.CreateMultiPolygon(coordinates.EnumerateArray().Select(Polygon).ToArray()).IsValid) throw Invalid();
+                        var multi = factory.CreateMultiPolygon(coordinates.EnumerateArray().Select(Polygon).ToArray());
+                        if (!multi.IsValid) throw Invalid();
+                        result.Add(multi);
                         break;
                     default: throw Invalid();
                 }
             }
+            return result.ToArray();
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or FormatException or ArgumentException or OverflowException)
         { throw Invalid(); }

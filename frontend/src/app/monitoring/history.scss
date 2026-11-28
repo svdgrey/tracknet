@@ -7,7 +7,7 @@ h2 { font-size: 16px; margin: 0; overflow-wrap: anywhere; }
 .tabs button { border: 0; padding: 10px 15px; background: transparent; cursor: pointer; }
 .tabs .active { border-bottom: 2px solid #424242; }
 .dates { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 0; }
-.dates label { flex: 1; min-width: 120px; } input[type=date] { width: 100%; }
+.dates label { flex: 1; min-width: 120px; } input[type=date], select { width: 100%; }
 small { display: block; width: 100%; color: #757575; }
 .summary { margin: 12px 0; padding: 10px; background: #f8f8f8; border-bottom: 1px solid #eee; }
 .full { display: inline-block; margin: 8px; }

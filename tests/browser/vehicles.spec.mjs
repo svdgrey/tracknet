@@ -187,6 +187,8 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     expect((await member.request.put(`/api/saved-routes/${routeId}`, { data: routeUnchanged, headers: editHeaders })).status()).toBe(403);
     expect((await member.request.delete(`/api/saved-routes/${routeId}`, { headers: { ...editHeaders, 'If-Match': routeUnchanged.version } })).status()).toBe(204);
     expect((await member.request.get(`/api/monitoring/vehicles/${hiddenVehicle.id}/history?from=2001-12-15&to=2001-12-15`)).status()).toBe(404);
+    expect((await member.request.get(`/api/monitoring/vehicles/${hiddenVehicle.id}/geozone-history?from=2001-12-15&to=2001-12-15`)).status()).toBe(404);
+    expect((await member.request.get(`/api/monitoring/vehicles/${expected[0].id}/geozone-history?from=2001-12-15&to=2001-12-15`)).status()).toBe(200);
     expect((await member.request.get(`/api/monitoring/vehicles/${expected[0].id}/history?from=2001-12-15&to=2001-12-15`)).status()).toBe(200);
     rights.map.view = false;
     await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
@@ -195,6 +197,7 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     expect((await member.request.get('/api/saved-routes')).status()).toBe(403);
     expect((await member.request.post('/api/geocoding/search', { data: { query: 'Київ' }, headers: editHeaders })).status()).toBe(403);
     expect((await member.request.get(`/api/monitoring/vehicles/${expected[0].id}/history?from=2001-12-15&to=2001-12-15`)).status()).toBe(403);
+    expect((await member.request.get(`/api/monitoring/vehicles/${expected[0].id}/geozone-history?from=2001-12-15&to=2001-12-15`)).status()).toBe(403);
   } finally {
     const zones = await context.request.get('/api/geozones');
     if (zones.ok()) for (const zone of (await zones.json()).filter(g => g.name === name || g.name === name + '-denied')) {
