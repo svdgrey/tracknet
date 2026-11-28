@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Vitex.Protocol/Vitex.Protocol.csproj" />
+    <Project Path="src/Vitex.Transport/Vitex.Transport.csproj" />
+  </Folder>
+  <Folder Name="/tests/"><Project Path="tests/Vitex.Tests/Vitex.Tests.csproj" /></Folder>
+  <Folder Name="/examples/"><Project Path="examples/MeterReader/MeterReader.csproj" /></Folder>
+</Solution>
