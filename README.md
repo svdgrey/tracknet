@@ -159,6 +159,7 @@ API слушает http://localhost:5173. Angular проксирует `/api` н
 [соответствие старым отчётам и особенности расчётов](docs/report-coverage.md).
 
 Новый отдельный приёмник [Vitex Proto2 в Aspire](docs/vitex-collector.md) сохраняет GPS через общую библиотеку `TrackNet.Gps`.
+Отдельный [приёмник Teltonika Codec 8](docs/teltonika-collector.md) использует ту же библиотеку записи и может работать одновременно с Vitex.
 
 ## Проверки
 

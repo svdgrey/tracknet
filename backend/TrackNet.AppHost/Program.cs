@@ -85,6 +85,18 @@ var vitex = vitexEnabled ? builder.AddDotnetProject("vitex-proto2", "../TrackNet
     .WithEndpoint(port: vitexPort, targetPort: vitexPort, name: "tcp", scheme: "tcp", isProxied: false)
     .WithHttpHealthCheck("/health") : null;
 
+var teltonikaEnabled = builder.Configuration.GetValue<bool>("Collectors:Teltonika:Enabled");
+var teltonikaPort = builder.Configuration.GetValue("Collectors:Teltonika:Port", 5027);
+var teltonika = teltonikaEnabled ? builder.AddDotnetProject("teltonika", "../TrackNet.Collectors.Teltonika/TrackNet.Collectors.Teltonika.csproj")
+    .WithEnvironment("Gps__LegacyTimeZone", builder.Configuration["Collectors:LegacyTimeZone"] ?? throw new InvalidOperationException("Set Collectors:LegacyTimeZone before enabling GPS ingestion."))
+    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue<bool>("Collectors:CreatePartitions").ToString())
+    .WithEnvironment("Receiver__Port", teltonikaPort.ToString())
+    .WithEnvironment("Receiver__Address", "127.0.0.1")
+    .WithEnvironment("ASPNETCORE_URLS", "http://localhost:5187")
+    .WithHttpEndpoint(port: 5187, targetPort: 5187, isProxied: false)
+    .WithEndpoint(port: teltonikaPort, targetPort: teltonikaPort, name: "tcp", scheme: "tcp", isProxied: false)
+    .WithHttpHealthCheck("/health") : null;
+
 // External is the default: never create, migrate or seed the legacy database.
 if (builder.Configuration.GetValue<bool>("Database:UseContainer"))
 {
@@ -92,14 +104,16 @@ if (builder.Configuration.GetValue<bool>("Database:UseContainer"))
         .WithDataVolume().AddDatabase("tracknet");
     api.WithReference(database).WaitFor(database);
     vitex?.WithReference(database).WaitFor(database);
+    teltonika?.WithReference(database).WaitFor(database);
 }
 else if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("tracknet")))
 {
     var database = builder.AddConnectionString("tracknet");
     api.WithReference(database);
     vitex?.WithReference(database);
+    teltonika?.WithReference(database);
 }
-else if (vitexEnabled) throw new InvalidOperationException("Vitex collector requires a configured database.");
+else if (vitexEnabled || teltonikaEnabled) throw new InvalidOperationException("GPS collectors require a configured database.");
 
 builder.AddJavaScriptApp("frontend", "../../frontend", "start")
     .WithNpm()

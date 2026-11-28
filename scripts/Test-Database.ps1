@@ -1,4 +1,4 @@
-param([Parameter(Mandatory)][string] $Container, [switch] $ManagementWrites, [int] $VitexPort = 0)
+param([Parameter(Mandatory)][string] $Container, [switch] $ManagementWrites, [int] $VitexPort = 0, [int] $TeltonikaPort = 0)
 $ErrorActionPreference = 'Stop'
 $info = docker inspect $Container | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Container not found.' }
@@ -11,11 +11,13 @@ $password = ($info[0].Config.Env | Where-Object { $_.StartsWith('POSTGRES_PASSWO
 $previous = $env:TRACKNET_TEST_CONNECTION
 $previousWrites = $env:TRACKNET_TEST_WRITES
 $previousVitexPort = $env:TRACKNET_TEST_VITEX_PORT
+$previousTeltonikaPort = $env:TRACKNET_TEST_TELTONIKA_PORT
 try {
     $env:TRACKNET_TEST_CONNECTION = 'Host=127.0.0.1;Port=' + $binding.HostPort + ';Database=tracknet;Username=postgres;Password="' + $password.Replace('"','""') + '"'
     $env:TRACKNET_TEST_WRITES = if ($ManagementWrites) { '1' } else { '0' }
     $env:TRACKNET_TEST_VITEX_PORT = if ($VitexPort -gt 0) { [string]$VitexPort } else { $null }
+    $env:TRACKNET_TEST_TELTONIKA_PORT = if ($TeltonikaPort -gt 0) { [string]$TeltonikaPort } else { $null }
     dotnet test (Join-Path $PSScriptRoot '../tests/TrackNet.Api.Tests/TrackNet.Api.Tests.csproj') --no-build
     if ($LASTEXITCODE -ne 0) { throw 'Database tests failed.' }
 }
-finally { $env:TRACKNET_TEST_CONNECTION = $previous; $env:TRACKNET_TEST_WRITES = $previousWrites; $env:TRACKNET_TEST_VITEX_PORT = $previousVitexPort }
+finally { $env:TRACKNET_TEST_CONNECTION = $previous; $env:TRACKNET_TEST_WRITES = $previousWrites; $env:TRACKNET_TEST_VITEX_PORT = $previousVitexPort; $env:TRACKNET_TEST_TELTONIKA_PORT = $previousTeltonikaPort }
