@@ -123,6 +123,7 @@ public sealed class AuthenticationTests
     [InlineData("/api/modules/0/edit")]
     [InlineData("/api/modules/1/deletion")]
     [InlineData("/api/monitoring")]
+    [InlineData("/api/monitoring/vehicles/1/sensors")]
     [InlineData("/api/reports/module-state?at=2001-12-15T12:00&vehicles=1")]
     [InlineData("/api/reports/module-state?at=2001-12-15T12:00&vehicles=1&format=xlsx")]
     [InlineData("/api/reports/geozone-stops?from=2001-12-15&to=2001-12-15&vehicles=1&zones=2")]
@@ -219,6 +220,7 @@ public sealed class AuthenticationTests
         Assert.Equal(HttpStatusCode.Forbidden, (await client.DeleteAsync("/api/saved-routes/1")).StatusCode);
         directory.User = directory.User with { Role = "ROLE_ADMIN", Rights = JsonSerializer.Deserialize<JsonElement>("{\"map\":{},\"vehicles\":{\"view\":true},\"users\":{}}") };
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/vehicles/1/sensors")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/vehicles/1/geozone-history?from=2024-01-01&to=2024-01-01")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/monitoring/config")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/api/geozones")).StatusCode);

@@ -8,6 +8,7 @@ public static class MonitoringEndpoints
     public static void AddMonitoring(this IServiceCollection services)
     {
         services.AddScoped<MonitoringReader>();
+        services.AddScoped<SensorReader>();
         services.AddScoped<HistoryReader>();
         services.AddScoped<GeozoneHistoryReader>();
         services.AddScoped<GeozoneReport>();
@@ -20,6 +21,20 @@ public static class MonitoringEndpoints
     }
     public static void MapMonitoring(this WebApplication app)
     {
+        app.MapGet("/api/monitoring/vehicles/{id:int}/sensors", async (int id, SensorReader reader, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
+        {
+            http.Response.Headers.CacheControl = "no-store";
+            try
+            {
+                var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
+                var result = await reader.Read(actor.Id, id, ct);
+                var current = await directory.FindEnabledAsync(actor.Id, ct);
+                if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
+                if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
+                return Results.Ok(result);
+            }
+            catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
+        }).RequireAuthorization("map.read");
         app.MapGet("/api/reports/geozones", async (string from, string to, string vehicles, string zones, string? format, GeozoneReport reports, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";

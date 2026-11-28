@@ -7,12 +7,13 @@ import * as L from 'leaflet/dist/leaflet-src.esm.js';
 import { AuthService } from '../auth/auth.service';
 import { HistoryPanel } from './history';
 import { GeozoneHistoryPanel } from './geozone-history';
+import { SensorsPanel } from './sensors';
 
 interface Vehicle { id: number; name: string; licenseNo: string | null; latitude: number | null; longitude: number | null; direction: number | null; speed: number | null; latestPosTime: string | null; imageId: number; moduleState: boolean | null; moduleUpdateTime: string | null }
 interface Geozone { id: number; name: string; shapes: string | null }
 interface Snapshot { vehicles: Vehicle[]; groups: { id: number; name: string }[]; memberships: { vehicleId: number; groupId: number }[]; geozones?: Geozone[] }
 
-@Component({ selector: 'app-monitoring', imports: [RouterLink, HistoryPanel, GeozoneHistoryPanel], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss'] })
+@Component({ selector: 'app-monitoring', imports: [RouterLink, HistoryPanel, GeozoneHistoryPanel, SensorsPanel], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss'] })
 export class MonitoringPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);

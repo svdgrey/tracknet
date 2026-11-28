@@ -1,0 +1,49 @@
+import { Component, effect, inject, input, signal } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { timeout } from 'rxjs';
+
+interface Sensors { time: string | null; profile: string; sensors: { id: number; name: string; display: string; unit: string; status: string; raw: string }[] }
+
+@Component({
+  selector: 'app-sensors',
+  template: `
+    <h3>Датчики</h3>
+    @if (loading()) { <p role="status">Завантаження датчиків…</p> }
+    @if (error()) { <p role="alert">{{ error() }}</p> }
+    @if (data(); as snapshot) {
+      @if (snapshot.time) {
+        <p class="note">{{ snapshot.profile }} · Час вимірювання: {{ snapshot.time!.replace('T', ' ').slice(0, 19) }} (час бази)</p>
+        <p class="note">Значення з останнього пакета; час може відрізнятися від поточної позиції.</p>
+        <div class="sensor-table"><table><thead><tr><th>Датчик</th><th>Значення</th></tr></thead><tbody>
+          @for (sensor of snapshot.sensors; track sensor.id) {
+            <tr><td>{{ sensor.name }}</td><td>{{ sensor.display }} {{ sensor.status === 'ok' ? sensor.unit : '' }}
+              @if (sensor.status !== 'ok') { <details><summary>Вихідне значення</summary><code>{{ sensor.raw || 'Порожнє' }}</code></details> }
+            </td></tr>
+          } @empty { <tr><td colspan="2">У цьому пакеті немає датчиків.</td></tr> }
+        </tbody></table></div>
+      } @else { <p>Дані датчиків ще не надходили.</p> }
+    }`,
+  styles: `:host { display:block; border-top:1px solid #ddd; margin-top:12px; padding-top:8px; } h3 { font-size:16px; margin:4px 0; } .note { color:#757575; font-size:11px; } table { width:100%; border-collapse:collapse; font-size:13px; background:#fff; } th,td { text-align:left; border:1px solid #ddd; padding:7px 10px; } th { background:#eee; } .sensor-table { max-height:320px; overflow:auto; } code { overflow-wrap:anywhere; } summary { cursor:pointer; color:#757575; }`
+})
+export class SensorsPanel {
+  readonly vehicleId = input.required<number>();
+  private readonly http = inject(HttpClient);
+  readonly data = signal<Sensors | null>(null);
+  readonly loading = signal(false);
+  readonly error = signal('');
+  constructor() {
+    effect(onCleanup => {
+      const id = this.vehicleId();
+      let request: { unsubscribe(): void } | undefined;
+      const refresh = () => {
+        request?.unsubscribe(); this.data.set(null); this.error.set(''); this.loading.set(true);
+        request = this.http.get<Sensors>(`/api/monitoring/vehicles/${id}/sensors`).pipe(timeout(15000)).subscribe({
+          next: data => { this.data.set(data); this.loading.set(false); },
+          error: err => { this.loading.set(false); this.error.set(err.status === 403 || err.status === 404 || err.status === 401 ? 'Транспорт або датчики більше недоступні.' : 'Не вдалося завантажити датчики. Повторна спроба через 30 с.'); }
+        });
+      };
+      refresh(); const timer = setInterval(refresh, 30000);
+      onCleanup(() => { clearInterval(timer); request?.unsubscribe(); });
+    });
+  }
+}
