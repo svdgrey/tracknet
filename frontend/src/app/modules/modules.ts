@@ -1,0 +1,109 @@
+import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { firstValueFrom, timeout } from 'rxjs';
+import { AuthService } from '../auth/auth.service';
+
+interface Option { id: number; name: string }
+interface Row { id: number; serialNo: string | null; imei: string | null; state: boolean; switchTime: string | null; updateTime: string | null; version: string | null; type: number | null; vehicles: Option[] }
+interface Fields { serialNo: string | null; imei: string | null; vehicleId: number | null }
+interface Card { data: Fields; version: string; state: boolean; firmware: string | null; type: number | null; updateTime: string | null; switchTime: string | null; assignmentConflict: boolean; vehicles: Option[] }
+
+@Component({ selector: 'app-modules', imports: [RouterLink], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './modules.scss'] })
+export class ModulesPage {
+  readonly auth = inject(AuthService);
+  private readonly http = inject(HttpClient);
+  private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
+  private readonly destroyRef = inject(DestroyRef);
+  private generation = 0;
+  readonly menuOpen = signal(false);
+  readonly loading = signal(true);
+  readonly busy = signal(false);
+  readonly error = signal('');
+  readonly rows = signal<Row[]>([]);
+  readonly system = signal(false);
+  readonly canEdit = computed(() => this.system() && (this.auth.user()?.rights['vehicles'] as { edit?: boolean })?.edit === true);
+  readonly canDelete = computed(() => this.system() && (this.auth.user()?.rights['vehicles'] as { delete?: boolean })?.delete === true);
+  readonly id = signal<number | null>(null);
+  readonly card = signal<Card | null>(null);
+  readonly data = signal<Fields>({ serialNo: '', imei: '', vehicleId: null });
+  readonly search = signal('');
+  readonly descending = signal(false);
+  readonly selected = signal<number | null>(null);
+  readonly filtered = computed(() => {
+    const term = this.search().trim().toLocaleLowerCase();
+    return this.rows().filter(r => !term || [r.serialNo, r.imei, ...r.vehicles.map(v => v.name)].some(s => s?.toLocaleLowerCase().includes(term)))
+      .sort((a, b) => ((a.serialNo ?? '').localeCompare(b.serialNo ?? '', 'uk', { numeric: true }) || a.id - b.id) * (this.descending() ? -1 : 1));
+  });
+  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
+  readonly deletion = signal<{ id: number; name: string; version: string } | null>(null);
+  readonly deleteError = signal('');
+  constructor() {
+    this.destroyRef.onDestroy(() => ++this.generation);
+    this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
+      this.id.set(params.has('id') ? Number(params.get('id')) : null); void this.load();
+    });
+  }
+  async load(): Promise<void> {
+    const generation = ++this.generation, id = this.id();
+    this.loading.set(true); this.error.set(''); this.card.set(null); this.rows.set([]); this.system.set(false); this.selected.set(null);
+    try {
+      if (id === null) {
+        const value = await firstValueFrom(this.http.get<{ canManage: boolean; items: Row[] }>('/api/modules').pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
+        if (generation === this.generation) { this.rows.set(value.items); this.system.set(value.canManage); }
+      } else {
+        const value = await firstValueFrom(this.http.get<Card>(`/api/modules/${id}/edit`).pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
+        if (generation === this.generation) { this.card.set(value); this.data.set(value.data); }
+      }
+    } catch (error) { if (generation === this.generation) this.error.set(this.message(error)); }
+    finally { if (generation === this.generation) this.loading.set(false); }
+  }
+  text(key: 'serialNo' | 'imei', value: string): void { this.data.update(d => ({ ...d, [key]: value })); }
+  assign(value: string): void { this.data.update(d => ({ ...d, vehicleId: value === '' ? null : Number(value) })); }
+  edit(id: number): void { void this.router.navigate(['/module', id]); }
+  cancel(): void { void this.router.navigate(['/modules']); }
+  timestamp(value: string | null): string { return value ? value.replace('T', ' ').substring(0, 19) : '—'; }
+  async save(event: Event): Promise<void> {
+    event.preventDefault(); if (this.busy() || !this.card()) return;
+    const generation = this.generation, id = this.id(), payload = { data: this.data(), version: this.card()!.version };
+    this.busy.set(true); this.error.set('');
+    try {
+      await this.csrf();
+      if (generation !== this.generation) return;
+      await firstValueFrom(this.http.put(`/api/modules/${id}`, payload).pipe(timeout(20000), takeUntilDestroyed(this.destroyRef)));
+      if (generation === this.generation) this.cancel();
+    } catch (error) { if (generation === this.generation) this.error.set(this.message(error)); }
+    finally { this.busy.set(false); }
+  }
+  async confirmDelete(): Promise<void> {
+    const id = this.selected(); if (id === null || this.busy()) return;
+    this.deletion.set(null); this.deleteError.set(''); this.busy.set(true); this.dialog().nativeElement.showModal();
+    try {
+      const value = await firstValueFrom(this.http.get<{ name: string; version: string }>(`/api/modules/${id}/deletion`).pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
+      this.deletion.set({ ...value, id });
+    } catch (error) { this.deleteError.set(this.message(error)); }
+    finally { this.busy.set(false); }
+  }
+  close(event?: Event): void { if (this.busy()) { event?.preventDefault(); return; } this.dialog().nativeElement.close(); this.deletion.set(null); }
+  async remove(): Promise<void> {
+    const item = this.deletion(); if (!item || this.busy()) return;
+    this.busy.set(true); this.deleteError.set('');
+    try {
+      await this.csrf();
+      await firstValueFrom(this.http.delete(`/api/modules/${item.id}`, { headers: { 'If-Match': item.version } }).pipe(timeout(20000), takeUntilDestroyed(this.destroyRef)));
+      this.dialog().nativeElement.close(); this.deletion.set(null); await this.load();
+    } catch (error) { this.deleteError.set(this.message(error)); }
+    finally { this.busy.set(false); }
+  }
+  private csrf(): Promise<unknown> { return firstValueFrom(this.http.get('/api/auth/csrf').pipe(timeout(10000), takeUntilDestroyed(this.destroyRef))); }
+  private message(error: unknown): string {
+    if (error instanceof HttpErrorResponse) {
+      if (error.status === 401) void this.router.navigate(['/login']);
+      return error.error?.message ?? (error.status === 403 ? 'Недостатньо прав для керування модулями.' : error.status === 404 ? 'Модуль не знайдено або він недоступний.' : 'Не вдалося виконати дію. Оновіть сторінку.');
+    }
+    return 'Не вдалося виконати дію. Повторіть спробу.';
+  }
+  async logout(): Promise<void> { try { await this.auth.logout(); } catch (error) { this.error.set(this.message(error)); } }
+}

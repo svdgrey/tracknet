@@ -7,12 +7,14 @@ using TrackNet.Data;
 using TrackNet.Api.Authentication;
 using TrackNet.Api.Users;
 using TrackNet.Api.Vehicles;
+using TrackNet.Api.Modules;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
 builder.AddTrackNetAuthentication();
 builder.Services.AddVehicleReading();
+builder.Services.AddScoped<ModuleManagement>();
 builder.Services.AddScoped<UserManagement>();
 builder.Services.AddHttpClient<IIdentityUsers, KeycloakUsers>(client => client.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
@@ -40,6 +42,7 @@ app.MapTrackNetAuthentication();
 app.MapUserManagement();
 app.MapVehicleReading();
 app.MapVehicleEditing();
+app.MapModules();
 app.MapDefaultEndpoints();
 app.MapGet("/api/system", async (HealthCheckService health, CancellationToken cancellationToken) =>
 {

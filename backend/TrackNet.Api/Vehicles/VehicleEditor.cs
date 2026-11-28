@@ -49,8 +49,9 @@ public sealed partial class VehicleEditor(TrackNetDbContext db, VehicleReader re
         var system = await IsSystem(actor, ct);
         var groups = await reader.Groups(actor, ct);
         var visibleIds = groups.Select(g => g.Id).ToHashSet();
+        var assignedModules = db.Database.SqlQuery<int>($"SELECT module_id AS \"Value\" FROM public.mobile WHERE module_id IS NOT NULL");
         var modules = db.Modules.AsNoTracking().Where(m => m.Id == fields.ModuleId ||
-            (system && !db.Vehicles.Any(v => v.ModuleId == m.Id)));
+            (system && !assignedModules.Contains(m.Id)));
         return new { data = fields with { GroupIds = fields.GroupIds.Where(visibleIds.Contains).ToArray() },
             version = Version(actor, "vehicle", id, await Snapshot(id, fields, ct)), canManageAssignments = system, groups,
             photoUrl = id == 0 ? null : $"/api/vehicles/{id}/photo",
@@ -114,7 +115,8 @@ public sealed partial class VehicleEditor(TrackNetDbContext db, VehicleReader re
         if (data.ModuleId != before.ModuleId && data.ModuleId.HasValue)
         {
             if (!await db.Modules.AnyAsync(m => m.Id == data.ModuleId, ct)) throw new ManagementException(400, "Модуль не знайдено.");
-            if (await db.Vehicles.AnyAsync(v => v.Id != id && v.ModuleId == data.ModuleId, ct)) throw new ManagementException(409, "Модуль вже призначено іншому транспорту.");
+            if (await db.Database.SqlQuery<bool>($"SELECT EXISTS(SELECT 1 FROM public.mobile WHERE module_id={data.ModuleId}) AS \"Value\"").SingleAsync(ct))
+                throw new ManagementException(409, "Модуль вже призначено іншому транспорту.");
         }
         foreach (var (value, previous, kind) in new[] { (data.BrandId, before.BrandId, "brand"), (data.TypeId, before.TypeId, "autotype"),
             (data.MotorcadeId, before.MotorcadeId, "motorcade"), (data.DeptId, before.DeptId, "department"), (data.AreaId, before.AreaId, "area") })

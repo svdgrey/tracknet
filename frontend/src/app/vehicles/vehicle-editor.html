@@ -3,7 +3,7 @@
     <button id="menu-button" type="button" aria-label="Меню" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"><i></i></button>
     <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="logout()"><span class="ui-button-text">Вийти</span></button></div>
   </div></header>
-  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/vehicles">Керування транспортом</a><a routerLink="/users">Керування користувачами</a></nav> }
+  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/vehicles">Керування транспортом</a><a routerLink="/modules">GPS-модулі</a><a routerLink="/users">Керування користувачами</a></nav> }
   <main class="layout-main"><div class="layout-content">
     @if (error()) { <div class="message" role="alert">{{ error() }} <button type="button" [disabled]="busy()" (click)="load()">Оновити форму</button></div> }
     @if (loading()) { <p role="status">Завантаження…</p> }

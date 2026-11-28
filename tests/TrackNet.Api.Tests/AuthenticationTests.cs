@@ -79,6 +79,9 @@ public sealed class AuthenticationTests
     [InlineData("/api/vehicles/1/photo")]
     [InlineData("/api/vehicles/1/deletion")]
     [InlineData("/api/vehicle-groups/1/deletion")]
+    [InlineData("/api/modules")]
+    [InlineData("/api/modules/0/edit")]
+    [InlineData("/api/modules/1/deletion")]
     public async Task AnonymousRequestsGet401NotHtmlRedirect(string path)
     {
         await using var factory = Create(new Directory());
@@ -125,7 +128,7 @@ public sealed class AuthenticationTests
         directory.User = directory.User! with { Role = "ROLE_ADMIN" };
         await using var factory = Create(directory);
         using var client = Client(factory);
-        foreach (var path in new[] { "/api/vehicles", "/api/vehicles/1", "/api/vehicle-groups", "/api/vehicle-groups/1/vehicles" })
+        foreach (var path in new[] { "/api/vehicles", "/api/vehicles/1", "/api/vehicle-groups", "/api/vehicle-groups/1/vehicles", "/api/modules" })
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
     }
 
@@ -136,7 +139,7 @@ public sealed class AuthenticationTests
         directory.User = directory.User! with { Rights = JsonSerializer.Deserialize<JsonElement>("{\"map\":{},\"vehicles\":{\"view\":true},\"users\":{}}") };
         await using var factory = Create(directory);
         using var client = Client(factory);
-        foreach (var path in new[] { "/api/vehicles/1", "/api/vehicle-groups/1" })
+        foreach (var path in new[] { "/api/vehicles/1", "/api/vehicle-groups/1", "/api/modules/0", "/api/modules/1" })
         {
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path + "/edit")).StatusCode);
             Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync(path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"))).StatusCode);

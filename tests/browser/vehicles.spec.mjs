@@ -66,6 +66,7 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     await memberPage.goto('/vehicles');
     await expect(memberPage.getByText('Немає доступного транспорту.', { exact: true })).toBeVisible();
     expect(await (await member.request.get('/api/vehicles')).json()).toEqual([]);
+    expect((await (await member.request.get('/api/modules')).json()).items).toEqual([]);
     expect(await (await member.request.get('/api/vehicle-groups')).json()).toEqual([]);
     await mutate('PUT', `users/${id}`, { ...user, password: null, vehicleGroupIds: [visibleGroup.id] });
     expect((await member.request.get('/api/auth/me')).status()).toBe(401);
@@ -88,12 +89,20 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
     const editable = await (await member.request.get(`/api/vehicles/${expected[0].id}/edit`)).json();
     expect(editable.canManageAssignments).toBe(false);
+    const moduleList = await (await member.request.get('/api/modules')).json();
+    expect(moduleList.canManage).toBe(false);
+    for (const module of moduleList.items) {
+      expect(module.vehicles.length).toBeGreaterThan(0);
+      for (const vehicle of module.vehicles) expect(expected.some(v => v.id === vehicle.id)).toBe(true);
+    }
+    expect((await member.request.get('/api/modules/0/edit')).status()).toBe(403);
     expect(editable.groups).toEqual([visibleGroup]);
     expect((await member.request.get(`/api/vehicles/${hiddenVehicle.id}/edit`)).status()).toBe(404);
     expect((await member.request.get(`/api/vehicle-groups/${hiddenGroup.id}/edit`)).status()).toBe(404);
     await member.request.get('/api/auth/csrf');
     const memberToken = (await member.cookies()).find(c => c.name === 'XSRF-TOKEN').value;
     const editHeaders = { 'X-XSRF-TOKEN': decodeURIComponent(memberToken) };
+    expect((await member.request.put('/api/modules/0', { data: { data: { serialNo: 'forbidden', imei: null, vehicleId: null }, version: '' }, headers: editHeaders })).status()).toBe(403);
     expect((await member.request.put(`/api/vehicles/${hiddenVehicle.id}`, { data: { data: editable.data, version: editable.version }, headers: editHeaders })).status()).toBe(404);
     expect((await member.request.put(`/api/vehicles/${expected[0].id}`, { data: { data: { ...editable.data, groupIds: [hiddenGroup.id] }, version: editable.version }, headers: editHeaders })).status()).toBe(403);
     rights.vehicles.edit = false;
@@ -105,6 +114,7 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     await expect(memberPage.getByRole('alert')).toHaveText('Недостатньо прав для перегляду транспорту.');
     await expect(memberPage.getByRole('table')).toHaveCount(0);
     expect((await member.request.get(`/api/vehicles/${expected[0].id}`)).status()).toBe(403);
+    expect((await member.request.get('/api/modules')).status()).toBe(403);
   } finally {
     // Clean up only this test's uniquely named profile and group, even after a partial create.
     const response = await context.request.get('/api/management/users');
