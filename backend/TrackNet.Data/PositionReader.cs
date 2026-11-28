@@ -1,0 +1,52 @@
+using Npgsql;
+using NpgsqlTypes;
+
+namespace TrackNet.Data;
+
+public sealed record PositionPoint(DateTime Time, int MobileId, int State, decimal? Latitude,
+    decimal? Longitude, int? Speed, int? Direction, int? Satellites, int Distance);
+
+public sealed record PositionPage(IReadOnlyList<PositionPoint> Points, bool HasMore);
+
+/// <summary>Reads the inherited position table and its monthly children without mapping millions of rows into EF.</summary>
+public sealed class PositionReader(NpgsqlDataSource source)
+{
+    public async Task<PositionPage> ReadAsync(int mobileId, DateTime from, DateTime until,
+        int limit = 1000, CancellationToken cancellationToken = default)
+    {
+        if (mobileId <= 0) throw new ArgumentOutOfRangeException(nameof(mobileId));
+        // Legacy storage is timestamp without time zone. Do not guess the original server's zone.
+        if (from.Kind != DateTimeKind.Unspecified || until.Kind != DateTimeKind.Unspecified)
+            throw new ArgumentException("Legacy timestamps must have DateTimeKind.Unspecified.");
+        if (until <= from || until - from > TimeSpan.FromDays(31))
+            throw new ArgumentOutOfRangeException(nameof(until), "Use a positive interval of at most 31 days.");
+        if (limit is < 1 or > 10000) throw new ArgumentOutOfRangeException(nameof(limit));
+
+        await using var command = source.CreateCommand("""
+            SELECT time, mobile_id, state, latitude, longitude, speed, direction, sattelits, distance
+            FROM public.position
+            WHERE mobile_id = @mobile AND time >= @from AND time < @until
+            ORDER BY time
+            LIMIT @limit
+            """);
+        command.Parameters.AddWithValue("mobile", NpgsqlDbType.Integer, mobileId);
+        command.Parameters.AddWithValue("from", NpgsqlDbType.Timestamp, from);
+        command.Parameters.AddWithValue("until", NpgsqlDbType.Timestamp, until);
+        command.Parameters.AddWithValue("limit", NpgsqlDbType.Integer, limit + 1);
+        command.CommandTimeout = 30;
+
+        var points = new List<PositionPoint>(limit);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            if (points.Count == limit) return new(points, true);
+            points.Add(new(reader.GetDateTime(0), reader.GetInt32(1), reader.GetInt32(2),
+                reader.IsDBNull(3) ? null : reader.GetDecimal(3),
+                reader.IsDBNull(4) ? null : reader.GetDecimal(4),
+                reader.IsDBNull(5) ? null : reader.GetInt32(5),
+                reader.IsDBNull(6) ? null : reader.GetInt32(6),
+                reader.IsDBNull(7) ? null : reader.GetInt32(7), reader.GetInt32(8)));
+        }
+        return new(points, false);
+    }
+}

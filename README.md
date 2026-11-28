@@ -95,9 +95,12 @@ API слушает http://localhost:5173. Angular проксирует `/api` н
 
 - `backend/TrackNet.AppHost` — оркестрация процессов, внешняя или контейнерная БД.
 - `backend/TrackNet.Api` — API, пул подключений Npgsql и проверка старой схемы.
+- `backend/TrackNet.Data` — EF Core 11: модель существующей БД; Npgsql: ограниченные выборки истории GPS.
 - `backend/TrackNet.ServiceDefaults` — health checks, OpenTelemetry: логи, метрики, трассировка.
 - `frontend` — новый Angular standalone-проект с HttpClient и экраном состояния.
 - `tests/TrackNet.Api.Tests` — проверки API без БД и при недоступном подключении.
+
+Подробности маппинга, ограничения записи и работа со временем: [доступ к БД](docs/database-access.md).
 
 Эндпоинты: `/alive` — процесс работает; `/health` — доступна таблица транспорта;
 `/api/system` — безопасный статус для интерфейса, без паролей и адреса БД.
@@ -111,6 +114,18 @@ dotnet test TrackNet.slnx
 npm --prefix frontend run build
 npm --prefix frontend run typecheck
 ```
+
+Для проверки EF и истории GPS на восстановленном бэкапе после сборки запустите Aspire
+в контейнерном режиме, затем в другом терминале:
+
+```powershell
+docker ps --filter ancestor=postgres:17 --format '{{.ID}} {{.Names}}'
+./scripts/Test-Database.ps1 -Container CONTAINER_ID
+```
+
+Скрипт использует пароль внутри окружения процесса, не печатает его и запускает тесты
+с `default_transaction_read_only=on`. Без `TRACKNET_TEST_CONNECTION` два теста на реальной
+БД явно пропускаются; остальные тесты не требуют PostgreSQL. Данные бэкапа тесты не изменяют.
 
 Перед пересборкой остановите запущенный AppHost (Ctrl+C), чтобы Windows освободила exe-файлы.
 Каркас предназначен для локальной разработки; перед развёртыванием рабочих API нужно перенести

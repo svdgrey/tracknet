@@ -2,6 +2,6 @@
   <PropertyGroup><TargetFramework>net11.0</TargetFramework><UserSecretsId>tracknet-api</UserSecretsId></PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../TrackNet.ServiceDefaults/TrackNet.ServiceDefaults.csproj" />
-    <PackageReference Include="Npgsql" Version="10.0.3" />
+    <ProjectReference Include="../TrackNet.Data/TrackNet.Data.csproj" />
   </ItemGroup>
 </Project>

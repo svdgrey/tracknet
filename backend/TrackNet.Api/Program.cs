@@ -2,11 +2,19 @@ using System.Runtime.InteropServices;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using TrackNet.Api;
 using TrackNet.ServiceDefaults;
+using Microsoft.EntityFrameworkCore;
+using TrackNet.Data;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton<LegacyDatabase>();
+builder.Services.AddDbContext<TrackNetDbContext>((services, options) =>
+    options.UseNpgsql(services.GetRequiredService<LegacyDatabase>().Source
+        ?? throw new InvalidOperationException("ConnectionStrings:tracknet is not configured.")));
+builder.Services.AddScoped(services => new PositionReader(
+    services.GetRequiredService<LegacyDatabase>().Source
+        ?? throw new InvalidOperationException("ConnectionStrings:tracknet is not configured.")));
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgresql");
 
 var app = builder.Build();
