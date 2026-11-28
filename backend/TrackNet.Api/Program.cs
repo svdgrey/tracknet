@@ -32,6 +32,7 @@ app.UseAuthorization();
 app.MapTrackNetAuthentication();
 app.MapUserManagement();
 app.MapVehicleReading();
+app.MapVehicleEditing();
 app.MapDefaultEndpoints();
 app.MapGet("/api/system", async (HealthCheckService health, CancellationToken cancellationToken) =>
 {

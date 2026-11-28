@@ -6,6 +6,7 @@ using Xunit;
 
 namespace TrackNet.Api.Tests;
 
+[Collection("Database")]
 public sealed class VehicleVisibilityTests
 {
     [ManagementDatabaseFact]

@@ -8,9 +8,18 @@ $account = ($row -join "`n") | ConvertFrom-Json
 if (-not $account) { throw 'No unchanged development administrator available for browser tests.' }
 $previousUsername = $env:TRACKNET_LOGIN_USERNAME
 $previousPassword = $env:TRACKNET_LOGIN_PASSWORD
+$previousVehicle = $env:TRACKNET_EDIT_VEHICLE_ID
+$previousGroup = $env:TRACKNET_EDIT_GROUP_ID
+$fixtureName = 'browser-edit-' + [Guid]::NewGuid().ToString('N')
+$fixture = $null
 try {
     $env:TRACKNET_LOGIN_USERNAME = $account.username
     $env:TRACKNET_LOGIN_PASSWORD = $account.password
+    $fixtureRows = docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -v ON_ERROR_STOP=1 -Atc "WITH g AS (INSERT INTO public.vehicle_group(name) VALUES ('$fixtureName') RETURNING id), v AS (INSERT INTO public.vehicle(name,image_id,latitude,longitude,speed) VALUES ('$fixtureName',1,50,30,19) RETURNING id), l AS (INSERT INTO public.vehicle_group_link(vehicle_id,group_id) SELECT v.id,g.id FROM v,g) SELECT json_build_object('vehicle',v.id,'group',g.id) FROM v,g;"
+    if ($LASTEXITCODE -ne 0) { throw 'Could not create temporary editing fixture.' }
+    $fixture = ($fixtureRows -join "`n") | ConvertFrom-Json
+    $env:TRACKNET_EDIT_VEHICLE_ID = [string]$fixture.vehicle
+    $env:TRACKNET_EDIT_GROUP_ID = [string]$fixture.group
     Push-Location (Join-Path $PSScriptRoot '..')
     try { npx playwright test; if ($LASTEXITCODE -ne 0) { throw 'Browser tests failed.' } }
     finally { Pop-Location }
@@ -18,5 +27,13 @@ try {
 finally {
     $env:TRACKNET_LOGIN_USERNAME = $previousUsername
     $env:TRACKNET_LOGIN_PASSWORD = $previousPassword
+    $env:TRACKNET_EDIT_VEHICLE_ID = $previousVehicle
+    $env:TRACKNET_EDIT_GROUP_ID = $previousGroup
+    if ($fixture) {
+        # IDs originate from this script's inserts; original records are never edited or deleted.
+        $vehicleId = [int]$fixture.vehicle; $groupId = [int]$fixture.group
+        docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -v ON_ERROR_STOP=1 -qc "BEGIN; DELETE FROM public.vehicle_group_link WHERE vehicle_id=$vehicleId; DELETE FROM public.vehicle WHERE id=$vehicleId; DELETE FROM public.vehicle_group WHERE id=$groupId; COMMIT;"
+        if ($LASTEXITCODE -ne 0) { throw 'Temporary editing fixture cleanup failed.' }
+    }
     $row=$null; $account=$null
 }

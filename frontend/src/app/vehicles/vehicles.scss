@@ -1,4 +1,5 @@
 :host { display: block; }
+.topbar { top: 0; left: 0; }
 .topbar .logo { display: block; }
 .account { position: absolute; right: 20px; top: 15px; display: flex; align-items: center; gap: 20px; color: white; height: 45px; }
 .topbar #menu-button { border: 0; background: transparent; cursor: pointer; }

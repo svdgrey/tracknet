@@ -14,6 +14,7 @@ public sealed class RestoredDatabaseFactAttribute : FactAttribute
     }
 }
 
+[Collection("Database")]
 public sealed class RestoredDatabaseTests
 {
     private static NpgsqlDataSource CreateSource()

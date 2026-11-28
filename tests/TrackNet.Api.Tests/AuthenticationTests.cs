@@ -74,6 +74,8 @@ public sealed class AuthenticationTests
     [InlineData("/api/vehicles/1")]
     [InlineData("/api/vehicle-groups")]
     [InlineData("/api/vehicle-groups/1/vehicles")]
+    [InlineData("/api/vehicles/1/edit")]
+    [InlineData("/api/vehicle-groups/1/edit")]
     public async Task AnonymousRequestsGet401NotHtmlRedirect(string path)
     {
         await using var factory = Create(new Directory());
@@ -122,6 +124,20 @@ public sealed class AuthenticationTests
         using var client = Client(factory);
         foreach (var path in new[] { "/api/vehicles", "/api/vehicles/1", "/api/vehicle-groups", "/api/vehicle-groups/1/vehicles" })
             Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path)).StatusCode);
+    }
+
+    [Fact]
+    public async Task VehicleViewPermissionDoesNotAllowEditing()
+    {
+        var directory = new Directory();
+        directory.User = directory.User! with { Rights = JsonSerializer.Deserialize<JsonElement>("{\"map\":{},\"vehicles\":{\"view\":true},\"users\":{}}") };
+        await using var factory = Create(directory);
+        using var client = Client(factory);
+        foreach (var path in new[] { "/api/vehicles/1", "/api/vehicle-groups/1" })
+        {
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync(path + "/edit")).StatusCode);
+            Assert.Equal(HttpStatusCode.Forbidden, (await client.PutAsync(path, new StringContent("{}", System.Text.Encoding.UTF8, "application/json"))).StatusCode);
+        }
     }
 
     [Fact]

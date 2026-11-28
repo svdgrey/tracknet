@@ -34,7 +34,7 @@
                   @for (column of columns; track column.key) { <td>{{ row[column.key] ?? '—' }}</td> }
                 </tr> } @empty { <tr><td colspan="8">{{ search().trim() ? 'За вашим запитом нічого не знайдено.' : 'Немає доступного транспорту.' }}</td></tr> }
               </tbody></table>
-            </div></div>
+            </div>@if (canEdit()) { <div class="ui-datatable-footer ui-widget-header"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedVehicle() === null" (click)="edit(selectedVehicle()!)"><span class="ui-button-text">Редагувати</span></button></div> }</div>
             <p class="count" role="status">Транспорт: {{ filteredVehicles().length }} @if (groupId() !== null) { · {{ selectedGroupName() }} }</p>
           } @else {
             <div class="ui-datatable ui-widget"><div class="table-scroll" tabindex="0" role="region" aria-label="Список груп транспорту">
@@ -43,7 +43,7 @@
                   <tr tabindex="0" [class.ui-state-highlight]="selectedGroup() === group.id" [attr.aria-selected]="selectedGroup() === group.id" (click)="selectedGroup.set(group.id)" (dblclick)="selectGroup(group.id)" (keydown.enter)="selectGroup(group.id)" (keydown.space)="$event.preventDefault(); selectedGroup.set(group.id)"><td>{{ group.name }}</td></tr>
                 } @empty { <tr><td>Немає доступних груп транспорту.</td></tr> }</tbody>
               </table>
-            </div><div class="ui-datatable-footer ui-widget-header"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="selectGroup(selectedGroup())"><span class="ui-button-text">Переглянути транспорт</span></button></div></div>
+            </div><div class="ui-datatable-footer ui-widget-header"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="selectGroup(selectedGroup())"><span class="ui-button-text">Переглянути транспорт</span></button>@if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="edit(selectedGroup()!, true)"><span class="ui-button-text">Редагувати</span></button> }</div></div>
           }
         }
       </div></div>

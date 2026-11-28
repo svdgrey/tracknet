@@ -15,6 +15,7 @@ public sealed class ManagementDatabaseFactAttribute : FactAttribute
     }
 }
 
+[Collection("Database")]
 public sealed class UserManagementTests
 {
     private sealed class Identity : IIdentityUsers

@@ -9,6 +9,10 @@ public static class VehicleEndpoints
     public static void AddVehicleReading(this IServiceCollection services)
     {
         services.AddScoped<VehicleReader>();
+        services.AddScoped<VehicleEditor>();
+        services.AddAuthorization(options => options.AddPolicy("vehicles.edit", policy => policy.RequireAuthenticatedUser()
+            .RequireAssertion(context => context.Resource is HttpContext http && http.Items[typeof(CurrentUser)] is CurrentUser user &&
+                UserRights.Parse(user.Rights.GetRawText()).Vehicles is { View: true, Edit: true })));
         services.AddAuthorization(options => options.AddPolicy("vehicles.read", policy => policy.RequireAuthenticatedUser()
             .RequireAssertion(context => context.Resource is HttpContext http &&
                 http.Items[typeof(CurrentUser)] is CurrentUser user && UserRights.Parse(user.Rights.GetRawText()).Vehicles.View)));

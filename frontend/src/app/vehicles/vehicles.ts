@@ -1,7 +1,7 @@
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 
@@ -23,7 +23,8 @@ export class VehiclesPage {
   readonly error = signal('');
   readonly vehicles = signal<VehicleRow[]>([]);
   readonly groups = signal<VehicleGroup[]>([]);
-  readonly tab = signal<'vehicles' | 'groups'>('vehicles');
+  readonly tab = signal<'vehicles' | 'groups'>(inject(ActivatedRoute).snapshot.queryParamMap.get('tab') === 'groups' ? 'groups' : 'vehicles');
+  readonly canEdit = computed(() => (this.auth.user()?.rights['vehicles'] as { edit?: boolean } | undefined)?.edit === true);
   readonly menuOpen = signal(false);
   readonly search = signal('');
   readonly groupId = signal<number | null>(null);
@@ -75,5 +76,6 @@ export class VehiclesPage {
     } finally { if (version === this.requestVersion) this.loading.set(false); }
   }
   selectGroup(id: number | null): void { this.groupId.set(id); this.tab.set('vehicles'); void this.refresh(); }
+  edit(id: number, group = false): void { void this.router.navigate([group ? '/vehiclegroup' : '/vehicle', id]); }
   async logout(): Promise<void> { try { await this.auth.logout(); } catch { this.error.set('Не вдалося завершити сеанс. Повторіть спробу.'); } }
 }
