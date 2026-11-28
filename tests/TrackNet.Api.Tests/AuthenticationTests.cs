@@ -47,6 +47,37 @@ public sealed class AuthenticationTests
         revoke=true;Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/monitoring/vehicles/{vehicle}/address")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync($"/api/monitoring/vehicles/{vehicle}/photo")).StatusCode);
     }
+    [ManagementDatabaseFact]
+    public async Task HistoryAddressesUseStoredPositionsAndRecheckAccess()
+    {
+        var connection=Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION");
+        await using var db=new TrackNetDbContext(new DbContextOptionsBuilder<TrackNetDbContext>().UseNpgsql(connection).Options);
+        var actor=await db.Principals.Where(p=>p.Enabled && p.Group!=null && p.Group.System).Select(p=>p.Id).FirstAsync();
+        var entity=new TrackNet.Data.Entities.Vehicle {Name="history-address-"+Guid.NewGuid().ToString("N"),ImageId=1};
+        db.Add(entity);await db.SaveChangesAsync();var vehicle=entity.Id;
+        try {
+        await db.Database.ExecuteSqlAsync($"INSERT INTO public.position(time,mobile_id,state,latitude,longitude,speed,distance,digital_im,digital_is,digital_os,analog_is1,analog_is2,analog_is3) VALUES ('2001-12-15'::timestamp,{vehicle},0,50,30,20,100,0,0,0,0,0,0)");
+        var directory=new Directory();
+        directory.User=directory.User! with {Id=actor,Rights=JsonSerializer.Deserialize<JsonElement>("{\"map\":{\"view\":true},\"vehicles\":{},\"users\":{}}")};
+        var revoke=false;var calls=0;
+        using var upstream=new HttpClient(new RoutingHandler(()=>{calls++;if(revoke)directory.User=directory.User! with {Rights=JsonSerializer.Deserialize<JsonElement>("{\"map\":{},\"vehicles\":{},\"users\":{}}")};},"{\"display_name\":\"Test address\"}"));
+        var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?> { ["Geocoding:BaseUrl"]="http://nominatim.test" }).Build();
+        await using var factory=Create(directory).WithWebHostBuilder(b=>{
+            b.ConfigureAppConfiguration((_,c)=>c.AddInMemoryCollection(new Dictionary<string,string?> { ["ConnectionStrings:tracknet"]=connection }));
+            b.ConfigureServices(s=>s.AddScoped(_=>new NominatimClient(upstream,config)));
+        });
+        using var client=Client(factory,id:actor.ToString());
+        var path=$"/api/monitoring/vehicles/{vehicle}/history/address?time=";
+        Assert.Equal(HttpStatusCode.NotFound,(await client.GetAsync("/api/monitoring/vehicles/2147483647/history/address?time=2001-12-15T00:00:00")).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest,(await client.GetAsync(path+"2001-12-15T00:00:00Z")).StatusCode);
+        var missing=await client.GetAsync(path+"2001-12-15T00:00:01");Assert.Equal(HttpStatusCode.OK,missing.StatusCode);Assert.Contains("null",await missing.Content.ReadAsStringAsync());Assert.Equal(0,calls);
+        var address=await client.GetAsync(path+"2001-12-15T00:00:00");Assert.Equal(HttpStatusCode.OK,address.StatusCode);Assert.Contains("Test address",await address.Content.ReadAsStringAsync());Assert.True(address.Headers.CacheControl!.NoStore);Assert.Equal(1,calls);
+        revoke=true;Assert.Equal(HttpStatusCode.Forbidden,(await client.GetAsync(path+"2001-12-15T00:00:00")).StatusCode);
+        } finally {
+            await db.Database.ExecuteSqlAsync($"DELETE FROM public.position WHERE mobile_id={vehicle}");
+            await db.Vehicles.Where(v=>v.Id==vehicle).ExecuteDeleteAsync();
+        }
+    }
     private sealed class RoutingHandler(Action sent, string response) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
@@ -163,6 +194,7 @@ public sealed class AuthenticationTests
     [InlineData("/api/monitoring")]
     [InlineData("/api/monitoring/vehicles/1/sensors")]
     [InlineData("/api/monitoring/vehicles/1/address")]
+    [InlineData("/api/monitoring/vehicles/1/history/address?time=2001-12-15T00:00:00")]
     [InlineData("/api/monitoring/vehicles/1/photo")]
     [InlineData("/api/monitoring/vehicles/1/fuel-history?from=2001-12-15&to=2001-12-15")]
     [InlineData("/api/vehicles/1/fuel-calibration")]

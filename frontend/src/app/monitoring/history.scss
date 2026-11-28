@@ -25,3 +25,5 @@ summary .material-icons { margin-left:auto; } details[open]>summary .material-ic
 .resize-handle:hover,.resize-handle:focus-visible { background:#bdbdbd; }
 button:focus-visible {outline:2px solid #607d8b;}
 @media print { :host { display:none; } }
+
+.event-text { display:block;color:#757575;font-size:14px;overflow-wrap:anywhere; }

@@ -8,9 +8,10 @@ async function setup(page) {
   await page.route('**/api/monitoring',r=>r.fulfill(state.denied?{status:403,json:{}}:{json:{vehicles:[{id:1,name:'Авто',latitude:50.45,longitude:30.52,speed:0,latestPosTime:'2026-11-28T10:00:00'}],groups:[],memberships:[],geozones:[]}}));
   await page.route('**/api/monitoring/vehicles/1/sensors',r=>r.fulfill({json:{sensors:[]}}));
   await page.route('**/api/monitoring/vehicles/1/address',r=>r.fulfill({json:{latitude:50.45,longitude:30.52,address:null}}));
+  await page.route('**/api/monitoring/vehicles/1/history/address?*',r=>r.fulfill({json:{address:new URL(r.request().url()).searchParams.get('time')===points[0].time?'Початкова адреса':'Кінцева адреса'}}));
   await page.route('**/api/monitoring/vehicles/1/history?*',r=>{state.calls.push(new URL(r.request().url()).searchParams.toString());return r.fulfill(state.denied?{status:403,json:{}}:{json:result});});
   await page.goto('/monitoring');await page.locator('.vehicle-tree button').click();await page.getByRole('button',{name:'Історія поїздок',exact:true}).click();
-  await expect(page.locator('app-history .trip')).toHaveCount(1);return state;
+  await expect(page.locator('app-history .trip')).toHaveCount(1);await expect(page.locator('.event-text')).toHaveText(['Кінцева адреса','Початкова адреса']);return state;
 }
 test('legacy overlay and tabs auto-load independent dates; per-day selection and closing clear tracks',async({page})=>{
   const state=await setup(page),panel=page.locator('app-history');
@@ -38,4 +39,23 @@ test('late history response cannot repopulate a closed panel',async({page})=>{
   await page.route('**/api/monitoring/vehicles/1/history?*',async r=>{started();await wait;await r.fulfill({json:result}).catch(()=>{});});
   await page.locator('app-history').getByLabel('Дата',{exact:true}).fill('2026-11-26');await sent;
   await page.getByRole('button',{name:'Закрити історію'}).click();release();await expect(page.locator('app-history')).toHaveCount(0);await expect(page.locator('.history-track')).toHaveCount(0);
+});
+
+test('address failures preserve trips; text is escaped and old address responses are discarded',async({page})=>{
+  await setup(page);
+  let release,started;const gate=new Promise(r=>release=r),sent=new Promise(r=>started=r);
+  await page.route('**/api/monitoring/vehicles/1/history/address?*',async r=>{started();await gate;await r.fulfill({json:{address:'OLD ADDRESS'}}).catch(()=>{});});
+  const date=page.locator('app-history').getByLabel('Дата',{exact:true});await date.fill('2026-11-26');await sent;
+  await page.unroute('**/api/monitoring/vehicles/1/history/address?*');
+  await page.route('**/api/monitoring/vehicles/1/history/address?*',r=>r.fulfill({json:{address:'<img src=x onerror=alert(1)>'}}));
+  await date.fill('2026-11-25');await expect(page.locator('.event-text').first()).toHaveText('<img src=x onerror=alert(1)>');release();
+  await expect(page.locator('.event-text img')).toHaveCount(0);await expect(page.getByText('OLD ADDRESS')).toHaveCount(0);
+  await page.route('**/api/monitoring/vehicles/1/history/address?*',r=>r.fulfill({status:503,json:{}}));
+  await date.fill('2026-11-24');await expect(page.locator('app-history .trip')).toHaveCount(1);await expect(page.locator('.event-text')).toHaveText(['','']);await expect(page.locator('.history-track')).toHaveCount(1);
+});
+test('denied address request clears both the history and previously loaded addresses',async({page})=>{
+  const state=await setup(page);
+  await page.route('**/api/monitoring/vehicles/1/history/address?*',r=>{state.denied=true;return r.fulfill({status:403,json:{}});});
+  await page.locator('app-history').getByLabel('Дата',{exact:true}).fill('2026-11-23');
+  await expect(page.locator('app-history')).toHaveCount(0);await expect(page.locator('.history-track')).toHaveCount(0);
 });

@@ -3,6 +3,7 @@ using TrackNet.Api.Authentication;
 using TrackNet.Api.SavedRoutes;
 using TrackNet.Api.Users;
 using TrackNet.Api.Vehicles;
+using TrackNet.Data;
 
 namespace TrackNet.Api.Monitoring;
 
@@ -12,6 +13,19 @@ public static class VehicleWindowEndpoints
     {
         var api=app.MapGroup("/api/monitoring/vehicles").RequireAuthorization("map.read");
         api.AddEndpointFilter(async (context,next)=>{context.HttpContext.Response.Headers.CacheControl="no-store";return await next(context);});
+        api.MapGet("/{id:int}/history/address",async (int id,DateTime time,VehicleReader reader,PositionReader positions,NominatimClient geocoder,IUserDirectory directory,HttpContext http,CancellationToken ct)=>{
+            if(time.Kind!=DateTimeKind.Unspecified)return Results.BadRequest();
+            var actor=(CurrentUser)http.Items[typeof(CurrentUser)]!;
+            var denied=await Recheck(actor,id,reader,directory,ct);if(denied is not null)return denied;
+            var last=await positions.ReadLastAsync(id,time,ct);
+            string? address=null;
+            // Never accept client coordinates or silently use an earlier/ambiguous position.
+            if(!last.Ambiguous && last.Point is { } point && point.Time==time &&
+                point.Latitude is >= -90 and <=90 && point.Longitude is >= -180 and <=180)
+                address=await geocoder.Reverse(point.Latitude.Value,point.Longitude.Value,ct);
+            denied=await Recheck(actor,id,reader,directory,ct);
+            return denied??Results.Ok(new {address});
+        });
         api.MapGet("/{id:int}/address",async (int id,VehicleReader reader,NominatimClient geocoder,IUserDirectory directory,HttpContext http,CancellationToken ct)=>{
             var actor=(CurrentUser)http.Items[typeof(CurrentUser)]!;
             var vehicle=await reader.VisibleVehicles(actor.Id).Where(v=>v.Id==id).Select(v=>new {v.Latitude,v.Longitude}).SingleOrDefaultAsync(ct);

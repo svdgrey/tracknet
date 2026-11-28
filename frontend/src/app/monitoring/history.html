@@ -26,8 +26,8 @@
           @for (trip of entry.trips; track trip.id) {
             <div class="trip">
               <div class="timeline-row"><label><input type="checkbox" [attr.aria-label]="'Поїздка '+trip.id" [checked]="checked().includes(trip.id)" (change)="toggle(trip)"></label>
-                <button type="button" class="trip-info" [attr.aria-label]="'Кінець поїздки '+trip.id" (click)="focusEndpoint(trip,true)"><span class="time">{{trip.end.slice(11,19)}}<span class="distance">{{km(trip.distanceMeters)}}<br>{{duration(trip.durationSeconds)}}</span></span><span class="event">{{trip.endedWithStop?'Зупинка':'Остання точка руху'}}</span></button></div>
-              <div class="timeline-row"><span></span><button type="button" class="trip-info" [attr.aria-label]="'Початок поїздки '+trip.id" (click)="focusEndpoint(trip,false)"><span class="time">{{trip.begin.slice(11,19)}}<span class="stop">{{duration(trip.stopBeforeSeconds)}}</span></span><span class="event">Початок руху</span></button></div>
+                <button type="button" class="trip-info" [attr.aria-label]="'Кінець поїздки '+trip.id" (click)="focusEndpoint(trip,true)"><span class="time">{{trip.end.slice(11,19)}}<span class="distance">{{km(trip.distanceMeters)}}<br>{{duration(trip.durationSeconds)}}</span></span><span class="event">{{trip.endedWithStop?'Зупинка':'Остання точка руху'}}<span class="event-text">{{addresses()[trip.points[trip.points.length-1]?.time ?? '']}}</span></span></button></div>
+              <div class="timeline-row"><span></span><button type="button" class="trip-info" [attr.aria-label]="'Початок поїздки '+trip.id" (click)="focusEndpoint(trip,false)"><span class="time">{{trip.begin.slice(11,19)}}<span class="stop">{{duration(trip.stopBeforeSeconds)}}</span></span><span class="event">Початок руху<span class="event-text">{{addresses()[trip.points[0]?.time ?? '']}}</span></span></button></div>
             </div>
           }
         </details>

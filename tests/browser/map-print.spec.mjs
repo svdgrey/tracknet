@@ -2,6 +2,7 @@ import {test,expect} from '@playwright/test';
 
 const snapshot={vehicles:[],groups:[],memberships:[],geozones:[{id:1,name:'Зона',shapes:JSON.stringify({type:'FeatureCollection',features:[{type:'Feature',properties:{},geometry:{type:'Polygon',coordinates:[[[30.51,50.44],[30.53,50.44],[30.53,50.46],[30.51,50.44]]]}}]})}]};
 async function setup(page, reply=()=>({json:snapshot})) {
+  await page.route('**/api/monitoring/vehicles/*/history/address?*',r=>r.fulfill({json:{address:null}}));
   await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{view:true},vehicles:{},users:{}}}}));
   await page.route('**/api/monitoring/vehicles/*/address',r=>r.fulfill({json:{latitude:null,longitude:null,address:null}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));

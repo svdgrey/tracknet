@@ -42,6 +42,7 @@ export class HistoryPanel {
   readonly loading = signal(false);
   readonly error = signal('');
   readonly result = signal<Result | null>(null);
+  readonly addresses = signal<Record<string,string | null>>({});
   readonly full = signal(true);
   readonly checked = signal<number[]>([]);
   readonly days = computed(() => {
@@ -64,7 +65,7 @@ export class HistoryPanel {
     effect(() => { this.draw(this.paths()); });
     this.destroyRef.onDestroy(() => { ++this.generation; this.cancel.next(); this.cancel.complete(); this.layer?.remove(); });
   }
-  clear(): void { ++this.generation; this.cancel.next(); this.loading.set(false); this.result.set(null); this.error.set(''); this.layer?.clearLayers(); }
+  clear(): void { ++this.generation; this.cancel.next(); this.loading.set(false); this.result.set(null); this.addresses.set({}); this.error.set(''); this.layer?.clearLayers(); }
   changeMode(mode: 'day' | 'period'): void { if(this.mode()===mode)return;this.mode.set(mode);void this.load(); }
   changeDate(field: 'day'|'from' | 'to', value: string): void { this[field].set(value);void this.load(); }
   tabKey(event:KeyboardEvent):void {if(['ArrowLeft','ArrowRight','Home','End'].includes(event.key)){event.preventDefault();this.changeMode(event.key==='Home'?'day':event.key==='End'?'period':this.mode()==='day'?'period':'day');(event.currentTarget as HTMLElement).parentElement?.querySelector<HTMLElement>(`[data-mode="${this.mode()}"]`)?.focus();}}
@@ -78,6 +79,7 @@ export class HistoryPanel {
       const value = await firstValueFrom(this.http.get<Result>(`/api/monitoring/vehicles/${id}/history`, { params: { from, to } }).pipe(timeout(40000), takeUntil(this.cancel), takeUntilDestroyed(this.destroyRef)));
       if (generation !== this.generation) return;
       this.full.set(true); this.checked.set(value.trips.map(t => t.id)); this.result.set(value); this.fitPaths(value.tracks);
+      void this.loadAddresses(value.trips, id, generation);
     } catch (error) {
       if (generation !== this.generation) return;
       this.error.set(error instanceof HttpErrorResponse ? error.error?.message ?? (error.status === 403 ? 'Недостатньо прав для перегляду історії.' : error.status === 404 ? 'Транспорт більше недоступний.' : 'Не вдалося завантажити історію. Повторіть спробу.') : 'Не вдалося завантажити історію. Повторіть спробу.');
@@ -85,6 +87,26 @@ export class HistoryPanel {
     } finally { if (generation === this.generation) this.loading.set(false); }
   }
   toggle(trip: Trip): void { this.full.set(false); this.checked.update(ids => ids.includes(trip.id) ? ids.filter(id => id !== trip.id) : [...ids, trip.id]); }
+  private async loadAddresses(trips:Trip[],id:number,generation:number):Promise<void> {
+    const times=[...new Set(trips.flatMap(t=>t.points.length?[t.points[0].time,t.points.at(-1)!.time]:[]))];
+    const worker=async()=>{
+      while(generation===this.generation && times.length){
+        const time=times.shift()!;
+        try {
+          const value=await firstValueFrom(this.http.get<{address:string|null}>(`/api/monitoring/vehicles/${id}/history/address`,{params:{time}}).pipe(timeout(40000),takeUntil(this.cancel),takeUntilDestroyed(this.destroyRef)));
+          if(generation!==this.generation)return;
+          this.addresses.update(values=>({...values,[time]:value.address}));
+        } catch(error) {
+          if(generation!==this.generation)return;
+          if(error instanceof HttpErrorResponse && [401,403,404].includes(error.status)){
+            this.clear();this.error.set('Транспорт або історія більше недоступні.');this.accessLost.emit();return;
+          }
+          this.addresses.update(values=>({...values,[time]:null}));
+        }
+      }
+    };
+    await Promise.all([worker(),worker()]);
+  }
   dayChecked(trips:Trip[]):boolean {return trips.length>0 && trips.every(t=>this.checked().includes(t.id));}
   toggleDay(trips:Trip[]):void {const remove=this.dayChecked(trips);this.full.set(false);this.checked.update(ids=>{const next=new Set(ids);for(const trip of trips)if(remove)next.delete(trip.id);else next.add(trip.id);return [...next];});}
   focusEndpoint(trip:Trip,stop:boolean):void {if(!stop)return;const point=trip.points.at(-1);if(point)this.map().setView([point.latitude,point.longitude],this.map().getZoom(),{animate:false});}
