@@ -21,7 +21,7 @@ test('edit transport and group in legacy forms, reject CSRF and stale saves', as
   await page.getByLabel('Початок роботи').fill('22:00');
   await page.getByLabel('Кінець роботи').fill('06:00');
   await page.getByLabel('+1 день', { exact: true }).check();
-  await page.locator('#imageId').selectOption('3');
+  await page.locator('#imageId').click();await page.getByRole('option',{name:'Вантажна машина фургон',exact:true}).click();
   expect((await page.locator('.topbar').boundingBox()).y).toBe(0);
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.screenshot({ path: '.local/screenshots/vehicle-edit-desktop.png', fullPage: true });

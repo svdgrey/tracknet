@@ -9,5 +9,5 @@ label { display: block; }
 .buttons button { width: 100px; }
 .icon-row { display: flex; gap: 12px; align-items: center; }
 .icon-row img { width: 50px; }
-.icon-row select { max-width: 300px; }
+.icon-row app-vehicle-select { width:300px;max-width:calc(100% - 62px); }
 small { color: #757575; }

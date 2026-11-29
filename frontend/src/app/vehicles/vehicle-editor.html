@@ -16,11 +16,7 @@
           } @else {
             @for (field of fields; track field.key; let index = $index) {
               @if (index === 2) {
-                <div class="ui-g-12 ui-md-6"><label for="moduleId">Серійний номер модуля</label><select id="moduleId" class="ui-inputtext ui-widget" [disabled]="!card()!.canManageAssignments" (change)="setId('moduleId', $any($event.target).value)">
-                  <option value="" [selected]="data()!.moduleId === null">[Не вибраний]</option>
-                  @if (!hasOption('moduleId', card()!.modules)) { <option [value]="data()!.moduleId" selected>Поточний модуль (недоступний)</option> }
-                  @for (option of card()!.modules; track option.id) { <option [value]="option.id" [selected]="data()!.moduleId === option.id">{{ option.name }}</option> }
-                </select></div>
+                <div class="ui-g-12 ui-md-6"><label for="moduleId">Серійний номер модуля</label><app-vehicle-select controlId="moduleId" label="Серійний номер модуля" [options]="card()!.modules" [value]="data()!.moduleId" [disabled]="busy() || !card()!.canManageAssignments" (changed)="setId('moduleId',$event)"/></div>
               }
               <div class="ui-g-12 ui-md-6"><label [for]="field.key">{{ field.label }}</label><input [id]="field.key" class="ui-inputtext ui-widget ui-state-default ui-corner-all" [required]="field.key === 'name'" maxlength="200" [value]="data()![field.key] ?? ''" (input)="setText(field.key, $any($event.target).value)"></div>
             }
@@ -29,14 +25,10 @@
               @for (group of visibleGroups(); track group.id) { <label><input type="checkbox" [disabled]="!card()!.canManageAssignments" [checked]="data()!.groupIds.includes(group.id)" (change)="toggleGroup(group.id)"> {{ group.name }}</label> }
             </div>@if (!card()!.canManageAssignments) { <small>Змінювати модуль і групи може системний адміністратор.</small> }</div>
             @for (catalog of catalogs; track catalog.key) {
-              <div class="ui-g-12 ui-md-8"><label [for]="catalog.key">{{ catalog.label }}</label><select [id]="catalog.key" class="ui-inputtext ui-widget" (change)="setId(catalog.key, $any($event.target).value)">
-                <option value="" [selected]="data()![catalog.key] === null">[Не вибраний]</option>
-                @if (!hasOption(catalog.key, options(catalog.kind))) { <option [value]="data()![catalog.key]" selected>Поточне значення (недоступне)</option> }
-                @for (option of options(catalog.kind); track option.id) { <option [value]="option.id" [selected]="data()![catalog.key] === option.id">{{ option.name }}</option> }
-              </select></div>
+              <div class="ui-g-12 ui-md-8"><label [for]="catalog.key">{{ catalog.label }}</label><app-vehicle-select [controlId]="catalog.key" [label]="catalog.label" [options]="options(catalog.kind)" [value]="data()![catalog.key]" [disabled]="busy()" (changed)="setId(catalog.key,$event)"/></div>
             }
-            <div class="ui-g-12 ui-md-8"><label for="notes">Нотатки</label><textarea id="notes" rows="5" class="ui-inputtext ui-widget" maxlength="10000" [value]="data()!.notes ?? ''" (input)="setText('notes', $any($event.target).value)"></textarea></div>
-            <div class="ui-g-12"><label for="imageId">Вигляд на мапі</label><div class="icon-row"><img [src]="'/assets/images/cars/' + data()!.imageId + '/move/15.png'" alt="Значок транспорту"><select id="imageId" class="ui-inputtext ui-widget" (change)="setId('imageId', $any($event.target).value)">@for (icon of icons; track icon.id) { <option [value]="icon.id" [selected]="data()!.imageId === icon.id">{{ icon.name }}</option> }</select></div></div>
+            <div class="ui-g-12 ui-md-8"><label for="notes">Нотатки</label><textarea appVehicleNotes id="notes" rows="5" class="ui-inputtext ui-widget" maxlength="10000" [value]="data()!.notes ?? ''" (input)="setText('notes', $any($event.target).value)"></textarea></div>
+            <div class="ui-g-12"><label for="imageId">Вигляд на мапі</label><div class="icon-row"><img [src]="'/assets/images/cars/' + data()!.imageId + '/move/15.png'" alt="Значок транспорту"><app-vehicle-select controlId="imageId" label="Вигляд на мапі" [options]="icons" [value]="data()!.imageId" [icons]="true" [nullable]="false" [disabled]="busy()" (changed)="setId('imageId',$event)"/></div></div>
             <div class="ui-g-12 ui-md-8"><app-photo-editor [source]="photoUrl()" [disabled]="busy()" (changed)="photoChange.set($event)" /></div>
           }
         </div><div class="buttons"><button type="submit" class="ui-button ui-widget ui-state-default ui-corner-all"><span class="ui-button-text">Зберегти</span></button><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="cancel()"><span class="ui-button-text">Скасувати</span></button></div></fieldset></form>

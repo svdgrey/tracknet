@@ -4,6 +4,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
+import { VehicleNotes } from './vehicle-notes';
+import { VehicleSelect } from './vehicle-select';
 import { PhotoChange, PhotoEditor } from './photo-editor';
 
 type TextField = 'name' | 'itNo' | 'vincode' | 'licenseNo' | 'assembleYear' | 'driverFullname' | 'driverPhone' | 'driverWorkTime' | 'notes';
@@ -12,7 +14,7 @@ type VehicleData = Record<TextField, string | null> & Record<IdField, number | n
 interface Option { id: number; name: string }
 interface Card { data: VehicleData; version: string; canManageAssignments: boolean; groups: Option[]; modules: Option[]; catalogs: (Option & { kind: string })[] }
 
-@Component({ selector: 'app-vehicle-editor', imports: [RouterLink, PhotoEditor], templateUrl: './vehicle-editor.html', styleUrls: ['./vehicles.scss', './vehicle-editor.scss'] })
+@Component({ selector: 'app-vehicle-editor', imports: [RouterLink, PhotoEditor, VehicleSelect, VehicleNotes], templateUrl: './vehicle-editor.html', styleUrls: ['./vehicles.scss', './vehicle-editor.scss'] })
 export class VehicleEditorPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
