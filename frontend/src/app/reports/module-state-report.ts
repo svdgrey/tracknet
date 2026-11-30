@@ -1,6 +1,5 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
 import { firstValueFrom, Subject, takeUntil, timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth/auth.service';
@@ -9,10 +8,10 @@ interface Item { id: number; name: string }
 interface Vehicle extends Item { licenseNo: string | null; brand: string | null; type: string | null; motorcade: string | null }
 interface Row { vehicle: Vehicle; module: { id: number | null; serialNo: string | null; imei: string | null }; lastTime: string | null; ageSeconds: number | null; status: string; speed: number | null; satellites: number | null; latitude: number | null; longitude: number | null; battery: number | null; onboard: number | null; zones: string[] }
 interface Report { at: string; rows: Row[]; skippedZoneIds: number[] }
-@Component({ selector: 'app-module-state-report', imports: [RouterLink], templateUrl: './module-state-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
+@Component({ selector: 'app-module-state-report', imports: [], templateUrl: './module-state-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
 export class ModuleStateReportPage {
   readonly auth = inject(AuthService); private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
-  readonly menuOpen = signal(false); readonly vehicles = signal<Item[]>([]);
+ readonly vehicles = signal<Item[]>([]);
   readonly vehicleIds = signal<number[]>([]);
   readonly at = signal(this.now());
   readonly busy = signal(false); readonly error = signal(''); readonly report = signal<Report | null>(null);

@@ -18,6 +18,7 @@ interface SystemStatus {
 })
 export class SystemPage {
   readonly auth = inject(AuthService);
+  canView(section:string):boolean { return (this.auth.user()?.rights[section] as {view?:boolean}|undefined)?.view === true; }
   private readonly router = inject(Router);
   async logout(): Promise<void> {
     try { await this.auth.logout(); }

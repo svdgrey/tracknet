@@ -1,10 +1,4 @@
-<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
-  <header class="topbar clearfix"><div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div><div class="topbar-right">
-    <button id="menu-button" type="button" aria-label="Меню" (click)="menuOpen.set(!menuOpen())"><i></i></button>
-    <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button class="ui-button ui-widget" (click)="logout()">Вийти</button></div>
-  </div></header>
-  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/reports/geozones">Звіти по геозонах</a><a routerLink="/reports/trips">Поїздки і стоянки</a><a routerLink="/reports/module-state">Стан GPS-модулів</a><a routerLink="/reports/geozone-stops">Стоянки в геозонах</a><a routerLink="/">Головна</a></nav> }
-  <main class="layout-main"><div class="layout-content"><section class="card">
+<div class="layout-content"><section class="card">
     <h1>{{ title() }}</h1>
     <div class="report-controls">
       <aside aria-label="Вибір транспорту"><h2>Транспорт</h2><label><input type="checkbox" [checked]="vehicles().length > 0 && vehicleIds().length === vehicles().length" (change)="all($any($event.target).checked)">Увесь доступний транспорт</label>
@@ -38,5 +32,4 @@
       }
       <h2>Підсумки</h2><p>Середня швидкість — середнє за коректними GPS-точками, включно з нульовою швидкістю.</p><div class="report-table"><table aria-label="Підсумки"><thead><tr><th>Транспорт</th><th>Поїздки</th><th>Стоянки</th><th>Час поїздок</th><th>Час стоянок</th><th>Пробіг, км</th><th>GPS-позиції</th><th>Некоректні / розриви</th><th>Середня швидкість GPS, км/год</th><th>Максимальна швидкість, км/год</th></tr></thead><tbody>@for (total of result.totals; track total.vehicle.id) { <tr><td>{{ total.vehicle.name }}</td><td>{{ total.trips }}</td><td>{{ total.stops }}</td><td>{{ duration(total.tripSeconds) }}</td><td>{{ duration(total.stopSeconds) }}</td><td>{{ km(total.distanceMeters) }}</td><td>{{ total.points }}</td><td>{{ total.invalidPoints }} / {{ total.gaps }}</td><td>{{ total.averageSpeed?.toFixed(1) ?? 'Невідомо' }}</td><td>{{ total.maxSpeed ?? 'Невідомо' }}</td></tr> }</tbody></table></div>
     </section> }
-  </section></div></main>
-</div></div>
+  </section></div>

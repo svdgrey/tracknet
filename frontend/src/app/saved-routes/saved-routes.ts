@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { firstValueFrom, timeout, Subscription } from 'rxjs';
 import * as L from 'leaflet/dist/leaflet-src.esm.js';
 
@@ -13,7 +13,7 @@ interface RoadStep { name: string; type: string; modifier: string | null; exit: 
 interface RoadResult { coordinates: number[][]; distance: number; duration: number; steps: RoadStep[] }
 interface AddressResult { name: string; lat: number; lng: number }
 
-@Component({ selector: 'app-saved-routes', imports: [RouterLink], templateUrl: './saved-routes.html', styleUrls: ['../vehicles/vehicles.scss', '../geozones/geozones.scss', './saved-routes.scss'] })
+@Component({ selector: 'app-saved-routes', imports: [], templateUrl: './saved-routes.html', styleUrls: ['../vehicles/vehicles.scss', '../geozones/geozones.scss', './saved-routes.scss'] })
 export class SavedRoutesPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -21,7 +21,7 @@ export class SavedRoutesPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly canvas = viewChild.required<ElementRef<HTMLDivElement>>('map');
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
-  readonly menuOpen = signal(false);
+
   readonly rows = signal<{ id: number; name: string }[]>([]);
   readonly search = signal('');
   readonly filtered = computed(() => this.rows().filter(g => g.name.toLocaleLowerCase().includes(this.search().toLocaleLowerCase())));

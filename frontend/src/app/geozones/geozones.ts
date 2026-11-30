@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import * as L from 'leaflet/dist/leaflet-src.esm.js';
 import type { FeatureCollection, Polygon, MultiPolygon, Position } from 'geojson';
@@ -10,7 +10,7 @@ import { AuthService } from '../auth/auth.service';
 type Shapes = FeatureCollection<Polygon | MultiPolygon>;
 interface Card { id: number; name: string; shapes: string; version: string }
 interface Vertex { feature: number; polygon: number; ring: number; index: number }
-@Component({ selector: 'app-geozones', imports: [RouterLink], templateUrl: './geozones.html', styleUrls: ['../vehicles/vehicles.scss', './geozones.scss'] })
+@Component({ selector: 'app-geozones', imports: [], templateUrl: './geozones.html', styleUrls: ['../vehicles/vehicles.scss', './geozones.scss'] })
 export class GeozonesPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -18,7 +18,7 @@ export class GeozonesPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly canvas = viewChild.required<ElementRef<HTMLDivElement>>('map');
   private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
-  readonly menuOpen = signal(false);
+
   readonly rows = signal<{ id: number; name: string }[]>([]);
   readonly search = signal('');
   readonly filtered = computed(() => this.rows().filter(g => g.name.toLocaleLowerCase().includes(this.search().toLocaleLowerCase())));

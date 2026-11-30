@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 
@@ -10,7 +10,7 @@ interface Row { id: number; serialNo: string | null; imei: string | null; state:
 interface Fields { serialNo: string | null; imei: string | null; vehicleId: number | null }
 interface Card { data: Fields; version: string; state: boolean; firmware: string | null; type: number | null; updateTime: string | null; switchTime: string | null; assignmentConflict: boolean; vehicles: Option[] }
 
-@Component({ selector: 'app-modules', imports: [RouterLink], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './modules.scss'] })
+@Component({ selector: 'app-modules', imports: [], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './modules.scss'] })
 export class ModulesPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -18,7 +18,7 @@ export class ModulesPage {
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);
   private generation = 0;
-  readonly menuOpen = signal(false);
+
   readonly loading = signal(true);
   readonly busy = signal(false);
   readonly error = signal('');

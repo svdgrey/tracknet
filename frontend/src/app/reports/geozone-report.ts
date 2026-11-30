@@ -1,6 +1,5 @@
 import { Component, DestroyRef, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { RouterLink } from '@angular/router';
 import { firstValueFrom, Subject, takeUntil, timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth/auth.service';
@@ -9,10 +8,10 @@ interface Item { id: number; name: string }
 interface Vehicle extends Item { licenseNo: string | null; brand: string | null; type: string | null; motorcade: string | null }
 interface Row { vehicle: Vehicle; event: { zoneId: number; zoneName: string; kind: string; time: string; previousTime: string | null; latitude: number; longitude: number } }
 interface Report { from: string; to: string; zones: Item[]; rows: Row[]; skippedZoneIds: number[]; totals: { vehicle: Vehicle; entries: number; exits: number; observations: number; points: number; invalidPoints: number; gaps: number }[] }
-@Component({ selector: 'app-geozone-report', imports: [RouterLink], templateUrl: './geozone-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
+@Component({ selector: 'app-geozone-report', imports: [], templateUrl: './geozone-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
 export class GeozoneReportPage {
   readonly auth = inject(AuthService); private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
-  readonly menuOpen = signal(false); readonly vehicles = signal<Item[]>([]); readonly zones = signal<Item[]>([]);
+ readonly vehicles = signal<Item[]>([]); readonly zones = signal<Item[]>([]);
   readonly vehicleIds = signal<number[]>([]); readonly zoneIds = signal<number[]>([]);
   readonly mode = signal<'day' | 'period'>('day'); readonly from = signal(this.today()); readonly to = signal(this.today());
   readonly busy = signal(false); readonly error = signal(''); readonly report = signal<Report | null>(null);

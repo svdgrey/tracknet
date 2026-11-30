@@ -50,6 +50,7 @@ test('OIDC code + PKCE, legacy login design, cookie session and logout', async (
   await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD);
   await page.locator('input[type=submit]').click();
   await expect(page).toHaveURL('http://localhost:4200/');
+  await page.getByRole('button', { name: 'Обліковий запис' }).click();
   await expect(page.getByRole('button', { name: 'Вийти' })).toBeVisible();
   const me = await context.request.get('/api/auth/me');
   expect(me.status()).toBe(200);
@@ -63,6 +64,7 @@ test('OIDC code + PKCE, legacy login design, cookie session and logout', async (
   expect((await context.request.post('/api/auth/logout')).status()).toBe(400);
   expect((await context.request.get('/api/auth/me')).status()).toBe(200);
   await page.reload();
+  await page.getByRole('button', { name: 'Обліковий запис' }).click();
   await expect(page.getByRole('button', { name: 'Вийти' })).toBeVisible();
   await page.getByRole('button', { name: 'Вийти' }).click();
   await expect(page.locator('#username')).toBeVisible();

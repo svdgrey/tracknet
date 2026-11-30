@@ -19,7 +19,7 @@ test('all active legacy catalog links select the matching list, preserving read-
 });
 test('menu navigation and selector update the URL, Back restores the previous catalog',async({page})=>{
   await setup(page);await page.goto('/catalog/brand');await expect(page.getByRole('columnheader')).toHaveText(labels[0]);
-  await page.getByRole('button',{name:'Меню',exact:true}).click();await page.getByRole('link',{name:'Зміни',exact:true}).click();
+  await page.getByRole('button',{name:'Керування',exact:true}).click();await page.locator('.legacy-flyout summary').click();await page.getByRole('link',{name:'Зміни',exact:true}).click();
   await expect(page).toHaveURL(/\/catalog\/department$/);await expect(page.getByRole('columnheader')).toHaveText(labels[3]);
   await page.getByLabel('Довідник',{exact:true}).selectOption('5');await expect(page).toHaveURL(/\/catalog\/area$/);await expect(page.getByRole('columnheader')).toHaveText(labels[4]);
   await page.goBack();await expect(page.getByRole('columnheader')).toHaveText(labels[3]);
@@ -32,6 +32,6 @@ test('unknown catalog never falls back to another list; denied refresh clears da
 test('a late catalog response cannot replace the list selected by a new route',async({page})=>{
   await setup(page);let release,started;const gate=new Promise(r=>release=r),sent=new Promise(r=>started=r);
   await page.route('**/api/catalogs/1',async r=>{started();await gate;await r.fulfill({json:[{id:10,value:'STALE',version:'v'}]}).catch(()=>{});});
-  await page.goto('/catalog/brand');await sent;await page.getByRole('button',{name:'Меню',exact:true}).click();await page.getByRole('link',{name:'Зміни',exact:true}).click();
+  await page.goto('/catalog/brand');await sent;await page.getByRole('button',{name:'Керування',exact:true}).click();await page.locator('.legacy-flyout summary').click();await page.getByRole('link',{name:'Зміни',exact:true}).click();
   await expect(page.getByRole('button',{name:'Значення Зміни',exact:true})).toBeVisible();release();await expect(page.getByText('STALE',{exact:true})).toHaveCount(0);
 });

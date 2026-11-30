@@ -1,7 +1,7 @@
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 
@@ -13,7 +13,7 @@ interface VehicleRow {
 interface VehicleGroup { id: number; name: string }
 type Column = Exclude<keyof VehicleRow, 'id' | 'vincode' | 'driverFullname' | 'driverPhone'>;
 
-@Component({ selector: 'app-vehicles', imports: [RouterLink], templateUrl: './vehicles.html', styleUrl: './vehicles.scss' })
+@Component({ selector: 'app-vehicles', imports: [], templateUrl: './vehicles.html', styleUrl: './vehicles.scss' })
 export class VehiclesPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -31,7 +31,7 @@ export class VehiclesPage {
   readonly deleting = signal(false);
   readonly deleteError = signal('');
   private readonly deleteDialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
-  readonly menuOpen = signal(false);
+
   readonly search = signal('');
   readonly groupId = signal<number | null>(null);
   readonly selectedVehicle = signal<number | null>(null);

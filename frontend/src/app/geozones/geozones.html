@@ -1,7 +1,4 @@
-<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
-  <header class="topbar clearfix"><div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div><div class="topbar-right"><button id="menu-button" type="button" aria-label="Меню" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"><i></i></button><div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="logout()"><span class="ui-button-text">Вийти</span></button></div></div></header>
-  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/geozones">Геозони</a><a routerLink="/reports/geozones">Звіти по геозонах</a><a routerLink="/reports/trips">Поїздки і стоянки</a><a routerLink="/reports/module-state">Стан GPS-модулів</a><a routerLink="/reports/geozone-stops">Стоянки в геозонах</a><a routerLink="/saved-routes">Маршрути</a><a routerLink="/vehicles">Керування транспортом</a><a routerLink="/modules">GPS-модулі</a><a routerLink="/users">Керування користувачами</a></nav> }
-  <main class="layout-main"><div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card">
+<div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card">
     <div class="zone-toolbar"><h1>Геозони</h1>
       @if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(0)"><span class="ui-button-text">Нова геозона</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card() || !!drawing()" (click)="save()"><span class="ui-button-text">Зберегти геозону</span></button> }
       @if (canDelete()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><span class="ui-button-text">Видалити геозону</span></button> }
@@ -30,8 +27,7 @@
         <div #map class="zone-map" role="region" aria-label="Карта геозон"></div>
       </div>
     </div>
-  </section></div></div></div></main>
-</div></div>
+  </section></div></div></div>
 <dialog #deleteDialog class="delete-dialog card" aria-labelledby="delete-title" (cancel)="closeDelete($event)"><h2 id="delete-title">Підтвердження</h2><p>Ви впевнені, що хочете назавжди видалити геозону «{{ card()?.name }}»?</p>
   @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
   <div class="dialog-actions"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="remove()"><span class="ui-button-text">Так</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="closeDelete()"><span class="ui-button-text">Ні</span></button></div>

@@ -1,26 +1,4 @@
-<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
-  <nav class="legacy-rail" aria-label="Головне меню">
-    <a routerLink="/" aria-label="Головна панель" title="Головна панель"><span class="material-icons">dashboard</span></a>
-    @if(canView('map')){<a routerLink="/monitoring" aria-label="Моніторинг" title="Моніторинг" class="current"><span class="material-icons">map</span></a>}
-    <button type="button" aria-label="Керування" title="Керування" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen());reportsOpen.set(false)"><span class="material-icons">build</span></button>
-    @if(canView('map')){<button type="button" aria-label="Звіти" title="Звіти" [attr.aria-expanded]="reportsOpen()" (click)="reportsOpen.set(!reportsOpen());menuOpen.set(false)"><span class="material-icons">subject</span></button>}
-  </nav>
-  <header class="topbar clearfix legacy-topbar"><a routerLink="/" class="legacy-logo" aria-label="VITEX TRACK NET"></a>
-    <div class="legacy-topbar-items"><input type="search" class="legacy-search" aria-label="Пошук транспорту" placeholder="Введіть тег для пошуку" [value]="search()" (input)="search.set($any($event.target).value);selectedId.set(null)">
-      <button type="button" class="legacy-avatar" aria-label="Обліковий запис" [title]="(auth.user()?.firstname ?? '')+' '+(auth.user()?.lastname ?? '')" [attr.aria-expanded]="profileOpen()" (click)="profileOpen.set(!profileOpen())">{{initials()}}</button>
-      @if(profileOpen()){<div class="profile-menu"><span>{{auth.user()?.firstname}} {{auth.user()?.lastname}}</span><button type="button" (click)="logout()">Вийти</button></div>}
-    </div>
-  </header>
-  @if(menuOpen()){<nav class="legacy-flyout" aria-label="Керування" (keydown.escape)="menuOpen.set(false)">
-    @if(canView('users')){<a routerLink="/users">Користувачі</a>}
-    @if(canView('vehicles')){<a routerLink="/vehicles">Транспорт</a><a routerLink="/modules">GPS-модулі</a>}
-    @if(canView('map')){<a routerLink="/saved-routes">Маршрути</a><a routerLink="/geozones">Геозони</a>}
-    @if(canView('vehicles')){<details><summary>Довідники</summary><a routerLink="/catalog/brand">Марка авто</a><a routerLink="/catalog/autotype">Тип авто</a><a routerLink="/catalog/motorcade">Автоколона</a><a routerLink="/catalog/department">Зміни</a><a routerLink="/catalog/area">Район експлуатації</a></details>}
-  </nav>}
-  @if(reportsOpen() && canView('map')){<nav class="legacy-flyout reports-flyout" aria-label="Звіти" (keydown.escape)="reportsOpen.set(false)">
-    <a routerLink="/reports/trackers-state-report">За станом трекерів</a><a routerLink="/reports/vehicles-period-trip-report">Пройденого рейсу</a><a routerLink="/reports/vehicles-trip-report">За робочим часом</a><a routerLink="/reports/vehicles-period-trip-stops">По зупинкам</a><a routerLink="/reports/vehicles-period-trip-sadm">По зупинкам і руху</a><a routerLink="/reports/geozone-vehicle-departure-arrival">По контрольним зонам</a><a routerLink="/reports/geozone-vehicle-stops">По зупинкам в контрольній зоні</a>
-  </nav>}
-  <main class="layout-main"><div class="legacy-breadcrumb"><a routerLink="/" aria-label="Головна"><span class="material-icons">home</span></a><span>/ Моніторинг</span></div><div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card monitoring">
+<div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card monitoring">
     <details class="map-actions"><summary aria-label="Дії карти">⋮</summary>    <div class="map-toolbar" (click)="closeActions($event)"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!located().length" (click)="fit()"><span class="ui-button-text">Показати всі</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!selected()" (click)="stopFollowing(); zoneHistoryOpen.set(false); historyOpen.set(true)"><span class="ui-button-text">Історія поїздок</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!selected()" (click)="historyOpen.set(false); zoneHistoryOpen.set(true)"><span class="ui-button-text">Історія геозон</span></button></div></details>
     @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
     @if (tileError()) { <p class="tile-message" role="status">Підкладка карти недоступна. Координати транспорту залишаються у списку.</p> }
@@ -41,8 +19,7 @@
         </details>        <div #map class="leaflet-map" role="region" aria-label="Карта транспорту"></div></div>@if (historyOpen() && selected() && historyMap()) { <app-history [vehicle]="selected()!" [map]="historyMap()!" (closed)="historyOpen.set(false)" (loadingStarted)="stopFollowing()" (accessLost)="refresh()" /> }@if (zoneHistoryOpen() && selected() && historyMap()) { <app-geozone-history [vehicle]="selected()!" [map]="historyMap()!" [zones]="geozones()" (closed)="zoneHistoryOpen.set(false)" (accessLost)="refresh()" /> }
     </div>
     @if (selected(); as vehicle) { <details class="position-details"><summary>Дані транспорту</summary><section class="position-card" aria-label="Остання позиція"><button class="close" aria-label="Закрити картку" (click)="selectedId.set(null)">×</button><h2>{{ vehicle.name }}</h2><p>Останній стан: <span [class]="color(vehicle)">{{ status(vehicle) }}</span> · Швидкість: {{ vehicle.speed ?? '—' }} км/год</p><p>Позиція: {{ timestamp(vehicle.latestPosTime) }}</p><p>Оновлення модуля: {{ timestamp(vehicle.moduleUpdateTime) }}</p><p>Координати: {{ hasPosition(vehicle) ? vehicle.latitude + ', ' + vehicle.longitude : 'відсутні або некоректні' }} · Напрямок: {{ vehicle.direction ?? '—' }}°</p><app-sensors [vehicleId]="vehicle.id" /></section></details> }
-  </section></div></div></div></main>
-</div></div>
+  </section></div></div></div>
 @if (vehicleMenu(); as menu) {
   <div id="vehicle-context-menu" class="ui-contextmenu ui-widget ui-widget-content ui-corner-all ui-shadow vehicle-context-menu" role="menu" aria-label="Дії з транспортом" [style.left.px]="menu.x" [style.top.px]="menu.y" (keydown)="vehicleMenuKey($event)" (contextmenu)="$event.preventDefault()">
     <ul class="ui-menu-list ui-helper-reset">

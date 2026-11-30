@@ -1,6 +1,6 @@
 import { Component, DestroyRef, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ActivatedRoute } from '@angular/router';
 import { firstValueFrom, Subject, takeUntil, timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth/auth.service';
@@ -10,14 +10,14 @@ interface Vehicle extends Item { licenseNo: string | null; brand: string | null;
 interface Row { vehicle: Vehicle; kind: string; begin: string; end: string; durationSeconds: number; distanceMeters: number; latitude: number; longitude: number; openStart: boolean; openEnd: boolean; location: string | null }
 interface Summary { vehicle: Vehicle; windowFrom: string; windowUntil: string; begin: string | null; end: string | null; beginLocation: string; endLocation: string; distanceMeters: number }
 interface Report { view: string; summary: Summary[]; from: string; to: string; rows: Row[]; totals: { vehicle: Vehicle; trips: number; stops: number; tripSeconds: number; stopSeconds: number; distanceMeters: number; points: number; invalidPoints: number; gaps: number; averageSpeed: number | null; maxSpeed: number | null }[] }
-@Component({ selector: 'app-trip-report', imports: [RouterLink], templateUrl: './trip-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
+@Component({ selector: 'app-trip-report', imports: [], templateUrl: './trip-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
 export class TripReportPage {
   readonly auth = inject(AuthService); private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
   readonly view = signal<string>(inject(ActivatedRoute).snapshot.data['view'] ?? 'combined');
   readonly title = computed(() => ({ daily: 'Добовий звіт по транспорту', summary: 'Зведений звіт по транспорту', stops: 'Звіт по стоянках', combined: 'Звіт по поїздках і стоянках' }[this.view()] ?? 'Звіт'));
   readonly isSummary = computed(() => ['daily', 'summary'].includes(this.view()));
   setView(value: string): void { this.clear(); this.view.set(value); if (value === 'daily') this.mode.set('day'); }
-  readonly menuOpen = signal(false); readonly vehicles = signal<Item[]>([]);
+ readonly vehicles = signal<Item[]>([]);
   readonly vehicleIds = signal<number[]>([]);
   readonly mode = signal<'day' | 'period'>('day'); readonly from = signal(this.today()); readonly to = signal(this.today());
   readonly busy = signal(false); readonly error = signal(''); readonly report = signal<Report | null>(null);

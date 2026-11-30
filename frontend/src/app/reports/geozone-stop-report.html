@@ -1,10 +1,4 @@
-<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
-  <header class="topbar clearfix"><div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div><div class="topbar-right">
-    <button id="menu-button" type="button" aria-label="Меню" (click)="menuOpen.set(!menuOpen())"><i></i></button>
-    <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button class="ui-button ui-widget" (click)="logout()">Вийти</button></div>
-  </div></header>
-  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/monitoring">Моніторинг</a><a routerLink="/geozones">Геозони</a><a routerLink="/reports/geozones">Звіти по геозонах</a><a routerLink="/reports/trips">Поїздки і стоянки</a><a routerLink="/reports/module-state">Стан GPS-модулів</a><a routerLink="/reports/geozone-stops">Стоянки в геозонах</a><a routerLink="/">Головна</a></nav> }
-  <main class="layout-main"><div class="layout-content"><section class="card">
+<div class="layout-content"><section class="card">
     <h1>Звіт по стоянках у геозонах</h1>
     <div class="report-controls">
       <aside aria-label="Вибір геозон"><h2>Геозони</h2><label><input type="checkbox" [checked]="zones().length > 0 && zoneIds().length === zones().length" (change)="all('zone', $any($event.target).checked)">Усі геозони</label>
@@ -34,5 +28,4 @@
       <h2>Підсумки по зонах</h2><div class="report-table"><table aria-label="Підсумки"><thead><tr><th>Геозона</th><th>Транспорт</th><th>Стоянки</th><th>Тривалість</th></tr></thead><tbody>@for (total of result.totals; track $index) { <tr><td>{{ total.zone.name }}</td><td>{{ total.vehicle.name }}</td><td>{{ total.stops }}</td><td>{{ duration(total.durationSeconds) }}</td></tr> }</tbody></table></div>
       <h2>Якість GPS</h2><div class="report-table"><table aria-label="Якість GPS"><thead><tr><th>Транспорт</th><th>GPS-позиції</th><th>Некоректні позиції</th><th>Розриви GPS</th></tr></thead><tbody>@for (q of result.quality; track q.vehicle.id) { <tr><td>{{ q.vehicle.name }}</td><td>{{ q.points }}</td><td>{{ q.invalidPoints }}</td><td>{{ q.gaps }}</td></tr> }</tbody></table></div>
     </section> }
-  </section></div></main>
-</div></div>
+  </section></div>

@@ -1,13 +1,4 @@
-<div class="layout-wrapper layout-compact"><div class="layout-container menu-layout-overlay">
-  <header class="topbar clearfix">
-    <div class="topbar-left"><a routerLink="/" class="logo" aria-label="VITEX TRACK NET"></a></div>
-    <div class="topbar-right">
-      <button id="menu-button" type="button" aria-label="Меню" [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())"><i></i></button>
-      <div class="account"><span>{{ auth.user()?.firstname }} {{ auth.user()?.lastname }}</span><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="logout()"><span class="ui-button-text">Вийти</span></button></div>
-    </div>
-  </header>
-  @if (menuOpen()) { <nav class="management-menu"><a routerLink="/catalogs">Довідники</a><a routerLink="/monitoring">Моніторинг</a><a routerLink="/geozones">Геозони</a><a routerLink="/reports/geozones">Звіти по геозонах</a><a routerLink="/reports/trips">Поїздки і стоянки</a><a routerLink="/reports/module-state">Стан GPS-модулів</a><a routerLink="/reports/geozone-stops">Стоянки в геозонах</a><a routerLink="/saved-routes">Маршрути</a><a routerLink="/vehicles">Керування транспортом</a><a routerLink="/modules">GPS-модулі</a><a routerLink="/users">Керування користувачами</a><a routerLink="/">Головна</a></nav> }
-  <main class="layout-main"><div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card card-w-title">
+<div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card card-w-title">
     <h1>Керування транспортом</h1>
     <div class="ui-tabview ui-widget ui-widget-content ui-corner-all ui-tabview-top">
       <div class="ui-tabview-nav ui-widget-header ui-corner-all" role="tablist" aria-label="Керування транспортом">
@@ -17,7 +8,7 @@
       <div class="ui-tabview-panels"><div class="ui-tabview-panel ui-widget-content" role="tabpanel" [id]="tab() === 'vehicles' ? 'vehicles-panel' : 'groups-panel'" [attr.aria-labelledby]="tab() === 'vehicles' ? 'vehicles-tab' : 'groups-tab'" [attr.aria-busy]="loading()">
         <div class="toolbar">
           @if (tab() === 'vehicles') {
-            <label class="search">Пошук<input type="search" class="ui-inputtext ui-widget ui-state-default ui-corner-all" placeholder="Введіть тег для пошуку" maxlength="200" [value]="search()" (input)="search.set($any($event.target).value)"></label>
+
             <label>Група<select aria-label="Група транспорту" class="ui-inputtext ui-widget" [disabled]="loading()" (change)="selectGroup($any($event.target).value === '' ? null : +$any($event.target).value)"><option value="" [selected]="groupId() === null">Усі доступні</option>@for (group of groups(); track group.id) { <option [value]="group.id" [selected]="groupId() === group.id">{{ group.name }}</option> }</select></label>
           }
           <button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button>
@@ -48,8 +39,7 @@
         }
       </div></div>
     </div>
-  </section></div></div></div></main>
-</div></div>
+  </section></div></div></div>
 <dialog #deleteDialog class="delete-dialog card" aria-labelledby="delete-title" (cancel)="cancelDelete($event)">
   <h2 id="delete-title">Підтвердження видалення</h2>
   @if (deletion(); as item) {

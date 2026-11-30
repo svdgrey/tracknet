@@ -1,7 +1,7 @@
 import { Component, inject, signal, DestroyRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth/auth.service';
@@ -13,7 +13,7 @@ interface Group { id: number; name: string; system: boolean; vehiclePattern: str
 interface Options { groups: Group[]; vehicleGroups: { id: number; name: string }[] }
 const emptyRights = (): Rights => ({ map: { view: false, edit: false, delete: false }, vehicles: { view: false, edit: false, delete: false }, users: { view: false, edit: false, delete: false } });
 
-@Component({ selector: 'app-users', imports: [FormsModule, RouterLink], templateUrl: './users.html', styleUrl: './users.scss' })
+@Component({ selector: 'app-users', imports: [FormsModule], templateUrl: './users.html', styleUrl: './users.scss' })
 export class UsersPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -25,7 +25,7 @@ export class UsersPage {
   readonly users = signal<User[]>([]);
   readonly options = signal<Options>({ groups: [], vehicleGroups: [] });
   readonly editor = this.route.snapshot.data['editor'] as 'user' | 'group' | undefined;
-  readonly menuOpen = signal(false);
+
   readonly modules = [{ key: 'map', label: 'Мапа' }, { key: 'vehicles', label: 'Транспорт' }, { key: 'users', label: 'Користувачі' }] as const;
   readonly actions = ['view', 'edit', 'delete'] as const;
   tab: 'users' | 'groups' = this.route.snapshot.queryParamMap.get('tab') === 'groups' ? 'groups' : 'users';

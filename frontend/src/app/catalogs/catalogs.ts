@@ -1,18 +1,18 @@
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 
 interface Catalog { id: number; name: string; locale: string; localizedName: string | null }
 interface Item { id: number; value: string; version: string }
-@Component({ selector: 'app-catalogs', imports: [RouterLink], templateUrl: './catalogs.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './catalogs.scss'] })
+@Component({ selector: 'app-catalogs', imports: [], templateUrl: './catalogs.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './catalogs.scss'] })
 export class CatalogsPage {
   private readonly route = inject(ActivatedRoute); private readonly router = inject(Router);
   readonly routeName = signal<string | null>(null);
   readonly auth = inject(AuthService); private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
-  readonly menuOpen = signal(false); readonly catalogs = signal<Catalog[]>([]); readonly catalog = signal(0); readonly rows = signal<Item[]>([]);
+ readonly catalogs = signal<Catalog[]>([]); readonly catalog = signal(0); readonly rows = signal<Item[]>([]);
   readonly selected = signal<Item | null>(null); readonly busy = signal(false); readonly loading = signal(false); readonly error = signal(''); readonly system = signal(false);
   readonly title = computed(() => { const c = this.catalogs().find(c => c.id === this.catalog()); return c?.localizedName || c?.name || 'Довідники'; });
   readonly canEdit = computed(() => this.system() && (this.auth.user()?.rights['vehicles'] as { edit?: boolean })?.edit === true);
