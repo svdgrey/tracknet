@@ -6,18 +6,18 @@
     <div class="ui-treenode-content">
       <button type="button" class="ui-tree-toggler pi pi-fw" [class.pi-caret-down]="expanded().has(node.key)" [class.pi-caret-right]="!expanded().has(node.key)" [attr.aria-label]="(expanded().has(node.key)?'Згорнути ':'Розгорнути ')+node.name" tabindex="-1" (click)="toggle(node.key)"></button>
       <button type="button" class="node-label ui-treenode-label ui-corner-all" [class.ui-state-highlight]="folderSelection()===node.key" [attr.data-node]="node.key" data-branch="true" [attr.data-parent]="parent" [attr.aria-label]="node.name" (click)="folderSelection.set(node.key)">
-        <span class="folder-name">{{node.name}}</span><span class="counters" [attr.aria-label]="'Лічильники '+node.name">
+        <span class="counters" [attr.aria-label]="'Лічильники '+node.name">
           <span class="count-box moving" title="Рухаються" aria-label="Рухаються">{{node.counts.moving}}</span><span class="count-box stopped" title="Стоять" aria-label="Стоять">{{node.counts.stopped}}</span><span class="count-box offline" title="Не в мережі" aria-label="Не в мережі">{{node.counts.offline}}</span><span class="count-box total" title="Усього" aria-label="Усього">{{node.counts.total}}</span>
-        </span>
+        </span><span class="folder-name">{{node.name}}</span>
       </button>
     </div>
     @if (expanded().has(node.key)) {
       <ul class="ui-treenode-children" role="group">
         @for (child of node.children; track child.key) {<ng-container *ngTemplateOutlet="branch;context:{$implicit:child,parent:node.key}" />}
         @for (vehicle of node.vehicles; track vehicle.id) {
-          <li class="ui-treenode ui-treenode-leaf vehicle-tree" role="treeitem" [attr.aria-label]="vehicle.displayName ?? vehicle.name" [attr.aria-selected]="selectedId()===vehicle.id && !folderSelection()">
+          <li class="ui-treenode ui-treenode-leaf vehicle-tree" role="treeitem" [attr.aria-label]="vehicle.displayName || vehicle.name || '[Без назви]'" [attr.aria-selected]="selectedId()===vehicle.id && !folderSelection()">
             <div class="ui-treenode-content"><span class="leaf-indent"></span><span [class]="'material-icons ui-'+color(vehicle)+'-treenode-icon'" aria-hidden="true">directions_car</span>
-              <button type="button" class="vehicle node-label ui-treenode-label ui-corner-all" [class.ui-state-highlight]="selectedId()===vehicle.id && !folderSelection()" [attr.data-node]="node.key+'-vehicle-'+vehicle.id" [attr.data-parent]="node.key" (click)="choose(vehicle.id)" (contextmenu)="open($event,vehicle.id)" (keydown)="open($event,vehicle.id)" aria-haspopup="menu">{{vehicle.displayName ?? vehicle.name}}</button>
+              <button type="button" class="vehicle node-label ui-treenode-label ui-corner-all" [class.ui-state-highlight]="selectedId()===vehicle.id && !folderSelection()" [attr.data-node]="node.key+'-vehicle-'+vehicle.id" [attr.data-parent]="node.key" (click)="choose(vehicle.id)" (contextmenu)="open($event,vehicle.id)" (keydown)="open($event,vehicle.id)" aria-haspopup="menu">{{vehicle.displayName || vehicle.name || '[Без назви]'}}</button>
             </div>
           </li>
         }

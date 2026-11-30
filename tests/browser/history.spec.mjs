@@ -1,3 +1,4 @@
+import { monitoringAction } from './monitoring-action.mjs';
 import { test, expect } from '@playwright/test';
 
 test('day and period history render tracks and trips, survive refresh and clear stale requests', async ({ page, context }) => {
@@ -15,13 +16,13 @@ test('day and period history render tracks and trips, survive refresh and clear 
   await page.goto('/monitoring');
   await page.getByRole('searchbox').fill(vehicle.name);
   await page.locator('.vehicle-tree button').click();
-  await page.getByRole('button', { name: 'Історія поїздок', exact: true }).click();
+  await monitoringAction(page, 'Історія поїздок');
   const panel = page.getByRole('region', { name: 'Історія поїздок', exact: true });
   await panel.getByLabel('Дата', { exact: true }).fill('15.12.2001');
   await expect(panel.locator('.trip')).toHaveCount(2);
   await expect(page.locator('.history-track')).toHaveCount(1);
-  await page.getByRole('button', { name: 'Оновити', exact: true }).click();
-  await expect(page.getByRole('button', { name: 'Оновити', exact: true })).toBeEnabled();
+  await monitoringAction(page, 'Оновити');
+  await expect(page.getByRole('button',{name:'Оновити',exact:true,includeHidden:true})).toBeEnabled();
   await expect(panel.locator('.trip')).toHaveCount(2);
   await panel.getByLabel('Поїздка 1', { exact: true }).uncheck();
   await expect(page.locator('.history-track')).toHaveCount(1);
@@ -52,7 +53,7 @@ test('day and period history render tracks and trips, survive refresh and clear 
   await expect(panel).toHaveCount(0);
   await expect(page.locator('.history-track')).toHaveCount(0);
   await page.unroute('**/api/monitoring/vehicles/*/history?*');
-  await page.getByRole('button', { name: 'Історія поїздок', exact: true }).click();
+  await monitoringAction(page, 'Історія поїздок');
   await panel.getByLabel('Дата', { exact: true }).fill('16.12.2001');
   await expect(panel.locator('.trip')).toHaveCount(1);
   await page.getByRole('button', { name: 'Увесь транспорт', exact: false }).click();

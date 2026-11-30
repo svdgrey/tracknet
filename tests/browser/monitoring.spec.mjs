@@ -1,3 +1,4 @@
+import { monitoringAction } from './monitoring-action.mjs';
 import { test, expect } from '@playwright/test';
 
 test('monitoring shows visible positions, filters groups, escapes names and clears revoked data', async ({ page, context }) => {
@@ -12,7 +13,7 @@ test('monitoring shows visible positions, filters groups, escapes names and clea
   const snapshot = await (await context.request.get('/api/monitoring')).json();
   const valid = v => v.latitude !== null && v.longitude !== null && Math.abs(v.latitude) <= 90 && Math.abs(v.longitude) <= 180;
   await page.getByRole('link', { name: 'Моніторинг', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Моніторинг', exact: true })).toBeVisible();
+  await expect(page.locator('.legacy-breadcrumb')).toBeVisible();
   await expect(page.locator('.leaflet-marker-icon')).toHaveCount(snapshot.vehicles.filter(valid).length);
   await expect(page.getByRole('listitem')).toHaveCount(snapshot.vehicles.length);
   await expect(page.locator('.leaflet-control-attribution')).toContainText('OpenStreetMap');
@@ -25,7 +26,7 @@ test('monitoring shows visible positions, filters groups, escapes names and clea
   const vehicle = snapshot.vehicles.find(v => v.id === Number(process.env.TRACKNET_EDIT_VEHICLE_ID));
   await page.getByRole('searchbox').fill(vehicle.name);
   await expect(page.getByRole('listitem')).toHaveCount(1);
-  await page.locator('.vehicle-tree button').click();
+  await page.locator('.vehicle-tree button').click(); await page.locator('.position-details>summary').click();
   await expect(page.getByRole('region', { name: 'Остання позиція' })).toContainText('50, 30');
   await expect(page.locator('.leaflet-popup-content')).toContainText(vehicle.name);
   await page.screenshot({ path: '.local/screenshots/monitoring-desktop.png', fullPage: true });
@@ -39,7 +40,7 @@ test('monitoring shows visible positions, filters groups, escapes names and clea
   ] };
   await page.route('**/api/monitoring', route => route.fulfill({ json: malformed }));
   await page.getByRole('searchbox').fill('');
-  await page.getByRole('button', { name: 'Оновити', exact: true }).click();
+  await monitoringAction(page, 'Оновити');
   await expect(page.getByRole('listitem')).toHaveCount(3);
   await expect(page.locator('.leaflet-marker-icon')).toHaveCount(1);
   await page.locator('.vehicle-tree button').filter({ hasText: '<img src=x' }).click();
@@ -48,7 +49,7 @@ test('monitoring shows visible positions, filters groups, escapes names and clea
   expect(await page.evaluate(() => window.badName)).toBeUndefined();
   await page.unroute('**/api/monitoring');
   await page.route('**/api/monitoring', route => route.fulfill({ status: 403, json: {} }));
-  await page.getByRole('button', { name: 'Оновити', exact: true }).click();
+  await monitoringAction(page, 'Оновити');
   await expect(page.getByRole('alert')).toHaveText('Недостатньо прав для перегляду карти.');
   await expect(page.locator('.leaflet-marker-icon')).toHaveCount(0);
   await expect(page.locator('.leaflet-popup-content')).toHaveCount(0);

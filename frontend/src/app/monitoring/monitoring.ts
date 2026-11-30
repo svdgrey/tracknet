@@ -18,7 +18,7 @@ interface Vehicle { id: number; name: string; licenseNo: string | null; latitude
 interface Geozone { id: number; name: string; shapes: string | null }
 interface Snapshot { vehicles: Vehicle[]; groups: { id: number; name: string }[]; memberships: { vehicleId: number; groupId: number }[]; geozones?: Geozone[] }
 
-@Component({ selector: 'app-monitoring', imports: [RouterLink, HistoryPanel, GeozoneHistoryPanel, SensorsPanel, TransportTree], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss'] })
+@Component({ selector: 'app-monitoring', imports: [RouterLink, HistoryPanel, GeozoneHistoryPanel, SensorsPanel, TransportTree], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss', './monitoring-shell.scss'] })
 export class MonitoringPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -27,6 +27,10 @@ export class MonitoringPage {
   private readonly canvas = viewChild.required<ElementRef<HTMLDivElement>>('map');
   private readonly transportTree = viewChild(TransportTree);
   readonly menuOpen = signal(false);
+  readonly reportsOpen=signal(false);readonly profileOpen=signal(false);
+  readonly initials=computed(()=>[this.auth.user()?.firstname,this.auth.user()?.lastname].filter(Boolean).map(name=>name!.trim()[0] ?? '').join('').toUpperCase() || '?');
+  closeActions(event:Event):void {if((event.target as HTMLElement).closest('button'))(event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');}
+  canView(section:string):boolean {return (this.auth.user()?.rights[section] as {view?:boolean}|undefined)?.view===true;}
   readonly loading = signal(false);
   readonly error = signal('');
   readonly tileError = signal(false);

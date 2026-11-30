@@ -16,7 +16,7 @@ test('fuel calibration edits points, refreshes litres, handles conflict and stay
     return r.fulfill({json:card});
   });
   await page.route('**/api/monitoring/vehicles/1/sensors', r => r.fulfill({json:{time:'2024-06-24T12:00:00',profile:'Teltonika',sensors:[{id:201,name:'Пальне',display:card.curves.length?'30':'Немає профілю',unit:card.curves.length?'л':'',status:card.curves.length?'ok':'unknown',raw:'01F4'}]}}));
-  await page.goto('/monitoring'); await page.locator('.vehicle-tree button').click();
+  await page.goto('/monitoring'); await page.locator('.vehicle-tree button').click(); await page.locator('.position-details>summary').click();
   await page.getByRole('button',{name:'Калібрування пального',exact:true}).click();
   const editor=page.locator('app-fuel-calibration');
   await editor.getByRole('button',{name:'Додати датчик',exact:true}).click();

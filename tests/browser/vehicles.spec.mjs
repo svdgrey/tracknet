@@ -1,3 +1,4 @@
+import { monitoringAction } from './monitoring-action.mjs';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -51,7 +52,7 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     await page.getByRole('button', { name: 'Переглянути транспорт' }).click();
     await expect(page.getByRole('table', { name: 'Транспорт', exact: true }).locator('tbody tr')).toHaveCount(expected.length);
     await expect(page.getByRole('combobox', { name: 'Група транспорту' })).toHaveValue(String(visibleGroup.id));
-    await page.getByRole('button', { name: 'Оновити', exact: true }).click();
+    await monitoringAction(page, 'Оновити');
     await expect(page.getByRole('table', { name: 'Транспорт', exact: true }).locator('tbody tr')).toHaveCount(expected.length);
     await expect(page.getByRole('combobox', { name: 'Група транспорту' })).toHaveValue(String(visibleGroup.id));
     await page.setViewportSize({ width: 375, height: 812 });
@@ -113,7 +114,7 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     expect((await member.request.put(`/api/vehicles/${expected[0].id}`, { data: { data: editable.data, version: editable.version }, headers: editHeaders })).status()).toBe(403);
     rights.vehicles.view = false;
     await mutate('PUT', `groups/${groupId}`, { name, vehiclePattern: '', rights });
-    await memberPage.getByRole('button', { name: 'Оновити', exact: true }).click();
+    await memberPage.getByRole('button',{name:'Оновити',exact:true,includeHidden:true}).click();
     await expect(memberPage.getByRole('alert')).toHaveText('Недостатньо прав для перегляду транспорту.');
     await expect(memberPage.getByRole('table')).toHaveCount(0);
     expect((await member.request.get(`/api/vehicles/${expected[0].id}`)).status()).toBe(403);

@@ -1,3 +1,4 @@
+import { monitoringAction } from './monitoring-action.mjs';
 import { test, expect } from '@playwright/test';
 
 test('legacy ruler measures, finishes, clears and disappears on map access loss', async ({page}) => {
@@ -30,7 +31,7 @@ test('legacy ruler measures, finishes, clears and disappears on map access loss'
   expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.screenshot({path:'.local/screenshots/ruler-mobile.png',fullPage:true});
   await ruler.click();revoked=true;
-  await page.getByRole('button',{name:'Оновити',exact:true}).click();
+  await monitoringAction(page, 'Оновити');
   await expect(ruler).toHaveCount(0);await expect(page.locator('.leaflet-measure-tooltip')).toHaveCount(0);
   await expect(map).not.toHaveCSS('cursor','crosshair');
 });

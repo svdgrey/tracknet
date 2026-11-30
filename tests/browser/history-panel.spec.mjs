@@ -1,3 +1,4 @@
+import { monitoringAction } from './monitoring-action.mjs';
 import {test,expect} from '@playwright/test';
 const points=[{time:'2026-11-28T10:00:00',latitude:50.45,longitude:30.52,speed:20},{time:'2026-11-28T10:10:00',latitude:50.46,longitude:30.53,speed:0}];
 const result={pointCount:2,invalidPointCount:0,gapCount:0,distanceMeters:1000,tracks:[points],trips:[{id:1,begin:points[0].time,end:points[1].time,endedWithStop:true,stopBeforeSeconds:120,durationSeconds:600,distanceMeters:1000,points}]};
@@ -10,7 +11,7 @@ async function setup(page) {
   await page.route('**/api/monitoring/vehicles/1/address',r=>r.fulfill({json:{latitude:50.45,longitude:30.52,address:null}}));
   await page.route('**/api/monitoring/vehicles/1/history/address?*',r=>r.fulfill({json:{address:new URL(r.request().url()).searchParams.get('time')===points[0].time?'Початкова адреса':'Кінцева адреса'}}));
   await page.route('**/api/monitoring/vehicles/1/history?*',r=>{state.calls.push(new URL(r.request().url()).searchParams.toString());return r.fulfill(state.denied?{status:403,json:{}}:{json:result});});
-  await page.goto('/monitoring');await page.locator('.vehicle-tree button').click();await page.getByRole('button',{name:'Історія поїздок',exact:true}).click();
+  await page.goto('/monitoring');await page.locator('.vehicle-tree button').click();await monitoringAction(page, 'Історія поїздок');
   await expect(page.locator('app-history .trip')).toHaveCount(1);await expect(page.locator('.event-text')).toHaveText(['Кінцева адреса','Початкова адреса']);return state;
 }
 test('legacy overlay and tabs auto-load independent dates; per-day selection and closing clear tracks',async({page})=>{
@@ -30,7 +31,7 @@ test('resize with pointer and keyboard, mobile bounds, and access revocation',as
   const state=await setup(page),panel=page.locator('app-history'),handle=panel.getByRole('separator');
   const box=await handle.boundingBox();await page.mouse.move(box.x+2,box.y+100);await page.mouse.down();await page.mouse.move(box.x-98,box.y+100,{steps:5});await page.mouse.up();
   await expect(panel).toHaveCSS('width','530px');await handle.press('ArrowRight');await expect(panel).toHaveCSS('width','510px');
-  await page.setViewportSize({width:375,height:812});await expect(panel).toHaveCSS('width','375px');expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await page.setViewportSize({width:375,height:812});await expect(panel).toHaveCSS('width','327px');expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.screenshot({path:'.local/screenshots/history-panel-mobile.png'});
   state.denied=true;await panel.getByRole('tab',{name:'Период',exact:true}).click();await expect(panel).toHaveCount(0);await expect(page.locator('.history-track')).toHaveCount(0);
 });

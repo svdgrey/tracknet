@@ -1,3 +1,4 @@
+import { monitoringAction } from './monitoring-action.mjs';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -23,14 +24,14 @@ test('geozone history counts day and period transitions, preserves refresh and c
     expect(day.events[0].previousTime).toBe('2001-12-15T00:00:00'); expect(day.events[0].time).toBe('2001-12-15T00:01:00');
     expect((await context.request.get(`/api/monitoring/vehicles/${id}/geozone-history?from=2001-12-15&to=2001-12-15&zoneId=2147483647`)).status()).toBe(404);
     await page.goto('/monitoring'); await page.getByRole('searchbox').fill(vehicle.name); await page.locator('.vehicle-tree button').click();
-    await page.getByRole('button', { name: 'Історія геозон', exact: true }).click();
+    await monitoringAction(page, 'Історія геозон');
     const panel = page.getByRole('region', { name: 'Історія геозон', exact: true });
     await panel.getByLabel('Дата', { exact: true }).fill('2001-12-15'); await panel.getByLabel('Геозона', { exact: true }).selectOption(String(zone), { timeout: 5000 });
     const show = panel.getByRole('button', { name: 'Показати історію геозон', exact: true });
     await show.click(); await expect(panel.locator('.summary')).toContainText('В’їзди: 1 · Виїзди: 1');
     await expect(panel.locator('.zone-event')).toHaveCount(2); await panel.locator('.zone-event').last().click();
     await expect(page.locator('.geozone-history-event')).toHaveCount(1); await expect(page.locator('.leaflet-popup')).toContainText(name);
-    await page.getByRole('button', { name: 'Оновити', exact: true }).click(); await expect(page.getByRole('button', { name: 'Оновити', exact: true })).toBeEnabled();
+    await monitoringAction(page, 'Оновити'); await expect(page.getByRole('button',{name:'Оновити',exact:true,includeHidden:true})).toBeEnabled();
     await expect(panel.locator('.summary')).toContainText('В’їзди: 1');
     await panel.getByRole('tab', { name: 'Період', exact: true }).click(); await expect(page.locator('.geozone-history-event')).toHaveCount(0);
     await panel.getByLabel('По', { exact: true }).fill('2001-12-16'); await show.click();
@@ -52,7 +53,7 @@ test('geozone history counts day and period transitions, preserves refresh and c
     await page.unroute('**/api/monitoring/vehicles/*/geozone-history?*'); await show.click();
     await expect(panel.locator('.summary')).toContainText('В’їзди: 1 · Виїзди: 0'); await panel.locator('.zone-event').click();
     await page.route('**/api/monitoring', route => route.fulfill({ status: 403 }));
-    await page.getByRole('button', { name: 'Оновити', exact: true }).click();
+    await monitoringAction(page, 'Оновити');
     await expect(panel).toHaveCount(0); await expect(page.locator('.geozone-history-event')).toHaveCount(0);
   } finally {
     if (zone) {

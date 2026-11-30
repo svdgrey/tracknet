@@ -1,3 +1,4 @@
+import { monitoringAction } from './monitoring-action.mjs';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 
@@ -11,8 +12,8 @@ test('monitoring geozones toggle, refresh edits and deletion, isolate invalid ge
   }
   async function refresh() {
     const response = page.waitForResponse(r => r.url().endsWith('/api/monitoring'));
-    await page.getByRole('button', { name: 'Оновити', exact: true }).click(); await response;
-    await expect(page.getByRole('button', { name: 'Оновити', exact: true })).toBeEnabled();
+    await monitoringAction(page, 'Оновити'); await response;
+    await expect(page.getByRole('button',{name:'Оновити',exact:true,includeHidden:true})).toBeEnabled();
   }
   await page.route('https://tile.openstreetmap.org/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#ecebe7"/></svg>' }));
   await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/');

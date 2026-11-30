@@ -26,10 +26,10 @@
         @if (loading()) { <p role="status">Завантаження…</p> }
         @if (!loading() && !error()) {
           @if (tab() === 'vehicles') {
-            <div class="ui-datatable ui-widget"><div class="table-scroll" tabindex="0" role="region" aria-label="Список транспорту">
+            <div class="ui-datatable ui-widget"><div class="table-scroll vehicles-scroll" tabindex="0" role="region" aria-label="Список транспорту">
               <table class="vehicles-table" aria-label="Транспорт"><thead class="ui-datatable-thead"><tr>
                 @for (column of columns; track column.key) { <th scope="col" [attr.aria-sort]="sortColumn() === column.key ? (descending() ? 'descending' : 'ascending') : 'none'"><button (click)="sort(column.key)">{{ column.label }} @if (sortColumn() === column.key) { <span aria-hidden="true">{{ descending() ? '▾' : '▴' }}</span> }</button></th> }
-              </tr></thead><tbody class="ui-datatable-data ui-widget-content">
+              </tr></thead><tbody class="ui-datatable-data ui-widget-content vehicle-rows" tabindex="0" aria-label="Прокрутка рядків транспорту">
                 @for (row of filteredVehicles(); track row.id) { <tr tabindex="0" [class.ui-state-highlight]="selectedVehicle() === row.id" [attr.aria-selected]="selectedVehicle() === row.id" (click)="selectedVehicle.set(row.id)" (keydown.enter)="selectedVehicle.set(row.id)" (keydown.space)="$event.preventDefault(); selectedVehicle.set(row.id)">
                   @for (column of columns; track column.key) { <td>{{ row[column.key] ?? '—' }}</td> }
                 </tr> } @empty { <tr><td colspan="8">{{ search().trim() ? 'За вашим запитом нічого не знайдено.' : 'Немає доступного транспорту.' }}</td></tr> }

@@ -1,3 +1,4 @@
+import { monitoringAction } from './monitoring-action.mjs';
 import {test,expect} from '@playwright/test';
 async function setup(page) {
   const state={vehicle:{id:1,name:'Авто',displayName:'AA1234 <b>Тест</b>',latitude:50.45,longitude:30.52,speed:12,moduleState:true,latestPosTime:'2026-11-28T10:20:30',imageId:1,imageViewId:10,direction:0},denied:false};
@@ -19,21 +20,21 @@ test('legacy content, photo, draggable red connector and persistent updates',asy
   await expect(page.locator('.vehicle-window-line')).toHaveCount(1);await expect(popup.locator('.leaflet-popup-tip-container')).toBeHidden();
   const before=await popup.boundingBox(),line=await page.locator('.vehicle-window-line').getAttribute('d');
   state.vehicle={...state.vehicle,latitude:50.4505,longitude:30.5205,speed:0,latestPosTime:'2026-11-28T10:21:30'};
-  await page.getByRole('button',{name:'Оновити',exact:true}).click();await expect(popup).toContainText('Стоит');await expect(popup).toContainText('10:21:30');
+  await monitoringAction(page, 'Оновити');await expect(popup).toContainText('Стоит');await expect(popup).toContainText('10:21:30');
   const after=await popup.boundingBox();expect(Math.abs(after.x-before.x)).toBeLessThan(3);expect(Math.abs(after.y-before.y)).toBeLessThan(3);
   await expect(page.locator('.vehicle-window-line')).not.toHaveAttribute('d',line);
   await page.screenshot({path:'.local/screenshots/vehicle-window.png'});
   await popup.locator('.leaflet-popup-close-button').click();await expect(page.locator('.vehicle-window-line')).toHaveCount(0);
   await page.locator('.leaflet-marker-icon').click();await expect(popup).toBeVisible();await expect(popup.locator('.leaflet-popup-tip-container')).toBeVisible();
-  state.denied=true;await page.getByRole('button',{name:'Оновити',exact:true}).click();await expect(popup).toHaveCount(0);await expect(page.locator('.vehicle-window-line')).toHaveCount(0);
+  state.denied=true;await monitoringAction(page, 'Оновити');await expect(popup).toHaveCount(0);await expect(page.locator('.vehicle-window-line')).toHaveCount(0);
 });
 test('late address responses cannot reopen a closed window; mobile width and denied detail',async({page})=>{
   await page.setViewportSize({width:375,height:812});await setup(page);const popup=page.locator('.vehicle-map-window');
   await expect(popup).toContainText('Київ');expect((await popup.boundingBox()).width).toBeLessThanOrEqual((await page.getByRole('region',{name:'Карта транспорту'}).boundingBox()).width);
   await expect.poll(async()=>{const p=await popup.boundingBox(),m=await page.getByRole('region',{name:'Карта транспорту'}).boundingBox();return p.y>=m.y && p.y+p.height<=m.y+m.height;}).toBe(true);
-  await page.screenshot({path:'.local/screenshots/vehicle-window-mobile.png'});
-  await popup.locator('.leaflet-popup-close-button').click();let release,started;const wait=new Promise(r=>release=r),sent=new Promise(r=>started=r);
-  await page.route('**/api/monitoring/vehicles/1/address',async r=>{started();await wait;await r.fulfill({json:{latitude:50.45,longitude:30.52,address:'Late'}}).catch(()=>{});});
-  await page.locator('.leaflet-marker-icon').click();await sent;await popup.locator('.leaflet-popup-close-button').click();release();await expect(popup).toHaveCount(0);
+  await page.screenshot({path:'.local/screenshots/vehicle-window-mobile.png',timeout:5000});
+  await popup.locator('.leaflet-popup-close-button').click();let release,startedRequest=false;const wait=new Promise(r=>release=r);
+  await page.route('**/api/monitoring/vehicles/1/address',async r=>{startedRequest=true;await wait;await r.fulfill({json:{latitude:50.45,longitude:30.52,address:'Late'}}).catch(()=>{});});
+  await page.locator('.leaflet-marker-icon').click();await expect.poll(()=>!!startedRequest).toBe(true);await popup.locator('.leaflet-popup-close-button').click();release();await expect(popup).toHaveCount(0);
   await page.route('**/api/monitoring/vehicles/1/address',r=>r.fulfill({status:404,json:{}}));await page.locator('.leaflet-marker-icon').click();await expect(page.getByRole('alert')).toContainText('Транспорт більше недоступний');await expect(popup).toHaveCount(0);
 });

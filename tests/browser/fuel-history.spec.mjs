@@ -19,7 +19,7 @@ test('fuel graph supports day, period, gaps, exact values and revocation', async
       {time:'2024-06-24T12:10:00',litres:0,status:'ok'}
     ]}});
   });
-  await page.goto('/monitoring');await page.locator('.vehicle-tree button').click();
+  await page.goto('/monitoring');await page.locator('.vehicle-tree button').click(); await page.locator('.position-details>summary').click();
   await expect(page.locator('app-sensors')).toContainText('Teltonika');
   await page.getByRole('button',{name:'Графік пального',exact:true}).click();
   const chart=page.locator('app-fuel-history');

@@ -4,8 +4,9 @@
 .ui-treenode-content { display:flex; align-items:flex-start; }
 button { font:inherit; border:0; background:transparent; cursor:pointer; color:inherit; text-align:left; }
 .ui-tree-toggler,.leaf-indent { flex:0 0 1.5em; width:1.5em; height:1.5em; }
-.node-label { min-width:0; white-space:normal; overflow-wrap:anywhere; }
-.folder-name,.counters { display:block; }
+.node-label { min-width:0; white-space:nowrap; }
+.node-label[data-branch] { display:flex;align-items:center;white-space:nowrap; }
+.folder-name,.counters { display:inline-flex;flex-shrink:0; }
 .counters::after { content:'';display:block;clear:both; }
 // enterprise.component.css: preserve the four legacy counter colours and spacing.
 .count-box { color:white; padding-left:2px; padding-right:2px; float:left; margin-bottom:2px; margin-right:1px; overflow:hidden; }
