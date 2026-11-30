@@ -6,7 +6,7 @@ using TrackNet.Data.Entities;
 namespace TrackNet.Api.Vehicles;
 
 public sealed record VehicleRow(int Id, string Name, string? Module, string? Type, string? Brand,
-    string? LicenseNo, string? Motorcade, string? Dept, string? Area);
+    string? LicenseNo, string? Motorcade, string? Dept, string? Area, string? Vincode, string? DriverFullname, string? DriverPhone);
 public sealed record VehicleGroupRow(int Id, string Name);
 
 public sealed class VehicleReader(TrackNetDbContext db)
@@ -33,7 +33,7 @@ public sealed class VehicleReader(TrackNetDbContext db)
     private static readonly Expression<Func<Vehicle, VehicleRow>> Projection = v => new(v.Id, v.Name,
         v.Module == null ? null : v.Module.SerialNo, v.Type == null ? null : v.Type.Value,
         v.Brand == null ? null : v.Brand.Value, v.LicenseNo, v.Motorcade == null ? null : v.Motorcade.Value,
-        v.Dept == null ? null : v.Dept.Value, v.Area == null ? null : v.Area.Value);
+        v.Dept == null ? null : v.Dept.Value, v.Area == null ? null : v.Area.Value, v.Vincode, v.DriverFullname, v.DriverPhone);
 
     public Task<VehicleRow[]> List(int userId, int? groupId, CancellationToken ct)
     {

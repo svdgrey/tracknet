@@ -27,7 +27,7 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     await login(page, process.env.TRACKNET_LOGIN_USERNAME, process.env.TRACKNET_LOGIN_PASSWORD);
     const all = await (await context.request.get('/api/vehicles')).json();
     expect(all.length).toBeGreaterThan(1);
-    expect(Object.keys(all[0]).sort()).toEqual(['id', 'name', 'module', 'type', 'brand', 'licenseNo', 'motorcade', 'dept', 'area'].sort());
+    expect(Object.keys(all[0]).sort()).toEqual(['id', 'name', 'module', 'type', 'brand', 'licenseNo', 'motorcade', 'dept', 'area', 'vincode', 'driverFullname', 'driverPhone'].sort());
     const groups = await (await context.request.get('/api/vehicle-groups')).json();
     let visibleGroup, expected;
     for (const group of groups) {

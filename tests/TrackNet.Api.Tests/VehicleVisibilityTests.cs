@@ -42,6 +42,12 @@ public sealed class VehicleVisibilityTests
         await db.Database.ExecuteSqlAsync($"INSERT INTO public.vehicle_group_link (group_id,vehicle_id) VALUES ({hidden.Id},{vehicles[1]}),({hidden.Id},{vehicles[2]})");
         await db.Database.ExecuteSqlAsync($"INSERT INTO public.vehicle_group_visibility (user_id,vehicle_group_id) VALUES ({actor.Id},{empty.Id})");
         Assert.Equal(vehicles.Take(2).Order(), (await reader.List(actor.Id, null, default)).Select(v => v.Id).Order());
+        var expectedSearch = await db.Vehicles.AsNoTracking().Where(v=>v.Id==vehicles[0]).SingleAsync();
+        var searchRow = (await reader.List(actor.Id, visible.Id, default)).Single();
+        Assert.Equal(expectedSearch.Vincode, searchRow.Vincode);
+        Assert.Equal(expectedSearch.DriverFullname, searchRow.DriverFullname);
+        Assert.Equal(expectedSearch.DriverPhone, searchRow.DriverPhone);
+
         Assert.Equal(new[] { visible.Id, empty.Id }.Order(), (await reader.Groups(actor.Id, default)).Select(g => g.Id).Order());
         Assert.Single(await reader.List(actor.Id, visible.Id, default));
         Assert.Empty(await reader.List(actor.Id, empty.Id, default));

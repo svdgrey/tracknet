@@ -7,10 +7,11 @@ import { AuthService } from '../auth/auth.service';
 
 interface VehicleRow {
   id: number; name: string; module: string | null; type: string | null; brand: string | null;
+  vincode: string | null; driverFullname: string | null; driverPhone: string | null;
   licenseNo: string | null; motorcade: string | null; dept: string | null; area: string | null;
 }
 interface VehicleGroup { id: number; name: string }
-type Column = Exclude<keyof VehicleRow, 'id'>;
+type Column = Exclude<keyof VehicleRow, 'id' | 'vincode' | 'driverFullname' | 'driverPhone'>;
 
 @Component({ selector: 'app-vehicles', imports: [RouterLink], templateUrl: './vehicles.html', styleUrl: './vehicles.scss' })
 export class VehiclesPage {
@@ -46,8 +47,8 @@ export class VehiclesPage {
   readonly filteredVehicles = computed(() => {
     const terms = this.search().trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     const key = this.sortColumn(), order = this.descending() ? -1 : 1;
-    return this.vehicles().filter(row => terms.every(term => this.columns.some(column =>
-      (row[column.key] ?? '').toLocaleLowerCase().includes(term))))
+    return this.vehicles().filter(row => terms.every(term => [...this.columns.map(column=>row[column.key]),row.vincode,row.driverFullname,row.driverPhone].some(value =>
+      (value ?? '').toLocaleLowerCase().includes(term))))
       .sort((a, b) => ((a[key] ?? '').localeCompare(b[key] ?? '', 'uk', { numeric: true }) || a.id - b.id) * order);
   });
   readonly sortedGroups = computed(() => [...this.groups()].sort((a, b) =>
