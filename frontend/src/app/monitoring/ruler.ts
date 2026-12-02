@@ -21,7 +21,10 @@ export class RulerControl extends L.Control {
     this.currentMap=map;
     const container=L.DomUtil.create('div','leaflet-control-zoom leaflet-bar leaflet-control');
     const button=L.DomUtil.create('a','leaflet-control-measure leaflet-bar-part leaflet-bar-part-top-and-bottom',container);
-    button.href='#'; button.textContent='⇢'; button.title='Рулетка'; button.setAttribute('role','button'); button.setAttribute('aria-label','Рулетка'); button.setAttribute('aria-pressed','false');
+    button.href='#'; button.title='Рулетка — вимірювання відстані';
+    const icon=document.createElementNS('http://www.w3.org/2000/svg','svg');icon.setAttribute('viewBox','0 0 24 24');icon.setAttribute('width','20');icon.setAttribute('height','20');icon.setAttribute('aria-hidden','true');
+    const shape=document.createElementNS('http://www.w3.org/2000/svg','path');shape.setAttribute('d','M3 16 16 3l5 5L8 21z M13 6l3 3 M10 9l2 2 M7 12l3 3 M4 15l2 2');shape.setAttribute('fill','none');shape.setAttribute('stroke','currentColor');shape.setAttribute('stroke-width','1.7');shape.setAttribute('stroke-linejoin','round');icon.append(shape);button.append(icon);
+    button.setAttribute('role','button'); button.setAttribute('aria-label','Рулетка'); button.setAttribute('aria-pressed','false');
     this.button=button;
     L.DomEvent.disableClickPropagation(container); L.DomEvent.disableScrollPropagation(container);
     L.DomEvent.on(button,'click',this.toggle,this);

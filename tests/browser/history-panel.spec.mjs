@@ -141,3 +141,13 @@ test('clock toggle hides time, uses whole days and persists across tabs and relo
  await toggle.click();await page.reload();await page.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();await page.locator('app-transport-tree .vehicle').click();await monitoringAction(page,'Історія поїздок');await expect(toggle).toHaveAttribute('aria-pressed','false');
  await toggle.click();await expect.poll(()=>page.evaluate(()=>localStorage.getItem('tracknet.monitoring.historyTimeEnabled'))).toBe('true');
 });
+
+test('clock toggle displays hours and minutes inside date and period fields',async({page})=>{
+ await setup(page);const panel=page.locator('app-history'),toggle=panel.getByRole('button',{name:'Ураховувати час',exact:true});
+ await expect(panel.getByRole('combobox',{name:'Дата',exact:true})).toHaveValue('28.11.2026 00:00');
+ await panel.getByRole('button',{name:'Відкрити календар'}).click();await page.getByLabel('Час початку',{exact:true}).fill('08:15');await page.keyboard.press('Escape');await expect(panel.getByRole('combobox',{name:'Дата',exact:true})).toHaveValue('28.11.2026 08:15');
+ await toggle.click();await expect(panel.getByRole('combobox',{name:'Дата',exact:true})).toHaveValue('28.11.2026');
+ await panel.getByRole('tab',{name:'Период',exact:true}).click();await toggle.click();await expect(panel.getByRole('combobox',{name:'Період',exact:true})).toHaveValue('21.11.2026 00:00 - 28.11.2026 23:59');
+ await panel.getByRole('button',{name:'Відкрити календар'}).click();await page.getByLabel('Час кінця',{exact:true}).fill('18:45');await page.keyboard.press('Escape');await expect(panel.getByRole('combobox',{name:'Період',exact:true})).toHaveValue('21.11.2026 00:00 - 28.11.2026 18:45');
+ await toggle.click();await expect(panel.getByRole('combobox',{name:'Період',exact:true})).toHaveValue('21.11.2026 - 28.11.2026');
+});

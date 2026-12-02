@@ -10,3 +10,6 @@ app-vehicle-select .p-select,app-history-calendar .p-datepicker{width:100%;}
 app-vehicle-editor textarea.p-textarea{box-sizing:content-box;width:calc(100% - 2 * var(--p-textarea-padding-x) - 2px);}
 
 app-history-calendar .p-datepicker{display:flex;width:100%;}app-history-calendar .p-datepicker-input{flex:1;width:0;min-width:0;}
+
+// History uses explicit start/end time fields in the calendar footer.
+.history-date-popup .p-datepicker-time-picker{display:none;}

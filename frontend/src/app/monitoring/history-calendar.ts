@@ -7,7 +7,12 @@ export class HistoryCalendar {
  readonly timeEnabled=input(true);readonly timeEnabledChange=output<boolean>();
  readonly startTime=input('00:00');readonly endTime=input('23:59');readonly timeChanged=output<{start:string;end:string}>();
  readonly range=input(false);readonly from=input('');readonly to=input('');readonly changed=output<{from:string;to:string}>();
- readonly dates=computed(()=>this.range()?[localDate(this.from()),localDate(this.to())]:localDate(this.from()));
+ private withTime(value:string,time:string):Date|null {
+  const date=localDate(value);
+  if(this.timeEnabled()&&date&&/^([01]\d|2[0-3]):[0-5]\d$/.test(time)){const [hours,minutes]=time.split(':').map(Number);date.setHours(hours,minutes);}
+  return date;
+ }
+ readonly dates=computed(()=>this.range()?[this.withTime(this.from(),this.startTime()),this.withTime(this.to(),this.endTime())]:this.withTime(this.from(),this.startTime()));
  changeTime(start:string,end:string):void{this.timeChanged.emit({start,end});}
  select(value:Date|Date[]|null):void{
   if(!value){this.changed.emit({from:'',to:''});return;}

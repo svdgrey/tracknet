@@ -1,6 +1,6 @@
 <div class="calendar-controls">
 <p-datepicker [ngModel]="dates()" (ngModelChange)="select($event)" [ngModelOptions]="{standalone:true}"
- [selectionMode]="range()?'range':'single'" dateFormat="dd.mm.yy" [ariaLabel]="range()?'Період':'Дата'"
+ [selectionMode]="range()?'range':'single'" dateFormat="dd.mm.yy" [showTime]="timeEnabled()" hourFormat="24" [readonlyInput]="timeEnabled()" panelStyleClass="history-date-popup" [ariaLabel]="range()?'Період':'Дата'"
  [numberOfMonths]="range()?2:1" [responsiveOptions]="[{breakpoint:'640px',numMonths:1}]" [showIcon]="true" [showClear]="true" [showButtonBar]="true" appendTo="body">
  <ng-template #footer>
   @if(timeEnabled()){<div class="time-range">
