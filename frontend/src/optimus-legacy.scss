@@ -13,3 +13,5 @@ app-history-calendar .p-datepicker{display:flex;width:100%;}app-history-calendar
 
 // History uses explicit start/end time fields in the calendar footer.
 .history-date-popup .p-datepicker-time-picker{display:none;}
+
+app-geozones .p-tree{padding:0;background:transparent;}

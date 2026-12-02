@@ -1,5 +1,5 @@
-.catalog-grid { display:flex; margin-top:18px; }
-.catalog-column { width:100%;box-sizing:border-box;padding:.5em;min-width:0; }
+.catalog-grid { display:flex; margin:0; }
+.catalog-column { width:100%;box-sizing:border-box;padding:0;min-width:0; }
 @media screen and (min-width:40.063em) { .catalog-column { width:33.3333%; } }
 .catalog-list { width:100%;border:1px solid #ddd;box-sizing:border-box; }
 .catalog-scroll { display:block;max-height:400px;overflow:auto; }

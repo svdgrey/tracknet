@@ -10,6 +10,8 @@ export interface SearchVehicle {
 
 @Injectable()
 export class TagSearchService {
+  readonly geozoneMode = signal(false);
+  readonly geozoneQuery = signal('');
   readonly tags = signal<SearchTag[]>([]);
   add(tag: SearchTag): void {
     const value = tag.value.trim();

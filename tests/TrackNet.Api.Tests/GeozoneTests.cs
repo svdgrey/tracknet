@@ -31,6 +31,18 @@ public sealed class GeozoneTests
     private static string Shape(string coordinates, string type = "Polygon") => "{\"type\":\"FeatureCollection\",\"features\":[{\"type\":\"Feature\",\"properties\":{\"label\":\"old\"},\"geometry\":{\"type\":\"" + type + "\",\"coordinates\":" + coordinates + "}}]}";
     private const string Ring = "[[30,50],[31,50],[31,51],[30,51],[30,50]]";
     [Fact]
+    public void ZoomVisibilityValidatesOnWriteWithoutChangingReportGeometry()
+    {
+        string WithVisibility(string value) => Shape("[" + Ring + "]").Insert(1, "\"visibility\":" + value + ",");
+        foreach (var value in new[] { "{}", "{\"minZoom\":null,\"maxZoom\":null}", "{\"minZoom\":0,\"maxZoom\":19}", "{\"minZoom\":12,\"maxZoom\":12}" })
+        {
+            GeozoneGeometry.Validate(WithVisibility(value));
+            Assert.Equal(GeozoneGeometry.Parse(Shape("[" + Ring + "]"))[0].Area, GeozoneGeometry.Parse(WithVisibility(value))[0].Area);
+        }
+        foreach (var value in new[] { "null", "{\"minZoom\":-1}", "{\"maxZoom\":20}", "{\"minZoom\":2.5}", "{\"minZoom\":\"12\"}", "{\"minZoom\":15,\"maxZoom\":10}" })
+            Assert.Equal(400, Assert.Throws<ManagementException>(()=>GeozoneGeometry.Validate(WithVisibility(value))).Status);
+    }
+    [Fact]
     public void GeometryAcceptsLegacyPolygonsHolesAndMultipolygons()
     {
         GeozoneGeometry.Validate(GeozoneGeometry.Empty);

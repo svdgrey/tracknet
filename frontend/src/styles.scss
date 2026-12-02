@@ -4,6 +4,7 @@
 @use './map-print.scss';
 @import '@openng/icons/openng-icons.css';
 @import 'leaflet/dist/leaflet.css';
+@import '@geoman-io/leaflet-geoman-free/dist/leaflet-geoman.css';
 * { box-sizing: border-box; }
 .vehicle-map-window .leaflet-popup-content { width:var(--vehicle-popup-width,300px)!important; max-width:calc(100vw - 64px); overflow-wrap:anywhere; }
 .vehicle-map-window .leaflet-popup-content-wrapper { cursor:move; }
@@ -54,3 +55,8 @@
 	}
 
 .leaflet-control-measure svg{vertical-align:middle;}
+
+app-monitoring .leaflet-control-scale-line{background:rgba(255,255,255,.6);}
+
+.geozone-color-icon{display:flex!important;align-items:center;justify-content:center;}
+.geozone-color-icon::after{content:"";display:block;box-sizing:border-box;width:18px;height:18px;margin:0;border:1px solid #555;background:var(--contour-color,#3388ff);}

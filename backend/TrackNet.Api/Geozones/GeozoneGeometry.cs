@@ -8,7 +8,22 @@ public static class GeozoneGeometry
 {
     public const string Empty = "{\"type\":\"FeatureCollection\",\"features\":[]}";
     private static ManagementException Invalid() => new(400, "Перевірте межі геозони: замкнені полігони без самоперетинів, коректні координати та отвори.");
-    public static void Validate(string? shapes) => Parse(shapes);
+    public static void Validate(string? shapes)
+    {
+        Parse(shapes);
+        using var document = JsonDocument.Parse(shapes!);
+        if (!document.RootElement.TryGetProperty("visibility", out var visibility)) return;
+        ManagementException InvalidZoom() => new(400, "Перевірте мінімальний і максимальний зум карти (0–19).");
+        if (visibility.ValueKind != JsonValueKind.Object) throw InvalidZoom();
+        int? ReadZoom(string key)
+        {
+            if (!visibility.TryGetProperty(key, out var value) || value.ValueKind == JsonValueKind.Null) return null;
+            if (value.ValueKind != JsonValueKind.Number || !value.TryGetInt32(out var zoom) || zoom is < 0 or > 19) throw InvalidZoom();
+            return zoom;
+        }
+        var min = ReadZoom("minZoom"); var max = ReadZoom("maxZoom");
+        if (min.HasValue && max.HasValue && min > max) throw InvalidZoom();
+    }
     public static Geometry[] Parse(string? shapes)
     {
         if (shapes == null || shapes.Length > 500000) throw Invalid();

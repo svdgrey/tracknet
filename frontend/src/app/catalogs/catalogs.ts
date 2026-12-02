@@ -1,24 +1,22 @@
 import { RowsViewport } from '../ui/rows-viewport';
 import { FormsModule } from '@angular/forms';
 import { TableModule } from '@openng/optimus-ui/table';
-import { Select } from '@openng/optimus-ui/select';
 import { InputText } from '@openng/optimus-ui/inputtext';
 import { ButtonDirective } from '@openng/optimus-ui/button';
 import { AppDialog } from '../ui/app-dialog';
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
+import { ActivatedRoute, RouterLink } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
-import { firstValueFrom, timeout } from 'rxjs';
+import { combineLatest, firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 
 interface Catalog { id: number; name: string; locale: string; localizedName: string | null }
 interface Item { id: number; value: string; version: string }
-@Component({ selector: 'app-catalogs', imports: [RouterLink, RouterLinkActive, RowsViewport, ButtonDirective, InputText, Select, TableModule, AppDialog, FormsModule], templateUrl: './catalogs.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './catalogs.scss'] })
+@Component({ selector: 'app-catalogs', imports: [RouterLink, RowsViewport, ButtonDirective, InputText, TableModule, AppDialog, FormsModule], templateUrl: './catalogs.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './catalogs.scss'] })
 export class CatalogsPage {
-  selectChoices0(rows:any[]):{value:any;label:string}[]{return [...rows.map((entry:any)=>({value:entry.id,label:String(entry.localizedName || entry.name) + ' (' + String(entry.locale) + ')'}))];}
-
-  private readonly route = inject(ActivatedRoute); private readonly router = inject(Router);
+  hasLanguages(name:string):boolean{return this.catalogs().filter(c=>c.name===name).length>1;}
+  private readonly route = inject(ActivatedRoute);
   readonly routeName = signal<string | null>(null);
   readonly auth = inject(AuthService); private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
  readonly catalogs = signal<Catalog[]>([]); readonly catalog = signal(0); readonly rows = signal<Item[]>([]);
@@ -29,9 +27,9 @@ export class CatalogsPage {
   readonly action = signal<'edit' | 'delete'>('edit'); readonly item = signal<Item | null>(null); readonly value = signal(''); readonly dialogError = signal('');
   private readonly dialog = viewChild<AppDialog>('dialog'); private generation = 0;
   constructor() {
-    this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(params => {
+    combineLatest([this.route.paramMap,this.route.queryParamMap]).pipe(takeUntilDestroyed()).subscribe(([params,query]) => {
       this.dialog()?.close(); this.item.set(null); this.value.set('');
-      this.routeName.set(params.get('name')); this.catalog.set(Number(this.route.snapshot.queryParamMap.get('catalog')) || 0); void this.load();
+      this.routeName.set(params.get('name')); this.catalog.set(Number(query.get('catalog')) || 0); void this.load();
     });
     this.destroy.onDestroy(() => ++this.generation);
   }
@@ -43,18 +41,14 @@ export class CatalogsPage {
       this.catalogs.set(names.items); this.system.set(names.canManage);
       if (this.routeName()) {
         const matches = names.items.filter(c => c.name === this.routeName());
-        if (matches.length !== 1) { this.catalog.set(0); this.error.set(matches.length ? 'Довідник має кілька мовних версій. Оберіть потрібну зі списку.' : 'Довідник не знайдено.'); return; }
-        this.catalog.set(matches[0].id);
+        if (!matches.length) { this.catalog.set(0); this.error.set('Довідник не знайдено.'); return; }
+        this.catalog.set((matches.find(c=>c.id===this.catalog())??matches[0]).id);
       }
       if (!names.items.some(c => c.id === this.catalog())) this.catalog.set(names.items[0]?.id ?? 0);
       if (this.catalog()) { const rows = await this.request(this.http.get<Item[]>(`/api/catalogs/${this.catalog()}`)); if (generation === this.generation) this.rows.set(rows); }
     } catch (error) { if (generation === this.generation) this.error.set(this.message(error)); }
     finally { if (generation === this.generation) this.loading.set(false); }
   }
-  choose(value: string): void { if (this.busy()) return; this.close(); const next=this.catalogs().find(c=>c.id===Number(value)); if(!next)return;
-    if(this.routeName() && this.catalogs().filter(c=>c.name===next.name).length===1) { void this.router.navigate(['/catalog',next.name]); return; }
-    if(this.routeName()) { void this.router.navigate(['/catalogs'],{queryParams:{catalog:next.id}});return; }
-    this.catalog.set(next.id);void this.load(); }
   open(action: 'edit' | 'delete', item: Item | null): void {
     if (this.busy()) return; this.action.set(action); this.item.set(item); this.value.set(item?.value ?? ''); this.dialogError.set(''); this.dialog()?.showModal();
   }

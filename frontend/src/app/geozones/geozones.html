@@ -1,34 +1,73 @@
 <div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card">
-    <div class="zone-toolbar"><h1>Геозони</h1>
-      @if (canEdit()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(0)"><span class="ui-button-text">Нова геозона</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card() || !!drawing()" (click)="save()"><span class="ui-button-text">Зберегти геозону</span></button> }
-      @if (canDelete()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><span class="ui-button-text">Видалити геозону</span></button> }
-      <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button>
-      @if (dirty()) { <span role="status">Є незбережені зміни</span> }
-    </div>
+    @if (dirty()) { <span role="status">Є незбережені зміни</span> }
     @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
     @if (busy()) { <p role="status">Зачекайте…</p> }
     @if (tileError()) { <p role="status">Підкладка карти недоступна.</p> }
-    <div class="split-box">
-      <aside aria-label="Список геозон"><label>Пошук<input pInputText type="search" class="ui-inputtext ui-widget" [value]="search()" (input)="search.set($any($event.target).value)"></label>
-        <div class="zone-list" role="list">@for (row of filtered(); track row.id) { <div role="listitem"><button pButton [class.active]="card()?.id === row.id" [disabled]="busy()" (click)="select(row.id)">▱ {{ row.name || '[Без назви]' }}</button></div> } @empty { <p>Геозон не знайдено.</p> }</div>
-        @if (card()) { <div class="zone-fields"><label for="zone-name">Найменування</label><input pInputText id="zone-name" class="ui-inputtext ui-widget" maxlength="200" [disabled]="!canEdit() || busy()" [value]="name()" (input)="rename($any($event.target).value)"><p>Контури: {{ shapes().features.length }}</p><button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="fit()"><span class="ui-button-text">Показати геозону</span></button>
-        @if (canEdit()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(card()!.id)"><span class="ui-button-text">Скасувати зміни</span></button> }</div> }
+    <div class="split-box" [style.--tree-width]="treeWidth()+'%'">
+      <aside aria-label="Список геозон"><div class="zone-toolbar" role="toolbar" aria-label="Геозони">
+          @if(canEdit()){<button pButton type="button" aria-label="Нова геозона" title="Нова геозона" [disabled]="busy()" (click)="openCreate()"><i class="pi pi-plus" aria-hidden="true"></i></button>}
+          @if(canEdit()){<button pButton type="button" aria-label="Редагувати геозону" title="Редагувати назву геозони" [disabled]="busy() || !card()" (click)="openRename()"><i class="pi pi-pencil" aria-hidden="true"></i></button>}
+          @if(canDelete()){<button pButton type="button" aria-label="Видалити геозону" title="Видалити геозону" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><i class="pi pi-trash" aria-hidden="true"></i></button>}
+          <button pButton type="button" aria-label="Показати геозону" title="Показати геозону" [disabled]="busy() || !card() || !shapes().features.length" (click)="fit()"><i class="pi pi-expand" aria-hidden="true"></i></button>
+        </div>
+        <p-tree #zoneTree class="zone-list" [value]="treeNodes()" selectionMode="single" [selection]="treeSelection()" (onNodeSelect)="selectNode($event.node)" (onNodeUnselect)="zoneTree.selection.set(treeSelection() ?? null)" (onNodeExpand)="treeExpanded.set(true)" (onNodeCollapse)="treeExpanded.set(false)" ariaLabel="Геозони">
+          <ng-template pTemplate="default" let-node><span [class.editing-zone]="node.data === card()?.id">{{node.label}}</span></ng-template>
+        </p-tree>
       </aside>
+      <div class="tree-splitter" role="separator" tabindex="0" aria-label="Ширина панелі геозон" aria-orientation="vertical" aria-valuemin="10" aria-valuemax="60" [attr.aria-valuenow]="treeWidth()" (pointerdown)="startTreeResize($event)" (pointermove)="moveTreeResize($event)" (pointerup)="endTreeResize()" (pointercancel)="endTreeResize()" (lostpointercapture)="endTreeResize()" (keydown)="keyTreeResize($event)"></div>
       <div class="map-area">
-        @if (card() && canEdit()) { <div class="draw-tools">
-          @if (!drawing()) {
-            <button pButton [disabled]="busy()" (click)="start('polygon')">Полігон</button><button pButton [disabled]="busy()" (click)="start('rectangle')">Прямокутник</button><button pButton [disabled]="busy() || selectedShape() === null || shapes().features[selectedShape()!]?.geometry?.type !== 'Polygon'" (click)="start('hole')">Отвір</button>
-            <button pButton [disabled]="busy() || selectedShape() === null" (click)="removeShape()">Видалити контур</button><button pButton [disabled]="busy() || !selectedVertex()" (click)="removeVertex()">Видалити вершину</button>
-            <button pButton [disabled]="busy() || !selectedVertex()?.ring" (click)="removeHole()">Видалити отвір</button>
-          } @else {
-            <span>{{ drawing() === 'rectangle' ? 'Оберіть два протилежні кути на карті.' : 'Позначте вершини на карті.' }}</span><button pButton [disabled]="points().length < 3" (click)="finish()">Завершити контур</button><button pButton [disabled]="!points().length" (click)="undoPoint()">Назад</button><button pButton (click)="cancelDrawing(); chooseShape(selectedShape() ?? -1)">Скасувати малювання</button>
-          }
-        </div><small>Оберіть контур, перетягуйте його вершини. Малі точки додають вершини. Зміни записуються кнопкою «Зберегти геозону».</small> }
+        @if(card()&&canEdit()){
+          <div class="contour-color">
+
+            @if(colorOpen()) {<div class="color-popup" role="dialog" aria-label="Колір вибраного контуру"><p-colorpicker [inline]="true" [ngModel]="draftColor()" (ngModelChange)="setDraftColor($event)" [ngModelOptions]="{standalone:true}" /><label>HEX<input pInputText aria-label="HEX кольору" maxlength="6" [ngModel]="draftColor()" (ngModelChange)="setDraftColor($event)" /></label><button pButton [disabled]="busy() || !validDraftColor()" (click)="applyColor()">Зберегти</button><button pButton (click)="colorOpen.set(false)">Скасувати</button></div>}
+          </div>
+        }
+
+        @if(card()&&canEdit()){
+          @if(showEditActions()){<div class="edit-actions" role="group" aria-label="Дії редактора геозон">
+            <button pButton [disabled]="busy() || drawing() || !undoStack().length" (click)="undo()" title="Скасувати останню зміну">Undo</button>
+            <button pButton [disabled]="busy() || drawing() || !redoStack().length" (click)="redo()" title="Повторити скасовану зміну">Redo</button>
+            <button pButton [disabled]="busy() || !pendingChanges()" (click)="cancelEdits()" title="Скасувати всі незбережені зміни">Скасувати</button>
+            <button pButton [disabled]="busy() || drawing() || colorOpen() || !pendingChanges()" (click)="save()">Зберегти</button>
+          </div>}
+          <small class="draw-hint">Зміни записуються кнопкою «Зберегти».</small>
+        }
         <div #map class="zone-map" role="region" aria-label="Карта геозон"></div>
       </div>
     </div>
   </section></div></div></div>
-<app-dialog #deleteDialog class="delete-dialog card" labelledBy="delete-title" (cancel)="closeDelete($event)"><h2 id="delete-title">Підтвердження</h2><p>Ви впевнені, що хочете назавжди видалити геозону «{{ card()?.name }}»?</p>
+<app-dialog #deleteDialog class="delete-dialog card" labelledBy="delete-title" (cancel)="closeDelete($event)"><h2 id="delete-title">Підтвердження</h2><p>Ви впевнені, що хочете назавжди видалити геозону «{{ card()?.name?.trim() || '[Без назви]' }}»?</p><p>Буде видалено геозону з усіма її контурами. Цю дію неможливо скасувати через Undo.</p>
   @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
   <div class="dialog-actions"><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="remove()"><span class="ui-button-text">Так</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="closeDelete()"><span class="ui-button-text">Ні</span></button></div>
+</app-dialog>
+
+<app-dialog #createDialog labelledBy="create-zone-title" (cancel)="closeCreate($event)">
+  <form (ngSubmit)="createZone()">
+    <h2 id="create-zone-title">{{renamingZone() ? 'Редагувати геозону' : 'Нова геозона'}}</h2>
+    <label for="new-zone-name">Найменування</label>
+    <input pInputText id="new-zone-name" name="newZoneName" maxlength="200" required autofocus [disabled]="busy()" [ngModel]="newZoneName()" (ngModelChange)="newZoneName.set($event)" />
+    <div class="zoom-fields">
+      <label>Мінімальний зум карти<input pInputText type="number" name="minZoom" min="0" max="19" step="1" placeholder="Без обмеження" [disabled]="busy()" [ngModel]="minZoom()" (ngModelChange)="minZoom.set($event)" /></label>
+      <label>Максимальний зум карти<input pInputText type="number" name="maxZoom" min="0" max="19" step="1" placeholder="Без обмеження" [disabled]="busy()" [ngModel]="maxZoom()" (ngModelChange)="maxZoom.set($event)" /></label>
+    </div>
+    <p>За замовчуванням геозону видно на всіх масштабах. Порожнє поле — без обмеження. У редакторі контури завжди видимі.</p>
+    @if(!validZoomRange()){<p role="alert">Вкажіть цілі значення від 0 до 19. Мінімальний зум не може перевищувати максимальний.</p>}
+    @if(error()){<p class="message" role="alert">{{error()}}</p>}
+    <div class="dialog-actions">
+      <button pButton type="submit" [disabled]="busy() || !newZoneName().trim() || !validZoomRange()">{{renamingZone() ? 'Зберегти' : 'Додати'}}</button>
+      <button pButton type="button" [disabled]="busy()" (click)="closeCreate()">Скасувати</button>
+    </div>
+  </form>
+</app-dialog>
+
+<app-dialog #leaveDialog labelledBy="leave-zone-title" (cancel)="resolveLeave(false,$event)">
+  <h2 id="leave-zone-title">Незбережені зміни</h2>
+  <p>Геозона «{{name().trim() || '[Без назви]'}}» має незбережені зміни. Що зробити перед переходом?</p>
+  @if(drawing() || colorOpen()){<p>Щоб зберегти, спочатку завершіть малювання або підтвердіть вибір кольору.</p>}
+  @if(error()){<p class="message" role="alert">{{error()}}</p>}
+  <div class="dialog-actions">
+    <button pButton [disabled]="busy() || drawing() || colorOpen() || !canEdit()" (click)="saveAndLeave()">Зберегти й перейти</button>
+    <button pButton [disabled]="busy()" (click)="discardAndLeave()">Відкинути зміни й перейти</button>
+    <button pButton [disabled]="busy()" (click)="resolveLeave(false)">Скасувати перехід</button>
+  </div>
 </app-dialog>

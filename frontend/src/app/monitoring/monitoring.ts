@@ -1,3 +1,4 @@
+import { geozoneColor, geozoneVisibleAtZoom } from '../geozones/geozone-style';
 import { Menu } from '@openng/optimus-ui/menu';
 import { MenuItem } from '@openng/optimus-ui/api';
 import { FormsModule } from '@angular/forms';
@@ -123,10 +124,12 @@ export class MonitoringPage {
   private resize?: ResizeObserver;
   private async initialize(): Promise<void> {
     this.map = L.map(this.canvas().nativeElement, { zoomControl: true, fadeAnimation: false }).setView([50.45, 30.52], 11);
+    L.control.scale({position:'bottomleft',metric:true,imperial:true}).addTo(this.map);
     this.map.on('dragstart',()=>this.stopFollowing());
     this.layer = L.layerGroup().addTo(this.map);
     this.map.createPane('geozones').style.zIndex = '350';
     this.geozoneLayer = L.layerGroup().addTo(this.map);
+    this.map.on('zoomend',()=>this.paintGeozones(this.geozones(),this.showGeozones(),this.hiddenGeozones()));
     this.historyMap.set(this.map);
     this.resize = new ResizeObserver(() => { this.map?.invalidateSize({ pan: false }); this.markers.get(this.selectedId() ?? -1)?.getPopup()?.update(); }); this.resize.observe(this.canvas().nativeElement);
     try {
@@ -270,12 +273,12 @@ export class MonitoringPage {
         if (!zone.shapes) throw new Error('Invalid geometry');
         const shapes = JSON.parse(zone.shapes);
         if (shapes.type !== 'FeatureCollection' || !Array.isArray(shapes.features) || shapes.features.some((f: { geometry?: { type: string } }) => !['Polygon', 'MultiPolygon'].includes(f.geometry?.type ?? ''))) throw new Error('Unsupported geometry');
-        const layer = L.geoJSON(shapes, { pane: 'geozones', style: { color: '#3388ff', weight: 3, fillOpacity: 0.2, className: `monitoring-geozone geozone-${zone.id}` }, onEachFeature: (_, feature) => {
+        const layer = L.geoJSON(shapes, { pane: 'geozones', style: feature=>({ color: geozoneColor(feature?.properties), fillColor:geozoneColor(feature?.properties), weight: 3, fillOpacity: 0.2, className: `monitoring-geozone geozone-${zone.id}` }), onEachFeature: (_, feature) => {
           const label = document.createElement('span'); label.textContent = zone.name || '[Без назви]'; feature.bindTooltip(label);
         } });
         this.geozoneLayers.set(zone.id, layer);
         if (!layer.getBounds().isValid()) empty.add(zone.id);
-        if (visible && !hidden.has(zone.id)) layer.addTo(this.geozoneLayer);
+        if (visible && !hidden.has(zone.id) && geozoneVisibleAtZoom(shapes.visibility,this.map!.getZoom())) layer.addTo(this.geozoneLayer);
       } catch { invalid.add(zone.id); }
     }
     this.invalidGeozones.set(invalid); this.emptyGeozones.set(empty);
