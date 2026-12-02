@@ -8,9 +8,9 @@ async function setup(page) {
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
   await page.route('**/api/monitoring',r=>r.fulfill(state.denied?{status:403,json:{}}:{json:{vehicles:state.rows,groups:[],memberships:[],geozones:[]}}));
   await page.route('**/api/monitoring/vehicles/*/sensors',r=>r.fulfill({json:{sensors:[]}}));
-  await page.goto('/monitoring');await expect(page.locator('.vehicle-tree button')).toHaveCount(2);return state;
+  await page.goto('/monitoring');await expect(page.locator('app-transport-tree .vehicle')).toHaveCount(2);return state;
 }
-const row=(page,id)=>page.locator('.vehicle-tree button').filter({hasText:`Авто ${id}`});
+const row=(page,id)=>page.locator('app-transport-tree .vehicle').filter({hasText:`Авто ${id}`});
 async function follow(page,id=1) {await row(page,id).click({button:'right'});await page.getByRole('menuitem',{name:'Спостерігати',exact:true}).click();await expect(page.getByRole('button',{name:'Оновити',exact:true,includeHidden:true})).toBeEnabled();}
 async function offset(page,id=1) {
   return page.evaluate(id=>{
@@ -51,7 +51,7 @@ test('visibility revocation clears following and stale context menus',async({pag
 });
 test('keyboard menu and missing coordinates recover safely, history stops following',async({page})=>{
   const state=await setup(page);state.rows=[vehicle(1,null,null),state.rows[1]];await monitoringAction(page, 'Оновити');
-  await row(page,1).focus();await row(page,1).press('Shift+F10');await expect(page.getByRole('menuitem',{name:'Показати',exact:true})).toBeFocused();
+  await row(page,1).focus();await row(page,1).press('Shift+F10');await expect(page.getByRole('menu')).toBeFocused();await expect(page.getByRole('menu')).toHaveAttribute('aria-activedescendant',await page.getByRole('menuitem',{name:'Показати',exact:true}).getAttribute('id'));
   await page.keyboard.press('ArrowDown');await page.keyboard.press('Enter');
   await expect(page.getByRole('button',{name:'Оновити',exact:true,includeHidden:true})).toBeEnabled();
   state.rows=[vehicle(1,50.48,30.55),state.rows[1]];await monitoringAction(page, 'Оновити');await expect.poll(()=>offset(page)).toBeLessThan(2);

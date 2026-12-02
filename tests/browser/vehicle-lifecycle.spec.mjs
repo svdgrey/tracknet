@@ -17,7 +17,7 @@ test('create transport and group, crop and remove photo, cancel and confirm dele
   await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME);
   await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD);
   await page.locator('input[type=submit]').click();
-  await expect(page).toHaveURL('http://localhost:4200/');
+  await expect(page).toHaveURL('http://localhost:4200/monitoring');
   try {
     await page.goto('/vehicles?tab=groups');
     await page.getByRole('button', { name: 'Додати', exact: true }).click();

@@ -1,3 +1,4 @@
+import { ButtonDirective } from '@openng/optimus-ui/button';
 import { Component, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { finalize, timeout } from 'rxjs';
@@ -11,7 +12,7 @@ interface SystemStatus {
   stage: string;
 }
 
-@Component({
+@Component({ imports:[ButtonDirective],
   selector: 'app-system',
   templateUrl: './system.html',
   styleUrl: './system.scss',

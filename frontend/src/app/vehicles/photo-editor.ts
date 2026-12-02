@@ -1,8 +1,12 @@
+import { FormsModule } from '@angular/forms';
+import { Slider } from '@openng/optimus-ui/slider';
+import { ButtonDirective } from '@openng/optimus-ui/button';
+import { AppDialog } from '../ui/app-dialog';
 import { Component, DestroyRef, ElementRef, computed, inject, input, output, signal, viewChild } from '@angular/core';
 
 export interface PhotoChange { dataUrl: string | null; remove?: boolean }
 
-@Component({ selector: 'app-photo-editor', templateUrl: './photo-editor.html', styleUrl: './photo-editor.scss' })
+@Component({ imports:[ButtonDirective, Slider, AppDialog, FormsModule], selector: 'app-photo-editor', templateUrl: './photo-editor.html', styleUrl: './photo-editor.scss' })
 export class PhotoEditor {
   readonly source = input<string | null>(null);
   readonly disabled = input(false);
@@ -16,13 +20,13 @@ export class PhotoEditor {
   readonly x = signal(50);
   readonly y = signal(50);
   private readonly canvas = viewChild.required<ElementRef<HTMLCanvasElement>>('canvas');
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('dialog');
+  private readonly dialog = viewChild.required<AppDialog>('dialog');
   private bitmap: ImageBitmap | null = null;
   private generation = 0;
   constructor() { inject(DestroyRef).onDestroy(() => { ++this.generation; this.bitmap?.close(); }); }
   async open(): Promise<void> {
     const generation = ++this.generation;
-    this.error.set(''); this.dialog().nativeElement.showModal();
+    this.error.set(''); this.dialog().showModal();
     const source = this.preview();
     if (source) {
       try { const blob = await (await fetch(source)).blob(); if (generation === this.generation) await this.load(blob); }
@@ -59,6 +63,6 @@ export class PhotoEditor {
     const dataUrl = this.canvas().nativeElement.toDataURL('image/png');
     this.pending.set(dataUrl); this.changed.emit({ dataUrl }); this.close();
   }
-  close(): void { ++this.generation; this.loading.set(false); this.ready.set(false); this.bitmap?.close(); this.bitmap = null; this.dialog().nativeElement.close(); }
+  close(): void { ++this.generation; this.loading.set(false); this.ready.set(false); this.bitmap?.close(); this.bitmap = null; this.dialog().close(); }
   remove(): void { this.pending.set(null); this.changed.emit({ dataUrl: null, remove: true }); }
 }

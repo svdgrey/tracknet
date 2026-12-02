@@ -1,3 +1,8 @@
+import { FormsModule } from '@angular/forms';
+import { DateInput } from '../ui/date-input';
+import { TabsModule } from '@openng/optimus-ui/tabs';
+import { Select } from '@openng/optimus-ui/select';
+import { ButtonDirective } from '@openng/optimus-ui/button';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -6,8 +11,10 @@ import * as L from 'leaflet/dist/leaflet-src.esm.js';
 
 interface ZoneEvent { zoneId: number; zoneName: string; kind: 'enter' | 'exit' | 'observedInside'; time: string; previousTime: string | null; latitude: number; longitude: number }
 interface Result { pointCount: number; invalidPointCount: number; gapCount: number; zoneCount: number; skippedZoneIds: number[]; events: ZoneEvent[] }
-@Component({ selector: 'app-geozone-history', templateUrl: './geozone-history.html', styleUrl: './geozone-history.scss' })
+@Component({ imports:[ButtonDirective, Select, TabsModule, DateInput, FormsModule], selector: 'app-geozone-history', templateUrl: './geozone-history.html', styleUrl: './geozone-history.scss' })
 export class GeozoneHistoryPanel {
+  selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:'',label:'Усі геозони'},...rows.map((zone:any)=>({value:zone.id,label:String(zone.name || '[Без назви]')}))];}
+
   readonly map = input.required<L.Map>();
   readonly vehicle = input.required<{ id: number; name: string; latestPosTime: string | null }>();
   readonly zones = input.required<{ id: number; name: string; shapes: string | null }[]>();

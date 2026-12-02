@@ -1,8 +1,19 @@
-.split-box{grid-template-columns:minmax(240px,30%) minmax(0,1fr);height:calc(100dvh - 175px);min-height:420px;}
+.layout-content,.ui-g-12{padding:0;}
+.card.monitoring{padding:0;margin:0;border-radius:0;box-shadow:none;}
+.split-box{grid-template-columns:minmax(240px,30%) minmax(0,1fr);height:calc(100dvh - 115px);min-height:420px;gap:0;}
 .enterprise-tree{padding:4px;}.map-container{position:relative;isolation:isolate;}.leaflet-map{z-index:auto;}
-.map-actions{position:absolute;right:10px;top:-43px;z-index:1050;}.map-actions>summary{list-style:none;cursor:pointer;font-size:24px;width:30px;text-align:center;}.map-actions[open] .map-toolbar{position:absolute;right:0;top:32px;background:white;padding:12px;box-shadow:0 3px 8px #0004;width:210px;display:grid;}.map-toolbar button{width:100%;}
+.map-actions{position:absolute;right:10px;top:-38px;z-index:1050;}.map-actions>summary{list-style:none;cursor:pointer;font-size:24px;width:30px;text-align:center;}.map-actions[open] .map-toolbar{position:absolute;right:0;top:32px;background:white;padding:12px;box-shadow:0 3px 8px #0004;width:210px;display:grid;}.map-toolbar button{width:100%;}
 .geozone-controls{position:absolute;right:10px;top:10px;z-index:500;background:white;border:2px solid #bbb;border-radius:4px;padding:0;margin:0;max-width:calc(100% - 20px);}.geozone-controls summary{padding:8px;}.geozone-controls[open]{width:260px;max-height:80%;overflow:auto;padding:8px;}
 .position-details>summary{cursor:pointer;color:#757575;font-size:12px;padding-top:5px;}
 @media(max-width:640px){.split-box{grid-template-columns:1fr;grid-template-rows:180px 360px;height:auto;}.enterprise-tree{border-right:0;}.split-box.history-open{grid-template-columns:1fr;}}
 app-history{max-width:calc(100vw - 75px);}@media(max-width:640px){app-history{max-width:calc(100vw - 48px);}}
 @media(max-width:640px){.geozone-controls{top:auto;bottom:20px;}}
+@media(min-width:641px){
+ .split-box{position:relative;--tree-size:clamp(180px,var(--tree-width,30%),60%);grid-template-columns:var(--tree-size) minmax(0,1fr);}
+ .split-box.history-open{grid-template-columns:var(--tree-size) minmax(0,1fr);}
+ .enterprise-tree{padding-right:9px;}
+ .tree-splitter{position:absolute;left:calc(var(--tree-size) - 5px);top:0;bottom:0;width:5px;background:#eee;cursor:col-resize;touch-action:none;user-select:none;z-index:1;}
+ .tree-splitter:hover,.tree-splitter:focus-visible{background:#5180ce;outline:none;}
+}
+@media(min-width:1051px){.split-box.history-open{grid-template-columns:var(--tree-size) minmax(0,1fr) 340px;}}
+@media(max-width:640px){.tree-splitter{display:none;}}

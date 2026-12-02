@@ -14,7 +14,7 @@ test('manage GPS modules, assign transport, reject stale saves and occupied dele
   await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME);
   await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD);
   await page.locator('input[type=submit]').click();
-  await expect(page).toHaveURL('http://localhost:4200/');
+  await expect(page).toHaveURL('http://localhost:4200/monitoring');
   try {
     await page.getByRole('link', { name: 'GPS-модулі' }).click();
     await expect(page.getByRole('heading', { name: 'Керування GPS-модулями' })).toBeVisible();

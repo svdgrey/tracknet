@@ -15,7 +15,7 @@ test('legacy vehicle list and groups enforce visibility on every API and refresh
     await target.locator('#username').fill(username);
     await target.locator('#password').fill(secret);
     await target.locator('input[type=submit]').click();
-    await expect(target).toHaveURL('http://localhost:4200/');
+    await expect(target).toHaveURL('http://localhost:4200/monitoring');
   }
   async function mutate(method, path, data) {
     await context.request.get('/api/auth/csrf');

@@ -20,6 +20,18 @@ public sealed class HistoryReader(VehicleReader visibility, PositionReader posit
             throw new ManagementException(400, "Оберіть день або період від 1 до 31 дня.");
         return (first.ToDateTime(TimeOnly.MinValue), last.AddDays(1).ToDateTime(TimeOnly.MinValue));
     }
+    public static (DateTime From, DateTime Until) TimedRange(string from, string to, string? fromTime, string? toTime)
+    {
+        var dates = Range(from, to);
+        if (!TimeOnly.TryParseExact(fromTime ?? "00:00", "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var start) ||
+            !TimeOnly.TryParseExact(toTime ?? "23:59", "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var end))
+            throw new ManagementException(400, "Вкажіть час у форматі ГГ:ХХ.");
+        var first = dates.From.Add(start.ToTimeSpan());
+        var last = dates.Until.AddDays(-1).Add(end.ToTimeSpan());
+        if (last < first) throw new ManagementException(400, "Кінець періоду не може бути раніше початку.");
+        // The selected final minute is inclusive; the database upper bound is exclusive.
+        return (first, last.AddMinutes(1));
+    }
     public async Task<HistoryResult> Read(int actor, int id, string from, string to, CancellationToken ct)
     {
         var range = Range(from, to);

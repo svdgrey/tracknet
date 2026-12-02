@@ -1,15 +1,16 @@
 import { Routes } from '@angular/router';
-import { Home } from './home/home';
 import { authGuard } from './auth/auth.guard';
 
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./auth/login').then(m => m.LoginPage) },
-  { path: '', component: Home, canActivate: [authGuard], children: [
+  { path: '', loadComponent: () => import('./home/home').then(m => m.Home), canActivate: [authGuard], children: [
     { path: 'map/monitoring', redirectTo: 'monitoring', pathMatch: 'full' },
     { path: 'map/routes', redirectTo: 'saved-routes', pathMatch: 'full' },
     { path: 'map/geozones', redirectTo: 'geozones', pathMatch: 'full' },
     { path: 'catalog/:name', canActivate: [authGuard], loadComponent: () => import('./catalogs/catalogs').then(m => m.CatalogsPage) },
     { path: 'catalogs', canActivate: [authGuard], loadComponent: () => import('./catalogs/catalogs').then(m => m.CatalogsPage) },
+    { path: 'reports', canActivate: [authGuard], loadComponent: () => import('./reports/report-jobs').then(m => m.ReportJobsPage) },
+    { path: 'reports/new', data: { create: true }, canActivate: [authGuard], loadComponent: () => import('./reports/report-jobs').then(m => m.ReportJobsPage) },
     { path: 'reports/vehicles-trip-report', data: { view: 'daily' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
     { path: 'reports/vehicles-period-trip-report', data: { view: 'summary' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
     { path: 'reports/vehicles-period-trip-stops', data: { view: 'stops' }, canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
@@ -32,7 +33,7 @@ export const routes: Routes = [
     { path: 'users', canActivate: [authGuard], loadComponent: () => import('./users/users').then(m => m.UsersPage) },
     { path: 'user/:id', canActivate: [authGuard], loadComponent: () => import('./users/users').then(m => m.UsersPage), data: { editor: 'user' } },
     { path: 'usergroup/:id', canActivate: [authGuard], loadComponent: () => import('./users/users').then(m => m.UsersPage), data: { editor: 'group' } },
-    { path: '', canActivate: [authGuard], loadComponent: () => import('./system/system').then(m => m.SystemPage) },
+    { path: '', redirectTo: 'monitoring', pathMatch: 'full' },
     { path: '**', redirectTo: '' },
   ] },
 ];

@@ -1,3 +1,7 @@
+import { FormsModule } from '@angular/forms';
+import { TabsModule } from '@openng/optimus-ui/tabs';
+import { Checkbox } from '@openng/optimus-ui/checkbox';
+import { ButtonDirective } from '@openng/optimus-ui/button';
 import { Component, DestroyRef, computed, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -9,7 +13,7 @@ interface Coordinate { time: string; latitude: number; longitude: number; speed:
 interface Trip { id: number; begin: string; end: string; endedWithStop: boolean; durationSeconds: number; stopBeforeSeconds: number | null; distanceMeters: number; points: Coordinate[] }
 interface Result { pointCount: number; invalidPointCount: number; gapCount: number; distanceMeters: number; trips: Trip[]; tracks: Coordinate[][] }
 
-@Component({ selector: 'app-history', imports:[HistoryCalendar], templateUrl: './history.html', styleUrl: './history.scss',host:{'[style.width.px]':'width()'} })
+@Component({ selector: 'app-history', imports:[ButtonDirective, Checkbox, TabsModule, FormsModule, HistoryCalendar], templateUrl: './history.html', styleUrl: './history.scss',host:{'[style.width.px]':'width()'} })
 export class HistoryPanel {
   readonly map = input.required<L.Map>();
   readonly vehicle = input.required<{ id: number; name: string; latestPosTime: string | null }>();
@@ -24,7 +28,30 @@ export class HistoryPanel {
   private readonly vehicleId = computed(() => this.vehicle().id);
   readonly mode = signal<'day' | 'period'>('day');
   readonly day = signal('');
-  readonly width = signal(430);
+  readonly timeEnabled=signal(this.restoreTimeEnabled());
+  private restoreTimeEnabled():boolean {
+    try {return localStorage.getItem('tracknet.monitoring.historyTimeEnabled')!=='false';} catch {return true;}
+  }
+  toggleTime(enabled:boolean):void {
+    this.timeEnabled.set(enabled);
+    try {localStorage.setItem('tracknet.monitoring.historyTimeEnabled',String(enabled));} catch { /* Optional browser preference. */ }
+    void this.load();
+  }
+  readonly dayTimes=signal({start:'00:00',end:'23:59'});
+  readonly periodTimes=signal({start:'00:00',end:'23:59'});
+  changeTimes(value:{start:string;end:string}):void{(this.mode()==='day'?this.dayTimes:this.periodTimes).set(value);void this.load();}
+  private readonly widthStorageKey = 'tracknet.monitoring.historyWidth';
+  readonly width = signal(this.restoreWidth());
+  private restoreWidth():number {
+    try {
+      const stored=localStorage.getItem(this.widthStorageKey);
+      const width=stored===null?NaN:Number(stored);
+      return Number.isFinite(width)&&width>=300?width:430;
+    } catch {return 430;}
+  }
+  private saveWidth():void {
+    try {localStorage.setItem(this.widthStorageKey,String(this.width()));} catch { /* Resizing works even when storage is unavailable. */ }
+  }
   private resizeStart?:{x:number;width:number;target:HTMLElement};
   resize(event:PointerEvent):void {
     if(event.button!==0)return;event.preventDefault();
@@ -32,10 +59,10 @@ export class HistoryPanel {
     this.resizeStart={x:event.clientX,width:Math.min(this.width(),innerWidth),target};
   }
   resizeMove(event:PointerEvent):void {if(this.resizeStart)this.setWidth(this.resizeStart.width+this.resizeStart.x-event.clientX);}
-  resizeEnd():void {this.resizeStart=undefined;}
+  resizeEnd():void {if(this.resizeStart)this.saveWidth();this.resizeStart=undefined;}
   resizeKey(event:KeyboardEvent):void {
     if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();
-    this.setWidth(event.key==='Home'?300:event.key==='End'?innerWidth:this.width()+(event.key==='ArrowLeft'?20:-20));
+    this.setWidth(event.key==='Home'?300:event.key==='End'?innerWidth:this.width()+(event.key==='ArrowLeft'?20:-20));this.saveWidth();
   }
   private setWidth(width:number):void {this.width.set(Math.max(Math.min(300,innerWidth),Math.min(innerWidth,width)));}
   readonly from = signal('');
@@ -89,10 +116,12 @@ export class HistoryPanel {
     this.loadingStarted.emit();
     event?.preventDefault(); this.clear(); const generation = this.generation;
     const from = this.mode()==='day'?this.day():this.from(), to = this.mode() === 'day' ? from : this.to(), id = this.vehicle().id;
-    if (!from || !to || to < from) { this.error.set('Перевірте початок і кінець періоду.'); return; }
+    const times=this.timeEnabled()?(this.mode()==='day'?this.dayTimes:this.periodTimes)():{start:'00:00',end:'23:59'};
+    const validTime=(value:string)=>/^([01]\d|2[0-3]):[0-5]\d$/.test(value);
+    if (!from || !to || to < from || !validTime(times.start)||!validTime(times.end)||(from===to&&times.end<times.start)) { this.error.set('Перевірте початок і кінець періоду.'); return; }
     this.loading.set(true);
     try {
-      const value = await firstValueFrom(this.http.get<Result>(`/api/monitoring/vehicles/${id}/history`, { params: { from, to } }).pipe(timeout(40000), takeUntil(this.cancel), takeUntilDestroyed(this.destroyRef)));
+      const value = await firstValueFrom(this.http.get<Result>(`/api/monitoring/vehicles/${id}/history`, { params: { from, to, ...(times.start==='00:00'&&times.end==='23:59'?{}:{fromTime:times.start,toTime:times.end}) } }).pipe(timeout(40000), takeUntil(this.cancel), takeUntilDestroyed(this.destroyRef)));
       if (generation !== this.generation) return;
       this.full.set(true); this.checked.set(value.trips.map(t => t.id)); this.result.set(value); this.fitPaths(value.tracks);
       const first=this.days()[0]; if(first) this.expandDay(first.date,true);

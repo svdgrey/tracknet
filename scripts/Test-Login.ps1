@@ -52,7 +52,7 @@ finally {
     if ($fixture) {
         # IDs originate from this script's inserts; original records are never edited or deleted.
         $vehicleId = [int]$fixture.vehicle; $groupId = [int]$fixture.group
-        docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -v ON_ERROR_STOP=1 -qc "BEGIN; DELETE FROM public.position_y2001m12 WHERE mobile_id=$vehicleId; DELETE FROM public.vehicle_group_link WHERE vehicle_id=$vehicleId; DELETE FROM public.vehicle WHERE id=$vehicleId; DELETE FROM public.vehicle_group WHERE id=$groupId; COMMIT;"
+        docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -v ON_ERROR_STOP=1 -qc "BEGIN; DO 'BEGIN IF to_regclass(''public.report_job'') IS NOT NULL THEN DELETE FROM public.report_job WHERE request->''vehicles'' = jsonb_build_array($vehicleId); END IF; END'; DELETE FROM public.position_y2001m12 WHERE mobile_id=$vehicleId; DELETE FROM public.vehicle_group_link WHERE vehicle_id=$vehicleId; DELETE FROM public.vehicle WHERE id=$vehicleId; DELETE FROM public.vehicle_group WHERE id=$groupId; COMMIT;"
         if ($LASTEXITCODE -ne 0) { throw 'Temporary editing fixture cleanup failed.' }
     }
     $row=$null; $account=$null

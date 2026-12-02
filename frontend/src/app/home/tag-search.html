@@ -1,0 +1,2 @@
+<p-autocomplete  [multiple]="true" [formControl]="control" [suggestions]="suggestions()" [optionLabel]="label" dataKey="value" [unique]="true" [showEmptyMessage]="false" [forceSelection]="false" [autoOptionFocus]="false" [delay]="300" [maxlength]="200" ariaLabel="Пошук транспорту" [placeholder]="search.tags().length ? '+ Тэг' : 'Введіть тег для пошуку'" (completeMethod)="complete($event.query)" (input)="draft()" (onInputKeydown)="key($event)" (onHide)="cancel()" />
+@if(error()){<span class="search-error" role="status">{{error()}}</span>}

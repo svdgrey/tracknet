@@ -1,3 +1,9 @@
+import { FormsModule } from '@angular/forms';
+import { DateInput } from '../ui/date-input';
+import { Slider } from '@openng/optimus-ui/slider';
+import { Select } from '@openng/optimus-ui/select';
+import { InputText } from '@openng/optimus-ui/inputtext';
+import { ButtonDirective } from '@openng/optimus-ui/button';
 import { Component, ElementRef, computed, effect, inject, input, output, signal, untracked, viewChild } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { Subscription, timeout } from 'rxjs';
@@ -6,16 +12,16 @@ interface Point { time: string; litres: number | null; status: string }
 interface FuelEvent { kind: string; begin: string; end: string; confirmedAt: string; beforeLitres: number; afterLitres: number; litres: number }
 interface Result { events?: FuelEvent[]; minimumChangeLitres?: number; sensorId: number; name: string; from: string; until: string; sensors: {id:number;name:string}[]; points: Point[] }
 
-@Component({ selector:'app-fuel-history', template: `
+@Component({ imports:[ButtonDirective, InputText, Select, Slider, DateInput, FormsModule], selector:'app-fuel-history', template: `
   <section aria-label="Графік пального">
     <h3>Рівень пального, л</h3>
     <form (submit)="load($event)" class="toolbar">
-      <label>Період<select aria-label="Період" [value]="mode()" (change)="mode.set($any($event.target).value); clear()"><option value="day">День</option><option value="period">Період</option></select></label>
-      <label>{{ mode() === 'day' ? 'Дата' : 'З' }}<input type="date" required [value]="from()" (change)="from.set($any($event.target).value); clear()"></label>
-      @if (mode() === 'period') { <label>До<input type="date" required [value]="to()" (change)="to.set($any($event.target).value); clear()"></label> }
-      @if (options().length) { <label>Датчик<select aria-label="Датчик" [value]="sensor()" (change)="sensor.set(+$any($event.target).value); clear()">@for (item of options(); track item.id) { <option [value]="item.id">{{ item.name }}</option> }</select></label> }
-      <label>Поріг зміни, л<input aria-label="Поріг зміни, л" type="number" required min="1" max="10000" step="0.001" [value]="minimum()" (input)="minimum.set(+$any($event.target).value); clear()"></label><button type="submit" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()"><span class="ui-button-text">Побудувати</span></button>
-      <button type="button" (click)="closed.emit()">Закрити графік</button>
+      <label>Період<p-select ariaLabel="Період" [ngModel]="mode()" (ngModelChange)="mode.set($event); clear()" [ngModelOptions]="{standalone:true}" [options]="selectChoices0()" optionLabel="label" optionValue="value" appendTo="body" /></label>
+      <label>{{ mode() === 'day' ? 'Дата' : 'З' }}<app-date-input [value]="from()" (changed)="from.set($event); clear()" /></label>
+      @if (mode() === 'period') { <label>До<app-date-input [value]="to()" (changed)="to.set($event); clear()" /></label> }
+      @if (options().length) { <label>Датчик<p-select ariaLabel="Датчик" [ngModel]="sensor()" (ngModelChange)="sensor.set(+$event); clear()" [ngModelOptions]="{standalone:true}" [options]="selectChoices1(options())" optionLabel="label" optionValue="value" appendTo="body" /></label> }
+      <label>Поріг зміни, л<input pInputText aria-label="Поріг зміни, л" type="number" required min="1" max="10000" step="0.001" [value]="minimum()" (input)="minimum.set(+$any($event.target).value); clear()"></label><button pButton type="submit" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()"><span class="ui-button-text">Побудувати</span></button>
+      <button pButton type="button" (click)="closed.emit()">Закрити графік</button>
     </form>
     <p class="note">До 31 дня включно. Час бази даних. Історичні вимірювання перераховуються за поточним калібруванням. Розриви понад 15 хвилин, відсутні та некоректні дані не з'єднуються.</p>
     @if (loading()) { <p role="status">Завантаження графіка…</p> }
@@ -27,10 +33,10 @@ interface Result { events?: FuelEvent[]; minimumChangeLitres?: number; sensorId:
         <p class="note">Поріг: {{ data.minimumChangeLitres ?? minimum() }} л. Порівнюються стійкі рівні з трьох вимірювань до та після зміни. Це припущення за рівнем пального, не підтвердження заправки або зливу; перевірте графік і обставини.</p>
         <div class="event-table"><table><thead><tr><th>Подія</th><th>Інтервал</th><th>До → після, л</th><th>Обсяг, л</th><th></th></tr></thead><tbody>
           @for (event of eventRows(); track event.begin) {
-            <tr><td>{{ event.kind === 'refuel' ? 'Заправка?' : 'Злив?' }}</td><td>{{ stamp(event.begin) }} — {{ stamp(event.end) }}<small>Підтверджено вимірюваннями: {{ stamp(event.confirmedAt) }}</small></td><td>{{ number(event.beforeLitres) }} → {{ number(event.afterLitres) }}</td><td>{{ number(event.litres) }}</td><td><button type="button" (click)="showEvent(event)">На графіку</button></td></tr>
+            <tr><td>{{ event.kind === 'refuel' ? 'Заправка?' : 'Злив?' }}</td><td>{{ stamp(event.begin) }} — {{ stamp(event.end) }}<small>Підтверджено вимірюваннями: {{ stamp(event.confirmedAt) }}</small></td><td>{{ number(event.beforeLitres) }} → {{ number(event.afterLitres) }}</td><td>{{ number(event.litres) }}</td><td><button pButton type="button" (click)="showEvent(event)">На графіку</button></td></tr>
           } @empty { <tr><td colspan="5">Подій за заданим порогом не виявлено. Це не виключає змін у пропусках або на межах періоду.</td></tr> }
         </tbody></table></div>
-        @if (events().length > 25) { <button type="button" [disabled]="eventPage() === 0" (click)="eventPage.set(eventPage()-1)">Попередні</button><span> {{ eventPage()+1 }} </span><button type="button" [disabled]="(eventPage()+1)*25 >= events().length" (click)="eventPage.set(eventPage()+1)">Наступні</button> }
+        @if (events().length > 25) { <button pButton type="button" [disabled]="eventPage() === 0" (click)="eventPage.set(eventPage()-1)">Попередні</button><span> {{ eventPage()+1 }} </span><button pButton type="button" [disabled]="(eventPage()+1)*25 >= events().length" (click)="eventPage.set(eventPage()+1)">Наступні</button> }
       </section>
       @if (!data.points.length) { <p role="status">За обраний період вимірювань немає.</p> }
       @else {
@@ -47,13 +53,16 @@ interface Result { events?: FuelEvent[]; minimumChangeLitres?: number; sensorId:
             <text x="60" y="265">{{ data.from.slice(5,16).replace('T',' ') }}</text><text [attr.x]="chartWidth()-20" y="265" text-anchor="end">{{ data.until.slice(5,16).replace('T',' ') }}</text>
           </svg></div>
         } @else { <p role="status">Немає значень у межах калібрування для побудови графіка.</p> }
-        <label class="cursor">Вимірювання<input type="range" min="0" [max]="data.points.length-1" step="1" [value]="cursor()" (input)="cursor.set(+$any($event.target).value)"></label>
+        <label class="cursor">Вимірювання<p-slider ariaLabel="Вимірювання" [min]="0" [max]="data.points.length-1" [step]="1" [ngModel]="cursor()" (ngModelChange)="cursor.set(+$event)" [ngModelOptions]="{standalone:true}" /></label>
         @if (chosen(); as point) { <p class="reading" aria-live="polite">{{ point.time.replace('T',' ').slice(0,19) }} · {{ point.litres === null ? reason(point.status) : number(point.litres)+' л' }}</p> }
       }
     }
   </section>`, styles:`.event-table { overflow-x:auto; } table { width:100%; border-collapse:collapse; background:white; font-size:12px; } th,td { padding:7px; border:1px solid #ddd; text-align:left; } th { background:#eee; } td small { display:block; color:#757575; } section { border-top:1px solid #ddd; margin-top:12px; padding-top:10px; } h3 { font-size:16px; } h4 { overflow-wrap:anywhere; } .toolbar { display:flex; flex-wrap:wrap; gap:8px; align-items:end; } label { font-size:12px; min-width:0; } input,select { display:block; box-sizing:border-box; max-width:100%; border:1px solid #bbb; padding:5px; background:white; }  .chart { overflow-x:auto; } svg { width:100%; display:block; background:#fafafa; cursor:crosshair; } svg text { fill:#757575; font-size:11px; } .note { font-size:11px; color:#757575; } .cursor { display:block; } .cursor input { width:100%; } .reading { font-size:13px; } button { cursor:pointer; }`
 })
 export class FuelHistoryPanel {
+  selectChoices0():{value:any;label:string}[]{return [{value:'day',label:'День'},{value:'period',label:'Період'}];}
+  selectChoices1(rows:any[]):{value:any;label:string}[]{return [...rows.map((item:any)=>({value:item.id,label:String(item.name)}))];}
+
   readonly vehicleId=input.required<number>(); readonly initialDate=input(''); readonly closed=output<void>();
   private readonly http=inject(HttpClient); private request?:Subscription;
   private readonly chart = viewChild<ElementRef<HTMLElement>>('chart');

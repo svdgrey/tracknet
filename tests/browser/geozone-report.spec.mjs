@@ -1,3 +1,4 @@
+import {selectReportItem} from './report-tree-helper.mjs';
 import { test, expect } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -6,14 +7,14 @@ test('geozone report previews day and period, downloads Excel, prints and reject
   test.skip(!process.env.TRACKNET_LOGIN_USERNAME || !process.env.TRACKNET_EDIT_VEHICLE_ID, 'Run Test-Login.ps1.');
   const name = 'report-' + randomUUID().slice(0, 8); let zone;
   async function headers() { await context.request.get('/api/auth/csrf'); return { 'X-XSRF-TOKEN': decodeURIComponent((await context.cookies()).find(c => c.name === 'XSRF-TOKEN').value) }; }
-  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/');
+  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/monitoring');
   try {
     const draft = await (await context.request.get('/api/geozones/0')).json();
     const shapes = JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [[[30.0005,50.0005],[30.0025,50.0005],[30.0025,50.0025],[30.0005,50.0025],[30.0005,50.0005]]] } }] });
     const created = await context.request.put('/api/geozones/0', { headers: await headers(), data: { ...draft, name, shapes } }); expect(created.status()).toBe(200); zone = (await created.json()).id;
     const vehicle = (await (await context.request.get('/api/monitoring')).json()).vehicles.find(v => v.id === Number(process.env.TRACKNET_EDIT_VEHICLE_ID));
     await page.goto('/reports/geozones');
-    await page.getByRole('checkbox', { name, exact: true }).check(); await page.getByRole('checkbox', { name: vehicle.name, exact: true }).check();
+    await selectReportItem(page,name); await selectReportItem(page,vehicle.name);
     await page.getByLabel('Дата', { exact: true }).fill('2001-12-15'); await page.getByRole('button', { name: 'Сформувати звіт', exact: true }).click();
     const output = page.getByRole('region', { name: 'Готовий звіт' });
     await expect(output.locator('.totals')).toHaveText('В’їзди: 1 · Виїзди: 1'); await expect(page.getByRole('table', { name: 'Події геозон' }).locator('tbody tr')).toHaveCount(2);
@@ -41,7 +42,7 @@ test('geozone report previews day and period, downloads Excel, prints and reject
     await page.getByLabel('Дата', { exact: true }).fill('2001-12-15'); release(); await expect(output).toHaveCount(0); await page.unroute('**/api/reports/geozones?*');
     await page.route('**/api/reports/geozones?*', route => route.fulfill({ status: 403 }));
     await page.getByRole('button', { name: 'Сформувати Excel файл', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Недостатньо прав'); await expect(output).toHaveCount(0);
-    await expect(page.getByRole('checkbox', { name: vehicle.name, exact: true })).toHaveCount(0);
+    await expect(page.getByRole('treeitem', { name: vehicle.name, exact: true })).toHaveCount(0);
   } finally {
     if (zone) { const card = await (await context.request.get(`/api/geozones/${zone}`)).json(); expect((await context.request.delete(`/api/geozones/${zone}`, { headers: { ...await headers(), 'If-Match': card.version } })).status()).toBe(204); }
   }

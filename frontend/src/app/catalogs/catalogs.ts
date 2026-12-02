@@ -1,14 +1,23 @@
+import { RowsViewport } from '../ui/rows-viewport';
+import { FormsModule } from '@angular/forms';
+import { TableModule } from '@openng/optimus-ui/table';
+import { Select } from '@openng/optimus-ui/select';
+import { InputText } from '@openng/optimus-ui/inputtext';
+import { ButtonDirective } from '@openng/optimus-ui/button';
+import { AppDialog } from '../ui/app-dialog';
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink, RouterLinkActive } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 
 interface Catalog { id: number; name: string; locale: string; localizedName: string | null }
 interface Item { id: number; value: string; version: string }
-@Component({ selector: 'app-catalogs', imports: [], templateUrl: './catalogs.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './catalogs.scss'] })
+@Component({ selector: 'app-catalogs', imports: [RouterLink, RouterLinkActive, RowsViewport, ButtonDirective, InputText, Select, TableModule, AppDialog, FormsModule], templateUrl: './catalogs.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './catalogs.scss'] })
 export class CatalogsPage {
+  selectChoices0(rows:any[]):{value:any;label:string}[]{return [...rows.map((entry:any)=>({value:entry.id,label:String(entry.localizedName || entry.name) + ' (' + String(entry.locale) + ')'}))];}
+
   private readonly route = inject(ActivatedRoute); private readonly router = inject(Router);
   readonly routeName = signal<string | null>(null);
   readonly auth = inject(AuthService); private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
@@ -18,10 +27,10 @@ export class CatalogsPage {
   readonly canEdit = computed(() => this.system() && (this.auth.user()?.rights['vehicles'] as { edit?: boolean })?.edit === true);
   readonly canDelete = computed(() => this.system() && (this.auth.user()?.rights['vehicles'] as { delete?: boolean })?.delete === true);
   readonly action = signal<'edit' | 'delete'>('edit'); readonly item = signal<Item | null>(null); readonly value = signal(''); readonly dialogError = signal('');
-  private readonly dialog = viewChild<ElementRef<HTMLDialogElement>>('dialog'); private generation = 0;
+  private readonly dialog = viewChild<AppDialog>('dialog'); private generation = 0;
   constructor() {
     this.route.paramMap.pipe(takeUntilDestroyed()).subscribe(params => {
-      this.dialog()?.nativeElement.close(); this.item.set(null); this.value.set('');
+      this.dialog()?.close(); this.item.set(null); this.value.set('');
       this.routeName.set(params.get('name')); this.catalog.set(Number(this.route.snapshot.queryParamMap.get('catalog')) || 0); void this.load();
     });
     this.destroy.onDestroy(() => ++this.generation);
@@ -47,9 +56,9 @@ export class CatalogsPage {
     if(this.routeName()) { void this.router.navigate(['/catalogs'],{queryParams:{catalog:next.id}});return; }
     this.catalog.set(next.id);void this.load(); }
   open(action: 'edit' | 'delete', item: Item | null): void {
-    if (this.busy()) return; this.action.set(action); this.item.set(item); this.value.set(item?.value ?? ''); this.dialogError.set(''); this.dialog()?.nativeElement.showModal();
+    if (this.busy()) return; this.action.set(action); this.item.set(item); this.value.set(item?.value ?? ''); this.dialogError.set(''); this.dialog()?.showModal();
   }
-  close(event?: Event): void { if (this.busy()) { event?.preventDefault(); return; } this.dialog()?.nativeElement.close(); this.item.set(null); }
+  close(event?: Event): void { if (this.busy()) { event?.preventDefault(); return; } this.dialog()?.close(); this.item.set(null); }
   async submit(event: Event): Promise<void> {
     event.preventDefault(); if (this.busy()) return;
     this.busy.set(true); this.dialogError.set(''); const item = this.item(), catalog = this.catalog();
@@ -57,14 +66,14 @@ export class CatalogsPage {
       await this.request(this.http.get('/api/auth/csrf'));
       if (this.action() === 'delete' && item) await this.request(this.http.delete(`/api/catalogs/${catalog}/${item.id}`, { headers: { 'If-Match': item.version } }));
       else await this.request(this.http.put(`/api/catalogs/${catalog}/${item?.id ?? 0}`, { value: this.value(), version: item?.version ?? null }));
-      this.dialog()?.nativeElement.close(); this.item.set(null); await this.load();
+      this.dialog()?.close(); this.item.set(null); await this.load();
     } catch (error) { this.dialogError.set(this.message(error)); }
     finally { this.busy.set(false); }
   }
   private request<T>(request: import('rxjs').Observable<T>): Promise<T> { return firstValueFrom(request.pipe(timeout(20000), takeUntilDestroyed(this.destroy))); }
   private message(error: unknown): string {
     if (error instanceof HttpErrorResponse) {
-      if ([401,403].includes(error.status)) { ++this.generation; this.loading.set(false); this.rows.set([]); this.catalogs.set([]); this.selected.set(null); this.system.set(false); this.item.set(null); this.value.set(''); this.dialog()?.nativeElement.close(); this.error.set('Недостатньо прав або сеанс завершено.'); }
+      if ([401,403].includes(error.status)) { ++this.generation; this.loading.set(false); this.rows.set([]); this.catalogs.set([]); this.selected.set(null); this.system.set(false); this.item.set(null); this.value.set(''); this.dialog()?.close(); this.error.set('Недостатньо прав або сеанс завершено.'); }
       return error.error?.message ?? (error.status === 403 ? 'Недостатньо прав.' : 'Не вдалося виконати дію. Оновіть довідник.');
     }
     return 'Не вдалося виконати дію. Повторіть спробу.';

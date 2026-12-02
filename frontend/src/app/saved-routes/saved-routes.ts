@@ -1,3 +1,6 @@
+import { InputText } from '@openng/optimus-ui/inputtext';
+import { ButtonDirective } from '@openng/optimus-ui/button';
+import { AppDialog } from '../ui/app-dialog';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -13,14 +16,14 @@ interface RoadStep { name: string; type: string; modifier: string | null; exit: 
 interface RoadResult { coordinates: number[][]; distance: number; duration: number; steps: RoadStep[] }
 interface AddressResult { name: string; lat: number; lng: number }
 
-@Component({ selector: 'app-saved-routes', imports: [], templateUrl: './saved-routes.html', styleUrls: ['../vehicles/vehicles.scss', '../geozones/geozones.scss', './saved-routes.scss'] })
+@Component({ selector: 'app-saved-routes', imports: [ButtonDirective, InputText, AppDialog], templateUrl: './saved-routes.html', styleUrls: ['../vehicles/vehicles.scss', '../geozones/geozones.scss', './saved-routes.scss'] })
 export class SavedRoutesPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly canvas = viewChild.required<ElementRef<HTMLDivElement>>('map');
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
+  private readonly dialog = viewChild.required<AppDialog>('deleteDialog');
 
   readonly rows = signal<{ id: number; name: string }[]>([]);
   readonly search = signal('');
@@ -237,15 +240,15 @@ export class SavedRoutesPage {
     } catch (error) { this.fail(error); }
     finally { this.busy.set(false); this.render(); }
   }
-  confirmDelete(): void { if (this.card()?.id && !this.busy()) { this.error.set(''); this.dialog().nativeElement.showModal(); } }
-  closeDelete(event?: Event): void { if (this.busy()) { event?.preventDefault(); return; } this.dialog().nativeElement.close(); }
+  confirmDelete(): void { if (this.card()?.id && !this.busy()) { this.error.set(''); this.dialog().showModal(); } }
+  closeDelete(event?: Event): void { if (this.busy()) { event?.preventDefault(); return; } this.dialog().close(); }
   async remove(): Promise<void> {
     const card = this.card(); if (!card?.id || this.busy()) return;
     this.busy.set(true); this.error.set('');
     try {
       await this.csrf();
       await firstValueFrom(this.http.delete(`/api/saved-routes/${card.id}`, { headers: { 'If-Match': card.version } }).pipe(timeout(20000), takeUntilDestroyed(this.destroyRef)));
-      this.rows.update(rows => rows.filter(g => g.id !== card.id)); this.clear(); this.dialog().nativeElement.close();
+      this.rows.update(rows => rows.filter(g => g.id !== card.id)); this.clear(); this.dialog().close();
     } catch (error) { this.fail(error); }
     finally { this.busy.set(false); }
   }

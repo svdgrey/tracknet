@@ -1,31 +1,31 @@
 <div class="layout-content">
-    @if (error()) { <div class="message" role="alert">{{ error() }} <button type="button" [disabled]="busy()" (click)="load()">Оновити форму</button></div> }
+    @if (error()) { <div class="message" role="alert">{{ error() }} <button pButton type="button" [disabled]="busy()" (click)="load()">Оновити форму</button></div> }
     @if (loading()) { <p role="status">Завантаження…</p> }
     @if (!loading() && version() && (isGroup || data())) {
       <div class="ui-g ui-fluid"><div class="ui-g-12 ui-g-nopad"><div class="ui-g-12 ui-lg-6" style="padding-top:0"><section class="card card-w-title">
         <h1>{{ isGroup ? 'Редагування групи транспорту' : 'Редагування транспорту' }}</h1>
         <form (submit)="save($event)"><fieldset [disabled]="busy()"><div class="ui-g form-group">
           @if (isGroup) {
-            <div class="ui-g-12"><span class="md-inputfield"><input id="group-name" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" required maxlength="200" [value]="groupName()" (input)="groupName.set($any($event.target).value)"><label for="group-name">Найменування групи</label></span></div>
+            <div class="ui-g-12"><span class="md-inputfield"><input pInputText id="group-name" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" required maxlength="200" [value]="groupName()" (input)="groupName.set($any($event.target).value)"><label for="group-name">Найменування групи</label></span></div>
           } @else {
             @for (field of fields; track field.key; let index = $index) {
               @if (index === 2) {
-                <div class="ui-g-12 ui-md-6"><label for="moduleId">Серійний номер модуля</label><app-vehicle-select controlId="moduleId" label="Серійний номер модуля" [options]="card()!.modules" [value]="data()!.moduleId" [disabled]="busy() || !card()!.canManageAssignments" (changed)="setId('moduleId',$event)"/></div>
+                <div class="ui-g-12 ui-md-6"><label for="moduleId">Серійний номер модуля</label><app-vehicle-select controlId="moduleId" label="Серійний номер модуля" [options]="card()!.modules" [value]="data()!.moduleId" [disabled]="(busy() || !card()!.canManageAssignments) || (busy())" (changed)="setId('moduleId',$event)"/></div>
               }
-              <div class="ui-g-12 ui-md-6"><label [for]="field.key">{{ field.label }}</label><input [id]="field.key" class="ui-inputtext ui-widget ui-state-default ui-corner-all" [required]="field.key === 'name'" maxlength="200" [value]="data()![field.key] ?? ''" (input)="setText(field.key, $any($event.target).value)"></div>
+              <div class="ui-g-12 ui-md-6"><label [for]="field.key">{{ field.label }}</label><input pInputText [id]="field.key" class="ui-inputtext ui-widget ui-state-default ui-corner-all" [required]="field.key === 'name'" maxlength="200" [value]="data()![field.key] ?? ''" (input)="setText(field.key, $any($event.target).value)"></div>
             }
-            <div class="ui-g-12 ui-md-8"><label>Режим роботи</label><div class="work-time"><label>з <input type="time" aria-label="Початок роботи" class="ui-inputtext" [value]="since()" (input)="since.set($any($event.target).value); workTime()"></label><label>по <input type="time" aria-label="Кінець роботи" class="ui-inputtext" [value]="till()" (input)="till.set($any($event.target).value); workTime()"></label><label><input type="checkbox" [checked]="nextDay()" (change)="nextDay.set($any($event.target).checked); workTime()">+1 день</label></div></div>
-            <div class="ui-g-12 ui-md-8"><label>Група</label><div class="group-list ui-widget-content"><input type="search" class="ui-inputtext" aria-label="Пошук групи" [value]="groupSearch()" (input)="groupSearch.set($any($event.target).value)">
-              @for (group of visibleGroups(); track group.id) { <label><input type="checkbox" [disabled]="!card()!.canManageAssignments" [checked]="data()!.groupIds.includes(group.id)" (change)="toggleGroup(group.id)"> {{ group.name }}</label> }
+            <div class="ui-g-12 ui-md-8"><label>Режим роботи</label><div class="work-time"><label>з <input pInputText type="time" aria-label="Початок роботи" class="ui-inputtext" [value]="since()" (input)="since.set($any($event.target).value); workTime()"></label><label>по <input pInputText type="time" aria-label="Кінець роботи" class="ui-inputtext" [value]="till()" (input)="till.set($any($event.target).value); workTime()"></label><label><p-checkbox [disabled]="busy()" [binary]="true" [ngModel]="nextDay()" (onChange)="nextDay.set($event.checked); workTime()" [ngModelOptions]="{standalone:true}" />+1 день</label></div></div>
+            <div class="ui-g-12 ui-md-8"><label>Група</label><div class="group-list ui-widget-content"><input pInputText type="search" class="ui-inputtext" aria-label="Пошук групи" [value]="groupSearch()" (input)="groupSearch.set($any($event.target).value)">
+              @for (group of visibleGroups(); track group.id) { <label><p-checkbox [binary]="true" [disabled]="(!card()!.canManageAssignments) || (busy())" [ngModel]="data()!.groupIds.includes(group.id)" (onChange)="toggleGroup(group.id)" [ngModelOptions]="{standalone:true}" /> {{ group.name }}</label> }
             </div>@if (!card()!.canManageAssignments) { <small>Змінювати модуль і групи може системний адміністратор.</small> }</div>
             @for (catalog of catalogs; track catalog.key) {
-              <div class="ui-g-12 ui-md-8"><label [for]="catalog.key">{{ catalog.label }}</label><app-vehicle-select [controlId]="catalog.key" [label]="catalog.label" [options]="options(catalog.kind)" [value]="data()![catalog.key]" [disabled]="busy()" (changed)="setId(catalog.key,$event)"/></div>
+              <div class="ui-g-12 ui-md-8"><label [for]="catalog.key">{{ catalog.label }}</label><app-vehicle-select [controlId]="catalog.key" [label]="catalog.label" [options]="options(catalog.kind)" [value]="data()![catalog.key]" [disabled]="(busy()) || (busy())" (changed)="setId(catalog.key,$event)"/></div>
             }
-            <div class="ui-g-12 ui-md-8"><label for="notes">Нотатки</label><textarea appVehicleNotes id="notes" rows="5" class="ui-inputtext ui-widget" maxlength="10000" [value]="data()!.notes ?? ''" (input)="setText('notes', $any($event.target).value)"></textarea></div>
-            <div class="ui-g-12"><label for="imageId">Вигляд на мапі</label><div class="icon-row"><img [src]="'/assets/images/cars/' + data()!.imageId + '/move/15.png'" alt="Значок транспорту"><app-vehicle-select controlId="imageId" label="Вигляд на мапі" [options]="icons" [value]="data()!.imageId" [icons]="true" [nullable]="false" [disabled]="busy()" (changed)="setId('imageId',$event)"/></div></div>
+            <div class="ui-g-12 ui-md-8"><label for="notes">Нотатки</label><textarea pTextarea [autoResize]="true" id="notes" rows="5" class="ui-inputtext ui-widget" maxlength="10000" [value]="data()!.notes ?? ''" (input)="setText('notes', $any($event.target).value)"></textarea></div>
+            <div class="ui-g-12"><label for="imageId">Вигляд на мапі</label><div class="icon-row"><img [src]="'/assets/images/cars/' + data()!.imageId + '/move/15.png'" alt="Значок транспорту"><app-vehicle-select controlId="imageId" label="Вигляд на мапі" [options]="icons" [value]="data()!.imageId" [icons]="true" [nullable]="false" [disabled]="(busy()) || (busy())" (changed)="setId('imageId',$event)"/></div></div>
             <div class="ui-g-12 ui-md-8"><app-photo-editor [source]="photoUrl()" [disabled]="busy()" (changed)="photoChange.set($event)" /></div>
           }
-        </div><div class="buttons"><button type="submit" class="ui-button ui-widget ui-state-default ui-corner-all"><span class="ui-button-text">Зберегти</span></button><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="cancel()"><span class="ui-button-text">Скасувати</span></button></div></fieldset></form>
+        </div><div class="buttons"><button pButton type="submit" class="ui-button ui-widget ui-state-default ui-corner-all"><span class="ui-button-text">Зберегти</span></button><button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="cancel()"><span class="ui-button-text">Скасувати</span></button></div></fieldset></form>
       </section></div></div></div>
     }
     @if (!loading() && !version()) { <a routerLink="/vehicles">До списку транспорту</a> }

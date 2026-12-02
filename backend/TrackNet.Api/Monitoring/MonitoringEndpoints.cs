@@ -145,12 +145,13 @@ public static class MonitoringEndpoints
             if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
             return Results.Ok(result);
         });
-        api.MapGet("/vehicles/{id:int}/history", async (int id, string from, string to, HistoryReader history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
+        api.MapGet("/vehicles/{id:int}/history", async (int id, string from, string to, string? fromTime, string? toTime, HistoryReader history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             try
             {
                 var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
-                var result = await history.Read(actor.Id, id, from, to, ct);
+                var range = HistoryReader.TimedRange(from, to, fromTime, toTime);
+                var result = await history.ReadWindow(actor.Id, id, range.From, range.Until, ct);
                 // A long-running history query must not return data after session/rights revocation.
                 var current = await directory.FindEnabledAsync(actor.Id, ct);
                 if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();

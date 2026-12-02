@@ -1,18 +1,14 @@
 <div class="layout-content"><section class="card">
     <h1>Звіт по стоянках у геозонах</h1>
     <div class="report-controls">
-      <aside aria-label="Вибір геозон"><h2>Геозони</h2><label><input type="checkbox" [checked]="zones().length > 0 && zoneIds().length === zones().length" (change)="all('zone', $any($event.target).checked)">Усі геозони</label>
-        @for (zone of zones(); track zone.id) { <label><input type="checkbox" [checked]="zoneIds().includes(zone.id)" (change)="toggle('zone', zone.id, $any($event.target).checked)">{{ zone.name || '[Без назви]' }}</label> }
-      </aside>
-      <div class="parameters"><div class="ui-tabview-nav" role="tablist"><button role="tab" [attr.aria-selected]="mode() === 'day'" [class.active]="mode() === 'day'" (click)="setMode('day')">День</button><button role="tab" [attr.aria-selected]="mode() === 'period'" [class.active]="mode() === 'period'" (click)="setMode('period')">Період</button></div>
-        <div class="toolbar"><label>{{ mode() === 'day' ? 'Дата' : 'Час початку' }}<input class="ui-inputtext" type="date" [value]="from()" (change)="setDate('from', $any($event.target).value)"></label>
-          @if (mode() === 'period') { <label>Час закінчення<input class="ui-inputtext" type="date" [value]="to()" (change)="setDate('to', $any($event.target).value)"></label> }
+      <aside aria-label="Вибір геозон"><app-report-tree label="Геозони" [items]="zones()" [selected]="zoneIds()" (changed)="clear();zoneIds.set($event)" /></aside>
+      <div class="parameters"><p-tabs [value]="mode()"><p-tablist><p-tab value="day"  [class.active]="mode() === 'day'" (click)="setMode('day')">День</p-tab><p-tab value="period"  [class.active]="mode() === 'period'" (click)="setMode('period')">Період</p-tab></p-tablist></p-tabs>
+        <div class="toolbar"><label>{{ mode() === 'day' ? 'Дата' : 'Час початку' }}<app-date-input class="ui-inputtext" [value]="from()" (changed)="setDate('from', $event)" /></label>
+          @if (mode() === 'period') { <label>Час закінчення<app-date-input class="ui-inputtext" [value]="to()" (changed)="setDate('to', $event)" /></label> }
         </div>
-        <details open><summary>Вибір транспорту ({{ vehicleIds().length }})</summary><div class="vehicle-options"><label><input type="checkbox" [checked]="vehicles().length > 0 && vehicleIds().length === vehicles().length" (change)="all('vehicle', $any($event.target).checked)">Увесь доступний транспорт</label>
-          @for (vehicle of vehicles(); track vehicle.id) { <label><input type="checkbox" [checked]="vehicleIds().includes(vehicle.id)" (change)="toggle('vehicle', vehicle.id, $any($event.target).checked)">{{ vehicle.name }}</label> }
-        </div></details>
+        <details open><summary>Вибір транспорту ({{ vehicleIds().length }})</summary><div class="vehicle-options"><app-report-tree [items]="vehicles()" [groups]="groups()" [memberships]="memberships()" [selected]="vehicleIds()" (changed)="clear();vehicleIds.set($event)" /></div></details>
         <p class="count">До 31 дня, 50 автомобілів та 100 геозон. Межі геозон — поточні.</p>
-        <div class="toolbar actions"><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('view')">Сформувати звіт</button><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('xlsx')">Сформувати Excel файл</button><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('print')">Друк</button>@if (busy()) { <button class="ui-button ui-widget" (click)="clear()">Скасувати</button> }</div>
+        <div class="toolbar actions"><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('view')">Сформувати звіт</button><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('xlsx')">Сформувати Excel файл</button><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('print')">Друк</button>@if (busy()) { <button pButton class="ui-button ui-widget" (click)="clear()">Скасувати</button> }</div>
       </div>
     </div>
     @if (busy()) { <p role="status">Формування звіту…</p> } @if (error()) { <p class="message" role="alert">{{ error() }}</p> }

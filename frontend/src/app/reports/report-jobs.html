@@ -1,0 +1,29 @@
+<div class="layout-content"><section class="card reports-page">
+ <header class="reports-header"><div><h1>Звіти</h1><p>Ваші звіти та стан їх формування</p></div>@if(allowed()){<button pButton (click)="create()"><i class="pi pi-plus" aria-hidden="true"></i> Створити звіт</button>}</header>
+ @if(!allowed()){<p role="alert">Недостатньо прав для звітів.</p>}@else{
+ @if(error()){<p role="alert" class="error">{{error()}}</p>}
+ @if(loading()){<p role="status">Завантаження звітів…</p>}
+ <p-table [value]="jobs()" [scrollable]="true" [tableStyle]="{minWidth:'850px'}" ariaLabel="Звіти" styleClass="reports-table">
+  <ng-template #header><tr><th>Звіт</th><th>Транспорт</th><th>Період / станом на</th><th>Створено</th><th>Статус</th><th class="file-size">Розмір</th><th class="actions-column">Дії</th></tr></ng-template>
+  <ng-template #body let-job><tr class="job" [attr.aria-label]="title(job.request.kind)">
+   <td><div class="report-name">{{title(job.request.kind)}}</div>@if(job.error){<p class="error" role="status">{{job.error}}</p>}</td>
+   <td class="vehicle-list" [attr.title]="vehicleList(job)">{{shortVehicleList(job)}}</td>
+   <td>{{job.request.kind==='module-state'?job.request.at:job.request.from+' — '+job.request.to}}</td>
+   <td>{{job.createdAt|date:'dd.MM.yyyy HH:mm'}}</td>
+   <td><div class="job-status"><span class="status" [class]="'status '+job.status">{{status(job)}}</span>@if(job.status==='running'){<progress [value]="job.progress" max="100" aria-label="Прогрес формування"></progress><small>{{job.completed}} / {{job.total}} автомобілів · {{job.progress}}%</small>}</div></td>
+   <td class="file-size">@if(job.status==='ready'){ {{(job.fileSize/1024).toFixed(0)}} КБ }@else{—}</td>
+   <td class="actions-column"><div class="job-actions">@if(job.status==='ready'){<button pButton [disabled]="acting()!==null" (click)="download(job)">Скачати Excel</button>}@else if(job.status==='queued'||job.status==='running'){<button pButton [disabled]="acting()!==null" (click)="cancel(job)">Скасувати</button>}<button pButton class="delete-report" [disabled]="acting()!==null" (click)="askDelete(job)">Видалити</button></div></td>
+  </tr></ng-template>
+  <ng-template #emptymessage><tr><td colspan="7"><div class="empty">@if(loading()){Завантаження звітів…}@else if(!error()){<h2>Звітів поки немає</h2><p>Оберіть тип звіту, транспорт і період — готовий Excel з’явиться тут.</p>}</div></td></tr></ng-template>
+ </p-table>
+ @if(offset()>0||hasNext()){<footer class="pagination"><button pButton [disabled]="offset()===0||loading()" (click)="page(-50)">Назад</button><span>{{jobs().length?offset()+1:0}}–{{offset()+jobs().length}}</span><button pButton [disabled]="!hasNext()||loading()" (click)="page(50)">Далі</button></footer>}
+ <p class="note">Формування продовжується, коли ви залишаєте сторінку. Готові файли зберігаються на сервері.</p>
+ <app-report-wizard [(visible)]="open" [items]="matching()" [groups]="groups()" [memberships]="memberships()" [zones]="zones()" [busy]="busy()" [loading]="optionsLoading()" [error]="formError()" (submitted)="submit($event)" />
+ }
+</section></div>
+
+<p-dialog header="Видалити звіт?" [visible]="deleting()!==null" (visibleChange)="closeDelete()" [modal]="true" [draggable]="false" [resizable]="false" [closable]="acting()===null" [closeOnEscape]="acting()===null" [style]="{width:'min(460px, 94vw)'}" appendTo="body">
+ @if(deleting();as job){<p>Видалити «{{title(job.request.kind)}}» за {{job.request.from}} — {{job.request.to}}?</p><p>Завдання, проміжні дані та готовий файл буде видалено без можливості відновлення. Якщо звіт ще формується, обробку буде припинено.</p>}
+ @if(deleteError()){<p class="error" role="alert">{{deleteError()}}</p>}
+ <ng-template #footer><button pButton [disabled]="acting()!==null" (click)="closeDelete()">Скасувати</button><button pButton class="delete-report" [disabled]="acting()!==null" (click)="deleteReport()">Видалити звіт</button></ng-template>
+</p-dialog>

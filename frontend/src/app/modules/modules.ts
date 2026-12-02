@@ -1,3 +1,10 @@
+import { RowsViewport } from '../ui/rows-viewport';
+import { FormsModule } from '@angular/forms';
+import { TableModule } from '@openng/optimus-ui/table';
+import { Select } from '@openng/optimus-ui/select';
+import { InputText } from '@openng/optimus-ui/inputtext';
+import { ButtonDirective } from '@openng/optimus-ui/button';
+import { AppDialog } from '../ui/app-dialog';
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -10,8 +17,10 @@ interface Row { id: number; serialNo: string | null; imei: string | null; state:
 interface Fields { serialNo: string | null; imei: string | null; vehicleId: number | null }
 interface Card { data: Fields; version: string; state: boolean; firmware: string | null; type: number | null; updateTime: string | null; switchTime: string | null; assignmentConflict: boolean; vehicles: Option[] }
 
-@Component({ selector: 'app-modules', imports: [], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './modules.scss'] })
+@Component({ selector: 'app-modules', imports: [RowsViewport, ButtonDirective, InputText, Select, TableModule, AppDialog, FormsModule], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './modules.scss'] })
 export class ModulesPage {
+  selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:'',label:'[Не призначено]'},...rows.map((vehicle:any)=>({value:vehicle.id,label:String(vehicle.name)}))];}
+
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
@@ -37,7 +46,7 @@ export class ModulesPage {
     return this.rows().filter(r => !term || [r.serialNo, r.imei, ...r.vehicles.map(v => v.name)].some(s => s?.toLocaleLowerCase().includes(term)))
       .sort((a, b) => ((a.serialNo ?? '').localeCompare(b.serialNo ?? '', 'uk', { numeric: true }) || a.id - b.id) * (this.descending() ? -1 : 1));
   });
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
+  private readonly dialog = viewChild.required<AppDialog>('deleteDialog');
   readonly deletion = signal<{ id: number; name: string; version: string } | null>(null);
   readonly deleteError = signal('');
   constructor() {
@@ -79,21 +88,21 @@ export class ModulesPage {
   }
   async confirmDelete(): Promise<void> {
     const id = this.selected(); if (id === null || this.busy()) return;
-    this.deletion.set(null); this.deleteError.set(''); this.busy.set(true); this.dialog().nativeElement.showModal();
+    this.deletion.set(null); this.deleteError.set(''); this.busy.set(true); this.dialog().showModal();
     try {
       const value = await firstValueFrom(this.http.get<{ name: string; version: string }>(`/api/modules/${id}/deletion`).pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
       this.deletion.set({ ...value, id });
     } catch (error) { this.deleteError.set(this.message(error)); }
     finally { this.busy.set(false); }
   }
-  close(event?: Event): void { if (this.busy()) { event?.preventDefault(); return; } this.dialog().nativeElement.close(); this.deletion.set(null); }
+  close(event?: Event): void { if (this.busy()) { event?.preventDefault(); return; } this.dialog().close(); this.deletion.set(null); }
   async remove(): Promise<void> {
     const item = this.deletion(); if (!item || this.busy()) return;
     this.busy.set(true); this.deleteError.set('');
     try {
       await this.csrf();
       await firstValueFrom(this.http.delete(`/api/modules/${item.id}`, { headers: { 'If-Match': item.version } }).pipe(timeout(20000), takeUntilDestroyed(this.destroyRef)));
-      this.dialog().nativeElement.close(); this.deletion.set(null); await this.load();
+      this.dialog().close(); this.deletion.set(null); await this.load();
     } catch (error) { this.deleteError.set(this.message(error)); }
     finally { this.busy.set(false); }
   }

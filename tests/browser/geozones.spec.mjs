@@ -13,7 +13,7 @@ test('geozones draw holes, edit vertices, cancel, reject stale saves and delete 
   await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME);
   await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD);
   await page.locator('input[type=submit]').click();
-  await expect(page).toHaveURL('http://localhost:4200/');
+  await expect(page).toHaveURL('http://localhost:4200/monitoring');
   let id;
   try {
     await page.getByRole('link', { name: 'Геозони', exact: true }).click();

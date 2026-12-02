@@ -1,3 +1,9 @@
+import { Menu } from '@openng/optimus-ui/menu';
+import { MenuItem } from '@openng/optimus-ui/api';
+import { FormsModule } from '@angular/forms';
+import { Checkbox } from '@openng/optimus-ui/checkbox';
+import { ButtonDirective } from '@openng/optimus-ui/button';
+import { TagSearchService } from '../home/tag-search.service';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -18,8 +24,9 @@ interface Vehicle { id: number; name: string; licenseNo: string | null; latitude
 interface Geozone { id: number; name: string; shapes: string | null }
 interface Snapshot { vehicles: Vehicle[]; groups: { id: number; name: string }[]; memberships: { vehicleId: number; groupId: number }[]; geozones?: Geozone[] }
 
-@Component({ selector: 'app-monitoring', imports: [HistoryPanel, GeozoneHistoryPanel, SensorsPanel, TransportTree], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss', './monitoring-shell.scss'] })
+@Component({ selector: 'app-monitoring', imports: [Menu, ButtonDirective, Checkbox, FormsModule, HistoryPanel, GeozoneHistoryPanel, SensorsPanel, TransportTree], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss', './monitoring-shell.scss'] })
 export class MonitoringPage {
+  readonly tagSearch = inject(TagSearchService);
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
@@ -28,6 +35,35 @@ export class MonitoringPage {
   private readonly transportTree = viewChild(TransportTree);
 
   closeActions(event:Event):void {if((event.target as HTMLElement).closest('button'))(event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');}
+  private readonly treeWidthStorageKey = 'tracknet.monitoring.treeWidth';
+  readonly treeWidth = signal(this.restoreTreeWidth());
+  private restoreTreeWidth():number {
+    try {
+      const stored=localStorage.getItem(this.treeWidthStorageKey);
+      const width=stored===null?NaN:Number(stored);
+      return Number.isFinite(width)&&width>=10&&width<=60?width:30;
+    } catch {return 30;}
+  }
+  private saveTreeWidth():void {
+    try {localStorage.setItem(this.treeWidthStorageKey,String(this.treeWidth()));} catch { /* Storage can be unavailable; resizing still works. */ }
+  }
+  private treeDrag?:{pointerId:number;left:number;width:number};
+  startTreeResize(event:PointerEvent):void {
+    if(event.button!==0)return;
+    const handle=event.currentTarget as HTMLElement,box=handle.parentElement!.getBoundingClientRect();
+    handle.setPointerCapture(event.pointerId);event.preventDefault();
+    this.treeDrag={pointerId:event.pointerId,left:box.left,width:box.width};
+  }
+  moveTreeResize(event:PointerEvent):void {
+    if(this.treeDrag?.pointerId!==event.pointerId)return;
+    this.treeWidth.set(Math.max(10,Math.min(60,(event.clientX-this.treeDrag.left)/this.treeDrag.width*100)));
+  }
+  endTreeResize():void {if(this.treeDrag)this.saveTreeWidth();this.treeDrag=undefined;}
+  keyTreeResize(event:KeyboardEvent):void {
+    const delta=event.key==='ArrowLeft'?-2:event.key==='ArrowRight'?2:0;
+    if(!delta&&event.key!=='Home'&&event.key!=='End')return;
+    event.preventDefault();this.treeWidth.set(event.key==='Home'?10:event.key==='End'?60:Math.max(10,Math.min(60,this.treeWidth()+delta)));this.saveTreeWidth();
+  }
   readonly loading = signal(false);
   readonly error = signal('');
   readonly tileError = signal(false);
@@ -35,6 +71,7 @@ export class MonitoringPage {
   readonly search = signal('');
   readonly selectedId = signal<number | null>(null);
   readonly followingId = signal<number | null>(null);
+  readonly vehicleMenuItems:MenuItem[]=[{label:'Показати',icon:'pi pi-map-marker',command:()=>void this.vehicleMenuAction('show')},{label:'Спостерігати',icon:'pi pi-external-link',command:()=>void this.vehicleMenuAction('follow')},{label:'Пройдений шлях',icon:'pi pi-history',command:()=>void this.vehicleMenuAction('history')}];
   readonly vehicleMenu = signal<{id:number;x:number;y:number}|null>(null);
   readonly historyOpen = signal(false);
   readonly zoneHistoryOpen = signal(false);
@@ -49,7 +86,7 @@ export class MonitoringPage {
   readonly selected = computed(() => this.snapshot().vehicles.find(v => v.id === this.selectedId()) ?? null);
   readonly filtered = computed(() => {
     const term = this.search().trim().toLocaleLowerCase();
-    return this.snapshot().vehicles.filter(v => !term || `${v.name} ${v.licenseNo ?? ''}`.toLocaleLowerCase().includes(term));
+    return this.snapshot().vehicles.filter(v => this.tagSearch.matches(v) && (!term || `${v.name} ${v.licenseNo ?? ''}`.toLocaleLowerCase().includes(term)));
   });
   readonly matchingIds=computed(()=>this.filtered().map(v=>v.id));
   readonly located = computed(() => this.filtered().filter(v => this.hasPosition(v)));
@@ -63,6 +100,7 @@ export class MonitoringPage {
   private disposed = false;
   private fitted = false;
   constructor() {
+    effect(() => { const id=this.selectedId(); if(id !== null && !this.filtered().some(v => v.id === id)) this.selectedId.set(null); });
     effect(() => { const rows = this.located(); this.paint(rows); });
     effect(() => {
       const id=this.followingId(),rows=this.filtered();
@@ -158,20 +196,12 @@ export class MonitoringPage {
       const menu=document.getElementById('vehicle-context-menu');if(!menu)return;
       const size=menu.getBoundingClientRect(),position=this.vehicleMenu()!;
       this.vehicleMenu.set({...position,x:Math.max(0,Math.min(position.x,window.innerWidth-size.width)),y:Math.max(0,Math.min(position.y,window.innerHeight-size.height))});
-      menu.querySelector<HTMLElement>('[role="menuitem"]')?.focus({preventScroll:true});
+      menu.querySelector<HTMLElement>('[role="menu"]')?.focus({preventScroll:true});
     });
   }
   closeVehicleMenu(restoreFocus=false):void {
     if(!this.vehicleMenu())return;
     this.vehicleMenu.set(null);if(restoreFocus)this.menuTrigger?.focus({preventScroll:true});
-  }
-  vehicleMenuKey(event:KeyboardEvent):void {
-    if(event.key==='Tab'){this.closeVehicleMenu();return;}
-    if(!['ArrowDown','ArrowUp','Home','End'].includes(event.key))return;
-    event.preventDefault();
-    const items=Array.from((event.currentTarget as HTMLElement).querySelectorAll<HTMLElement>('[role="menuitem"]'));
-    const index=items.indexOf(document.activeElement as HTMLElement);
-    items[event.key==='Home'?0:event.key==='End'?items.length-1:(index+(event.key==='ArrowDown'?1:-1)+items.length)%items.length]?.focus();
   }
   async vehicleMenuAction(action:'show'|'follow'|'history'):Promise<void> {
     const id=this.vehicleMenu()?.id,vehicle=this.filtered().find(v=>v.id===id);

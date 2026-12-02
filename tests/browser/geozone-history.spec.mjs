@@ -11,7 +11,7 @@ test('geozone history counts day and period transitions, preserves refresh and c
     return { 'X-XSRF-TOKEN': decodeURIComponent((await context.cookies()).find(c => c.name === 'XSRF-TOKEN').value) };
   }
   await page.route('https://tile.openstreetmap.org/**', route => route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#ecebe7"/></svg>' }));
-  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/');
+  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/monitoring');
   try {
     const draft = await (await context.request.get('/api/geozones/0')).json();
     const created = await context.request.put('/api/geozones/0', { headers: await headers(), data: { ...draft, name, shapes } });
@@ -23,7 +23,7 @@ test('geozone history counts day and period transitions, preserves refresh and c
     const day = await response.json(); expect(day.events.map(e => e.kind)).toEqual(['enter', 'exit']);
     expect(day.events[0].previousTime).toBe('2001-12-15T00:00:00'); expect(day.events[0].time).toBe('2001-12-15T00:01:00');
     expect((await context.request.get(`/api/monitoring/vehicles/${id}/geozone-history?from=2001-12-15&to=2001-12-15&zoneId=2147483647`)).status()).toBe(404);
-    await page.goto('/monitoring'); await page.getByRole('searchbox').fill(vehicle.name); await page.locator('.vehicle-tree button').click();
+    await page.goto('/monitoring'); await page.getByRole('searchbox').fill(vehicle.name); await page.locator('app-transport-tree .vehicle').click();
     await monitoringAction(page, 'Історія геозон');
     const panel = page.getByRole('region', { name: 'Історія геозон', exact: true });
     await panel.getByLabel('Дата', { exact: true }).fill('2001-12-15'); await panel.getByLabel('Геозона', { exact: true }).selectOption(String(zone), { timeout: 5000 });

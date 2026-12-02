@@ -1,3 +1,6 @@
+import { InputText } from '@openng/optimus-ui/inputtext';
+import { ButtonDirective } from '@openng/optimus-ui/button';
+import { AppDialog } from '../ui/app-dialog';
 import { Component, DestroyRef, ElementRef, afterNextRender, computed, inject, signal, viewChild } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -10,14 +13,14 @@ import { AuthService } from '../auth/auth.service';
 type Shapes = FeatureCollection<Polygon | MultiPolygon>;
 interface Card { id: number; name: string; shapes: string; version: string }
 interface Vertex { feature: number; polygon: number; ring: number; index: number }
-@Component({ selector: 'app-geozones', imports: [], templateUrl: './geozones.html', styleUrls: ['../vehicles/vehicles.scss', './geozones.scss'] })
+@Component({ selector: 'app-geozones', imports: [ButtonDirective, InputText, AppDialog], templateUrl: './geozones.html', styleUrls: ['../vehicles/vehicles.scss', './geozones.scss'] })
 export class GeozonesPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
   private readonly destroyRef = inject(DestroyRef);
   private readonly canvas = viewChild.required<ElementRef<HTMLDivElement>>('map');
-  private readonly dialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
+  private readonly dialog = viewChild.required<AppDialog>('deleteDialog');
 
   readonly rows = signal<{ id: number; name: string }[]>([]);
   readonly search = signal('');
@@ -163,15 +166,15 @@ export class GeozonesPage {
     } catch (error) { this.fail(error); }
     finally { this.busy.set(false); this.render(); }
   }
-  confirmDelete(): void { if (this.card()?.id && !this.busy()) { this.error.set(''); this.dialog().nativeElement.showModal(); } }
-  closeDelete(event?: Event): void { if (this.busy()) { event?.preventDefault(); return; } this.dialog().nativeElement.close(); }
+  confirmDelete(): void { if (this.card()?.id && !this.busy()) { this.error.set(''); this.dialog().showModal(); } }
+  closeDelete(event?: Event): void { if (this.busy()) { event?.preventDefault(); return; } this.dialog().close(); }
   async remove(): Promise<void> {
     const card = this.card(); if (!card?.id || this.busy()) return;
     this.busy.set(true); this.error.set('');
     try {
       await this.csrf();
       await firstValueFrom(this.http.delete(`/api/geozones/${card.id}`, { headers: { 'If-Match': card.version } }).pipe(timeout(20000), takeUntilDestroyed(this.destroyRef)));
-      this.rows.update(rows => rows.filter(g => g.id !== card.id)); this.clear(); this.dialog().nativeElement.close();
+      this.rows.update(rows => rows.filter(g => g.id !== card.id)); this.clear(); this.dialog().close();
     } catch (error) { this.fail(error); }
     finally { this.busy.set(false); }
   }

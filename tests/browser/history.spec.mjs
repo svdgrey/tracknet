@@ -8,14 +8,14 @@ test('day and period history render tracks and trips, survive refresh and clear 
   await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME);
   await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD);
   await page.locator('input[type=submit]').click();
-  await expect(page).toHaveURL('http://localhost:4200/');
+  await expect(page).toHaveURL('http://localhost:4200/monitoring');
   const id = process.env.TRACKNET_EDIT_VEHICLE_ID;
   const vehicle = (await (await context.request.get('/api/monitoring')).json()).vehicles.find(v => v.id === Number(id));
   const day = await (await context.request.get(`/api/monitoring/vehicles/${id}/history?from=2001-12-15&to=2001-12-15`)).json();
   expect(day.pointCount).toBe(8); expect(day.trips).toHaveLength(2); expect(day.distanceMeters).toBe(600);
   await page.goto('/monitoring');
   await page.getByRole('searchbox').fill(vehicle.name);
-  await page.locator('.vehicle-tree button').click();
+  await page.locator('app-transport-tree .vehicle').click();
   await monitoringAction(page, 'Історія поїздок');
   const panel = page.getByRole('region', { name: 'Історія поїздок', exact: true });
   await panel.getByLabel('Дата', { exact: true }).fill('15.12.2001');

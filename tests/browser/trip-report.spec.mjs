@@ -1,9 +1,10 @@
+import {selectReportItem} from './report-tree-helper.mjs';
 import { test, expect } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
 test('trip and stop reports agree with history, export Excel and print with protected data', async ({ page, context }) => {
   test.skip(!process.env.TRACKNET_LOGIN_USERNAME || !process.env.TRACKNET_EDIT_VEHICLE_ID, 'Run Test-Login.ps1.');
-  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/');
+  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/monitoring');
   const vehicle = (await (await context.request.get('/api/monitoring')).json()).vehicles.find(v => v.id === Number(process.env.TRACKNET_EDIT_VEHICLE_ID));
   const url = `/api/reports/trips?from=2001-12-15&to=2001-12-15&vehicles=${vehicle.id}`;
   const response = await context.request.get(url); expect(response.status()).toBe(200); expect(response.headers()['cache-control']).toBe('no-store');
@@ -11,7 +12,7 @@ test('trip and stop reports agree with history, export Excel and print with prot
   expect(data.totals[0]).toMatchObject({ trips: 2, stops: 1, distanceMeters: 600, tripSeconds: 360, stopSeconds: 360, points: 8 });
   const history = await (await context.request.get(`/api/monitoring/vehicles/${vehicle.id}/history?from=2001-12-15&to=2001-12-15`)).json();
   expect(data.totals[0].distanceMeters).toBe(history.distanceMeters);
-  await page.goto('/reports/trips'); await page.getByRole('checkbox', { name: vehicle.name, exact: true }).check();
+  await page.goto('/reports/trips'); await selectReportItem(page,vehicle.name);
   await page.getByLabel('Дата', { exact: true }).fill('2001-12-15'); const show = page.getByRole('button', { name: 'Сформувати звіт', exact: true }); await show.click();
   const output = page.getByRole('region', { name: 'Готовий звіт' });
   await expect(output.locator('.totals')).toHaveText('Поїздки: 2 · Стоянки: 1');
@@ -34,5 +35,5 @@ test('trip and stop reports agree with history, export Excel and print with prot
   await show.click(); await incoming; await page.getByLabel('Дата', { exact: true }).fill('2001-12-15'); release(); await expect(output).toHaveCount(0); await page.unroute('**/api/reports/trips?*');
   await show.click(); await expect(output).toBeVisible();
   await page.route('**/api/reports/trips?*', route => route.fulfill({ status: 403 })); await page.getByRole('button', { name: 'Сформувати Excel файл', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Недостатньо прав'); await expect(output).toHaveCount(0); await expect(page.getByRole('checkbox', { name: vehicle.name, exact: true })).toHaveCount(0);
+  await expect(page.getByRole('alert')).toContainText('Недостатньо прав'); await expect(output).toHaveCount(0); await expect(page.getByRole('treeitem', { name: vehicle.name, exact: true })).toHaveCount(0);
 });

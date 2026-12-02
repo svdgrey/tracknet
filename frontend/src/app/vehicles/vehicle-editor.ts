@@ -1,10 +1,14 @@
+import { FormsModule } from '@angular/forms';
+import { Checkbox } from '@openng/optimus-ui/checkbox';
+import { Textarea } from '@openng/optimus-ui/textarea';
+import { InputText } from '@openng/optimus-ui/inputtext';
+import { ButtonDirective } from '@openng/optimus-ui/button';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
-import { VehicleNotes } from './vehicle-notes';
 import { VehicleSelect } from './vehicle-select';
 import { PhotoChange, PhotoEditor } from './photo-editor';
 
@@ -14,7 +18,7 @@ type VehicleData = Record<TextField, string | null> & Record<IdField, number | n
 interface Option { id: number; name: string }
 interface Card { data: VehicleData; version: string; canManageAssignments: boolean; groups: Option[]; modules: Option[]; catalogs: (Option & { kind: string })[] }
 
-@Component({ selector: 'app-vehicle-editor', imports: [RouterLink, PhotoEditor, VehicleSelect, VehicleNotes], templateUrl: './vehicle-editor.html', styleUrls: ['./vehicles.scss', './vehicle-editor.scss'] })
+@Component({ selector: 'app-vehicle-editor', imports: [ButtonDirective, InputText, Textarea, Checkbox, FormsModule, RouterLink, PhotoEditor, VehicleSelect], templateUrl: './vehicle-editor.html', styleUrls: ['./vehicles.scss', './vehicle-editor.scss'] })
 export class VehicleEditorPage {
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);

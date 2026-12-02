@@ -17,7 +17,7 @@ test('sensors keep legacy card layout, clear on selection and revoke access', as
     ] } });
   });
   await page.goto('/monitoring');
-  await page.locator('.vehicle-tree button').first().click(); await page.locator('.position-details>summary').click();
+  await page.locator('app-transport-tree .vehicle').first().click(); await page.locator('.position-details>summary').click();
   await expect(page.getByRole('button', { name: 'Калібрування пального', exact: true })).toHaveCount(0);
   const sensors = page.locator('app-sensors');
   await expect(sensors).toContainText('12 В');
@@ -31,11 +31,11 @@ test('sensors keep legacy card layout, clear on selection and revoke access', as
   await page.setViewportSize({ width: 375, height: 812 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   await page.screenshot({ path: '.local/screenshots/sensors-mobile.png', fullPage: true });
-  await page.locator('.vehicle-tree button').nth(1).click();
+  await page.locator('app-transport-tree .vehicle').nth(1).click();
   await expect(sensors).toContainText('Дані датчиків ще не надходили.');
   await expect(sensors).not.toContainText('12 В');
   denied = true;
-  await page.locator('.vehicle-tree button').first().click();
+  await page.locator('app-transport-tree .vehicle').first().click();
   await expect(sensors).toContainText('Транспорт або датчики більше недоступні.');
   await expect(sensors.locator('table')).toHaveCount(0);
 });

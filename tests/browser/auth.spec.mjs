@@ -49,7 +49,7 @@ test('OIDC code + PKCE, legacy login design, cookie session and logout', async (
   await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME);
   await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD);
   await page.locator('input[type=submit]').click();
-  await expect(page).toHaveURL('http://localhost:4200/');
+  await expect(page).toHaveURL('http://localhost:4200/monitoring');
   await page.getByRole('button', { name: 'Обліковий запис' }).click();
   await expect(page.getByRole('button', { name: 'Вийти' })).toBeVisible();
   const me = await context.request.get('/api/auth/me');

@@ -8,7 +8,7 @@ test('edit transport and group in legacy forms, reject CSRF and stale saves', as
   await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME);
   await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD);
   await page.locator('input[type=submit]').click();
-  await expect(page).toHaveURL('http://localhost:4200/');
+  await expect(page).toHaveURL('http://localhost:4200/monitoring');
   await page.goto(`/vehicle/${id}`);
   await expect(page.getByRole('heading', { name: 'Редагування транспорту', exact: true })).toBeVisible();
   const before = await (await context.request.get(`/api/vehicles/${id}/edit`)).json();

@@ -1,15 +1,1 @@
-:host { display:block; }
-.transport-tree { width:100%; border:0; padding:0; }
-.ui-tree-container { margin:0; padding:0; }
-.ui-treenode-content { display:flex; align-items:flex-start; }
-button { font:inherit; border:0; background:transparent; cursor:pointer; color:inherit; text-align:left; }
-.ui-tree-toggler,.leaf-indent { flex:0 0 1.5em; width:1.5em; height:1.5em; }
-.node-label { min-width:0; white-space:nowrap; }
-.node-label[data-branch] { display:flex;align-items:center;white-space:nowrap; }
-.folder-name,.counters { display:inline-flex;flex-shrink:0; }
-.counters::after { content:'';display:block;clear:both; }
-// enterprise.component.css: preserve the four legacy counter colours and spacing.
-.count-box { color:white; padding-left:2px; padding-right:2px; float:left; margin-bottom:2px; margin-right:1px; overflow:hidden; }
-.moving { background-color:#4CFF00; }.stopped { background-color:orange; }.offline { background-color:grey; }.total { background-color:#5180ce; }
-.ui-treenode-children { padding-left:1em; }
-button:focus-visible { outline:2px solid #607d8b;outline-offset:-2px; }
+:host{display:block;}.node-label{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;}.counters{display:inline-flex;}.count-box{color:white;padding:0 2px;margin-right:1px;}.moving{background:#4cff00;}.stopped{background:orange;}.offline{background:grey;}.total{background:#5180ce;}.ui-grey-treenode-icon{color:grey;}.ui-green-treenode-icon{color:#4caf50;}.ui-orange-treenode-icon{color:orange;}.selected{background:#5180ce;color:white;}

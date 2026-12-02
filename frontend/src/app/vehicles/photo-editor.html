@@ -1,20 +1,20 @@
 <label>Картинка</label>
-<button type="button" class="photo" [disabled]="disabled()" aria-label="Редагувати фотографію" (click)="open()">
+<button pButton type="button" class="photo" [disabled]="disabled()" aria-label="Редагувати фотографію" (click)="open()">
   @if (preview(); as url) { <img [src]="url" alt="Фотографія транспорту"> }
   @else { <img src="/assets/layout/images/load-photo.png" alt="Додати фотографію"> }
 </button>
-@if (preview()) { <button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="disabled()" (click)="remove()"><span class="ui-button-text">Прибрати фото</span></button> }
+@if (preview()) { <button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="disabled()" (click)="remove()"><span class="ui-button-text">Прибрати фото</span></button> }
 @if (pending() !== undefined) { <small>Фото буде збережено разом із карткою.</small> }
-<dialog #dialog aria-labelledby="photo-title" (cancel)="close()">
+<app-dialog #dialog labelledBy="photo-title" (cancel)="close()">
   <h2 id="photo-title">Редагування фотографії</h2>
   <label>Оберіть фотографію<input type="file" accept="image/jpeg,image/png,image/webp" (change)="choose($event)"></label>
   @if (error()) { <p role="alert">{{ error() }}</p> }
   @if (loading()) { <p role="status">Завантаження…</p> }
   <canvas #canvas width="356" height="200" aria-label="Попередній перегляд кадру" [hidden]="!ready()"></canvas>
   @if (ready()) {
-    <label>Масштаб<input type="range" min="1" max="4" step="0.01" [value]="zoom()" (input)="zoom.set(+$any($event.target).value); draw()"></label>
-    <label>По горизонталі<input type="range" min="0" max="100" [value]="x()" (input)="x.set(+$any($event.target).value); draw()"></label>
-    <label>По вертикалі<input type="range" min="0" max="100" [value]="y()" (input)="y.set(+$any($event.target).value); draw()"></label>
+    <label>Масштаб<p-slider ariaLabel="Масштаб" [min]="1" [max]="4" [step]="0.01" [ngModel]="zoom()" (ngModelChange)="zoom.set(+$event); draw()" [ngModelOptions]="{standalone:true}" /></label>
+    <label>По горизонталі<p-slider ariaLabel="По горизонталі" [min]="0" [max]="100" [ngModel]="x()" (ngModelChange)="x.set(+$event); draw()" [ngModelOptions]="{standalone:true}" /></label>
+    <label>По вертикалі<p-slider ariaLabel="По вертикалі" [min]="0" [max]="100" [ngModel]="y()" (ngModelChange)="y.set(+$event); draw()" [ngModelOptions]="{standalone:true}" /></label>
   }
-  <div class="buttons"><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!ready() || loading()" (click)="apply()"><span class="ui-button-text">Зберегти</span></button><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="close()"><span class="ui-button-text">Скасувати</span></button></div>
-</dialog>
+  <div class="buttons"><button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!ready() || loading()" (click)="apply()"><span class="ui-button-text">Зберегти</span></button><button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="close()"><span class="ui-button-text">Скасувати</span></button></div>
+</app-dialog>

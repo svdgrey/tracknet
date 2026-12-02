@@ -1,4 +1,12 @@
-import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
+import { RowsViewport } from '../ui/rows-viewport';
+import { FormsModule } from '@angular/forms';
+import { TableModule } from '@openng/optimus-ui/table';
+import { TabsModule } from '@openng/optimus-ui/tabs';
+import { Select } from '@openng/optimus-ui/select';
+import { ButtonDirective } from '@openng/optimus-ui/button';
+import { AppDialog } from '../ui/app-dialog';
+import { TagSearchService } from '../home/tag-search.service';
+import { Component, DestroyRef, ElementRef, computed, effect, inject, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { ActivatedRoute, Router } from '@angular/router';
@@ -13,8 +21,11 @@ interface VehicleRow {
 interface VehicleGroup { id: number; name: string }
 type Column = Exclude<keyof VehicleRow, 'id' | 'vincode' | 'driverFullname' | 'driverPhone'>;
 
-@Component({ selector: 'app-vehicles', imports: [], templateUrl: './vehicles.html', styleUrl: './vehicles.scss' })
+@Component({ selector: 'app-vehicles', imports: [RowsViewport, ButtonDirective, Select, TabsModule, TableModule, AppDialog, FormsModule], templateUrl: './vehicles.html', styleUrl: './vehicles.scss' })
 export class VehiclesPage {
+  selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:'',label:'Усі доступні'},...rows.map((group:any)=>({value:group.id,label:String(group.name)}))];}
+
+  readonly tagSearch = inject(TagSearchService);
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
@@ -30,7 +41,7 @@ export class VehiclesPage {
   readonly deletion = signal<{ id: number; group: boolean; name: string; version: string } | null>(null);
   readonly deleting = signal(false);
   readonly deleteError = signal('');
-  private readonly deleteDialog = viewChild.required<ElementRef<HTMLDialogElement>>('deleteDialog');
+  private readonly deleteDialog = viewChild.required<AppDialog>('deleteDialog');
 
   readonly search = signal('');
   readonly groupId = signal<number | null>(null);
@@ -47,14 +58,15 @@ export class VehiclesPage {
   readonly filteredVehicles = computed(() => {
     const terms = this.search().trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
     const key = this.sortColumn(), order = this.descending() ? -1 : 1;
-    return this.vehicles().filter(row => terms.every(term => [...this.columns.map(column=>row[column.key]),row.vincode,row.driverFullname,row.driverPhone].some(value =>
+    return this.vehicles().filter(row => this.tagSearch.matches(row) && terms.every(term => [...this.columns.map(column=>row[column.key]),row.vincode,row.driverFullname,row.driverPhone].some(value =>
       (value ?? '').toLocaleLowerCase().includes(term))))
       .sort((a, b) => ((a[key] ?? '').localeCompare(b[key] ?? '', 'uk', { numeric: true }) || a.id - b.id) * order);
   });
   readonly sortedGroups = computed(() => [...this.groups()].sort((a, b) =>
     (a.name.localeCompare(b.name, 'uk', { numeric: true }) || a.id - b.id) * (this.groupsDescending() ? -1 : 1)));
   readonly selectedGroupName = computed(() => this.groups().find(g => g.id === this.groupId())?.name ?? '');
-  constructor() { this.destroyRef.onDestroy(() => { ++this.requestVersion; }); void this.refresh(); }
+  constructor() {
+    effect(() => { const id=this.selectedVehicle(); if(id !== null && !this.filteredVehicles().some(v => v.id === id)) this.selectedVehicle.set(null); }); this.destroyRef.onDestroy(() => { ++this.requestVersion; }); void this.refresh(); }
 
   sort(column: Column): void {
     this.descending.set(this.sortColumn() === column ? !this.descending() : false);
@@ -85,7 +97,7 @@ export class VehiclesPage {
   edit(id: number, group = false): void { void this.router.navigate([group ? '/vehiclegroup' : '/vehicle', id]); }
   async confirmDelete(id: number, group = false): Promise<void> {
     this.deletion.set(null); this.deleteError.set(''); this.deleting.set(true);
-    this.deleteDialog().nativeElement.showModal();
+    this.deleteDialog().showModal();
     try {
       const result = await firstValueFrom(this.http.get<{ name: string; version: string }>(`/api/${group ? 'vehicle-groups' : 'vehicles'}/${id}/deletion`).pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
       this.deletion.set({ ...result, id, group });
@@ -94,7 +106,7 @@ export class VehiclesPage {
   }
   cancelDelete(event?: Event): void {
     if (this.deleting()) { event?.preventDefault(); return; }
-    this.deleteDialog().nativeElement.close(); this.deletion.set(null);
+    this.deleteDialog().close(); this.deletion.set(null);
   }
   async remove(): Promise<void> {
     const item = this.deletion(); if (!item || this.deleting()) return;
@@ -102,7 +114,7 @@ export class VehiclesPage {
     try {
       await firstValueFrom(this.http.get('/api/auth/csrf').pipe(timeout(10000), takeUntilDestroyed(this.destroyRef)));
       await firstValueFrom(this.http.delete(`/api/${item.group ? 'vehicle-groups' : 'vehicles'}/${item.id}`, { headers: { 'If-Match': item.version } }).pipe(timeout(20000), takeUntilDestroyed(this.destroyRef)));
-      this.deleteDialog().nativeElement.close(); this.deletion.set(null); await this.refresh();
+      this.deleteDialog().close(); this.deletion.set(null); await this.refresh();
     } catch (error) { this.deleteError.set(error instanceof HttpErrorResponse ? error.error?.message ?? 'Не вдалося видалити запис. Оновіть список і повторіть спробу.' : 'Не вдалося видалити запис.'); }
     finally { this.deleting.set(false); }
   }

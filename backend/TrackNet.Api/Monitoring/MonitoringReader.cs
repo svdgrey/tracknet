@@ -36,6 +36,7 @@ public sealed class MonitoringReader(TrackNetDbContext db, VehicleReader visibil
         }).ToArray();
         var vehicles = rows.Select(v => new { v.Id, v.Name, v.LicenseNo, v.Latitude, v.Longitude, v.Direction,
             v.Speed, v.LatestPosTime, v.ImageId, v.ImageViewId, v.moduleState, v.moduleUpdateTime,
+            searchValues = new[] { v.labelValues[0], v.labelValues[1], v.labelValues[3], v.labelValues[4], v.labelValues[5], v.labelValues[6], v.labelValues[7], v.labelValues[8], v.labelValues[9], v.labelValues[10], v.labelValues[12] },
             displayName = VehicleTreeLabel.Format(pattern, v.labelValues) }).ToArray();
         return new { vehicles, groups, memberships = links, geozones };
     }

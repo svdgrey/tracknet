@@ -1,4 +1,8 @@
-import { Component, DestroyRef, inject, signal } from '@angular/core';
+import { InputText } from '@openng/optimus-ui/inputtext';
+import { ButtonDirective } from '@openng/optimus-ui/button';
+import { ReportTree, ReportItem, ReportMembership } from './report-tree';
+import { TagSearchService } from '../home/tag-search.service';
+import { Component, DestroyRef, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, Subject, takeUntil, timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -8,10 +12,13 @@ interface Item { id: number; name: string }
 interface Vehicle extends Item { licenseNo: string | null; brand: string | null; type: string | null; motorcade: string | null }
 interface Row { vehicle: Vehicle; module: { id: number | null; serialNo: string | null; imei: string | null }; lastTime: string | null; ageSeconds: number | null; status: string; speed: number | null; satellites: number | null; latitude: number | null; longitude: number | null; battery: number | null; onboard: number | null; zones: string[] }
 interface Report { at: string; rows: Row[]; skippedZoneIds: number[] }
-@Component({ selector: 'app-module-state-report', imports: [], templateUrl: './module-state-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
+@Component({ selector: 'app-module-state-report', imports: [ButtonDirective, InputText, ReportTree], templateUrl: './module-state-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
 export class ModuleStateReportPage {
+  readonly tagSearch = inject(TagSearchService);
   readonly auth = inject(AuthService); private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
+ readonly groups=signal<ReportItem[]>([]); readonly memberships=signal<ReportMembership[]>([]);
  readonly vehicles = signal<Item[]>([]);
+  readonly filteredVehicles = computed(() => this.vehicles().filter(v => this.tagSearch.matches(v)));
   readonly vehicleIds = signal<number[]>([]);
   readonly at = signal(this.now());
   readonly busy = signal(false); readonly error = signal(''); readonly report = signal<Report | null>(null);
@@ -20,13 +27,13 @@ export class ModuleStateReportPage {
   private now(): string { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}T${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`; }
   async options(): Promise<void> {
     try {
-      const data = await firstValueFrom(this.http.get<{ vehicles: Item[] }>('/api/monitoring').pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
-      this.vehicles.set(data.vehicles);
+      const data = await firstValueFrom(this.http.get<{ vehicles: Item[]; groups?:ReportItem[]; memberships?:ReportMembership[] }>('/api/monitoring').pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
+      this.vehicles.set(data.vehicles); this.groups.set(data.groups ?? []); this.memberships.set(data.memberships ?? []);
     } catch { this.error.set('Не вдалося завантажити доступний транспорт.'); }
   }
   clear(): void { ++this.generation; this.cancel.next(); this.busy.set(false); this.report.set(null); this.error.set(''); }
   toggle(id: number, checked: boolean): void { this.clear(); this.vehicleIds.update(ids => checked ? [...ids, id] : ids.filter(v => v !== id)); }
-  all(checked: boolean): void { this.clear(); this.vehicleIds.set(checked ? this.vehicles().map(v => v.id) : []); }
+  all(checked: boolean): void { this.clear(); this.vehicleIds.set(checked ? this.filteredVehicles().map(v => v.id) : []); }
   setTime(value: string): void { this.clear(); this.at.set(value); }
   async generate(action: 'view' | 'xlsx' | 'print'): Promise<void> {
     this.clear(); const generation = this.generation;
@@ -51,7 +58,7 @@ export class ModuleStateReportPage {
         let body = error.error; if (body instanceof Blob) { try { body = JSON.parse(await body.text()); } catch {} }
         if (generation !== this.generation) return;
         message = body?.message ?? (error.status === 403 ? 'Недостатньо прав для звіту.' : error.status === 401 ? 'Сеанс завершено. Увійдіть повторно.' : message);
-        if ([401,403,404].includes(error.status)) { this.vehicles.set([]); this.vehicleIds.set([]); }
+        if ([401,403,404].includes(error.status)) { this.vehicles.set([]); this.groups.set([]); this.memberships.set([]); this.vehicleIds.set([]); }
       }
       this.error.set(message);
     } finally { if (generation === this.generation) this.busy.set(false); }

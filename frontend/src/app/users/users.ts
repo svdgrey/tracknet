@@ -1,3 +1,13 @@
+import { MultiSelect } from '@openng/optimus-ui/multiselect';
+import { RowsViewport } from '../ui/rows-viewport';
+import { Dialog } from '@openng/optimus-ui/dialog';
+import { TableModule } from '@openng/optimus-ui/table';
+import { TabsModule } from '@openng/optimus-ui/tabs';
+import { Select } from '@openng/optimus-ui/select';
+import { ToggleSwitch } from '@openng/optimus-ui/toggleswitch';
+import { Checkbox } from '@openng/optimus-ui/checkbox';
+import { InputText } from '@openng/optimus-ui/inputtext';
+import { ButtonDirective } from '@openng/optimus-ui/button';
 import { Component, inject, signal, DestroyRef } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -13,8 +23,11 @@ interface Group { id: number; name: string; system: boolean; vehiclePattern: str
 interface Options { groups: Group[]; vehicleGroups: { id: number; name: string }[] }
 const emptyRights = (): Rights => ({ map: { view: false, edit: false, delete: false }, vehicles: { view: false, edit: false, delete: false }, users: { view: false, edit: false, delete: false } });
 
-@Component({ selector: 'app-users', imports: [FormsModule], templateUrl: './users.html', styleUrl: './users.scss' })
+@Component({ selector: 'app-users', imports: [MultiSelect, RowsViewport, ButtonDirective, InputText, Checkbox, ToggleSwitch, Select, TabsModule, TableModule, Dialog, FormsModule], templateUrl: './users.html', styleUrl: './users.scss' })
 export class UsersPage {
+  formDisabled():boolean{return this.busy() || !this.can('edit') || (this.editor === 'user' ? this.user.id === this.auth.user()?.id : this.group.system || this.group.id === this.auth.user()?.groupId);}
+  selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:null,label:'Не вибрано'},...rows.map((g:any)=>({value:g.id,label:String(g.name)}))];}
+
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);

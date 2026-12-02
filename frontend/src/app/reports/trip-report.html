@@ -1,15 +1,13 @@
 <div class="layout-content"><section class="card">
     <h1>{{ title() }}</h1>
     <div class="report-controls">
-      <aside aria-label="Вибір транспорту"><h2>Транспорт</h2><label><input type="checkbox" [checked]="vehicles().length > 0 && vehicleIds().length === vehicles().length" (change)="all($any($event.target).checked)">Увесь доступний транспорт</label>
-        @for (vehicle of vehicles(); track vehicle.id) { <label><input type="checkbox" [checked]="vehicleIds().includes(vehicle.id)" (change)="toggle(vehicle.id, $any($event.target).checked)">{{ vehicle.name }}</label> }
-      </aside>
-      <div class="parameters"><label>Вид звіту<select class="ui-inputtext" [value]="view()" (change)="setView($any($event.target).value)"><option value="combined">Поїздки і стоянки</option><option value="daily">Добовий звіт по транспорту</option><option value="summary">Зведений звіт по транспорту</option><option value="stops">Стоянки</option></select></label><div class="ui-tabview-nav" role="tablist"><button role="tab" [attr.aria-selected]="mode() === 'day'" [class.active]="mode() === 'day'" (click)="setMode('day')">День</button><button role="tab" [disabled]="view() === 'daily'" [attr.aria-selected]="mode() === 'period'" [class.active]="mode() === 'period'" (click)="setMode('period')">Період</button></div>
-        <div class="toolbar"><label>{{ mode() === 'day' ? 'Дата' : 'Час початку' }}<input class="ui-inputtext" type="date" [value]="from()" (change)="setDate('from', $any($event.target).value)"></label>
-          @if (mode() === 'period') { <label>Час закінчення<input class="ui-inputtext" type="date" [value]="to()" (change)="setDate('to', $any($event.target).value)"></label> }
+      <aside aria-label="Вибір транспорту"><app-report-tree [items]="filteredVehicles()" [groups]="groups()" [memberships]="memberships()" [selected]="vehicleIds()" (changed)="clear();vehicleIds.set($event)" /></aside>
+      <div class="parameters"><label>Вид звіту<p-select class="ui-inputtext" [ngModel]="view()" (ngModelChange)="setView($event)" [ngModelOptions]="{standalone:true}" [options]="selectChoices0()" optionLabel="label" optionValue="value" appendTo="body" /></label><p-tabs [value]="mode()"><p-tablist><p-tab value="day"  [class.active]="mode() === 'day'" (click)="setMode('day')">День</p-tab><p-tab value="period"  [disabled]="view() === 'daily'" [class.active]="mode() === 'period'" (click)="setMode('period')">Період</p-tab></p-tablist></p-tabs>
+        <div class="toolbar"><label>{{ mode() === 'day' ? 'Дата' : 'Час початку' }}<app-date-input class="ui-inputtext" [value]="from()" (changed)="setDate('from', $event)" /></label>
+          @if (mode() === 'period') { <label>Час закінчення<app-date-input class="ui-inputtext" [value]="to()" (changed)="setDate('to', $event)" /></label> }
         </div>
         <p class="count">До 31 дня та 50 автомобілів. Час — як у записах GPS.</p>
-        <div class="toolbar actions"><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('view')">Сформувати звіт</button><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('xlsx')">Сформувати Excel файл</button><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('print')">Друк</button>@if (busy()) { <button class="ui-button ui-widget" (click)="clear()">Скасувати</button> }</div>
+        <div class="toolbar actions"><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('view')">Сформувати звіт</button><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('xlsx')">Сформувати Excel файл</button><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('print')">Друк</button>@if (busy()) { <button pButton class="ui-button ui-widget" (click)="clear()">Скасувати</button> }</div>
       </div>
     </div>
     @if (busy()) { <p role="status">Формування звіту…</p> } @if (error()) { <p class="message" role="alert">{{ error() }}</p> }

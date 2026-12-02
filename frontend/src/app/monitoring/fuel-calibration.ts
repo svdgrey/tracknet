@@ -1,3 +1,7 @@
+import { FormsModule } from '@angular/forms';
+import { Select } from '@openng/optimus-ui/select';
+import { InputText } from '@openng/optimus-ui/inputtext';
+import { ButtonDirective } from '@openng/optimus-ui/button';
 import { Component, DestroyRef, effect, inject, input, output, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,7 +11,7 @@ interface Point { raw: number; litres: number }
 interface Curve { id: number; name: string; encoding: string; points: Point[] }
 interface Card { version: string; moduleId: number | null; curves: Curve[] }
 
-@Component({ selector: 'app-fuel-calibration', template: `
+@Component({ imports:[ButtonDirective, InputText, Select, FormsModule], selector: 'app-fuel-calibration', template: `
   <section aria-label="Калібрування пального">
     <h3>Калібрування пального</h3>
     <p>Введіть контрольні точки «сире значення → літри» за результатами тарування бака. Значення між точками обчислюються лінійно; за межами таблиці літри не показуються.</p>
@@ -18,25 +22,27 @@ interface Card { version: string; moduleId: number | null; curves: Curve[] }
       <form (submit)="save($event)"><fieldset [disabled]="busy()">
       @for (curve of curves(); track $index; let i = $index) {
         <fieldset class="curve"><legend>Датчик {{ i + 1 }}</legend>
-          <label>Назва<input class="ui-inputtext ui-widget" required maxlength="100" [value]="curve.name" (input)="change(i, 'name', $any($event.target).value)"></label>
-          <label>AVL ID<input class="ui-inputtext ui-widget" required type="number" min="1" max="65535" step="1" [value]="curve.id" (input)="change(i, 'id', $any($event.target).value)"></label>
-          <label>Формат<select class="ui-inputtext ui-widget" [value]="curve.encoding" (change)="change(i, 'encoding', $any($event.target).value)"><option value="uint8">Без знака, 1 байт (CAN %)</option><option value="uint16">Без знака, 2 байти</option><option value="int16">Зі знаком, 2 байти (LLS)</option><option value="uint32">Без знака, 4 байти</option></select></label>
+          <label>Назва<input pInputText class="ui-inputtext ui-widget" required maxlength="100" [value]="curve.name" (input)="change(i, 'name', $any($event.target).value)"></label>
+          <label>AVL ID<input pInputText class="ui-inputtext ui-widget" required type="number" min="1" max="65535" step="1" [value]="curve.id" (input)="change(i, 'id', $any($event.target).value)"></label>
+          <label>Формат<p-select class="ui-inputtext ui-widget" [ngModel]="curve.encoding" (ngModelChange)="change(i, 'encoding', $event)" [ngModelOptions]="{standalone:true}" [options]="selectChoices0()" optionLabel="label" optionValue="value" appendTo="body" /></label>
           <div class="points"><table><thead><tr><th>Сире значення</th><th>Літри</th><th></th></tr></thead><tbody>
           @for (point of curve.points; track $index; let j = $index) {
-            <tr><td><input aria-label="Сире значення" required type="number" min="0" max="4294967295" step="1" [value]="point.raw" (input)="pointChange(i,j,'raw',$any($event.target).value)"></td><td><input aria-label="Літри" required type="number" min="0" max="100000" step="0.001" [value]="point.litres" (input)="pointChange(i,j,'litres',$any($event.target).value)"></td><td><button type="button" aria-label="Видалити точку" [disabled]="curve.points.length <= 2" (click)="removePoint(i,j)">×</button></td></tr>
+            <tr><td><input pInputText aria-label="Сире значення" required type="number" min="0" max="4294967295" step="1" [value]="point.raw" (input)="pointChange(i,j,'raw',$any($event.target).value)"></td><td><input pInputText aria-label="Літри" required type="number" min="0" max="100000" step="0.001" [value]="point.litres" (input)="pointChange(i,j,'litres',$any($event.target).value)"></td><td><button pButton type="button" aria-label="Видалити точку" [disabled]="curve.points.length <= 2" (click)="removePoint(i,j)">×</button></td></tr>
           }</tbody></table></div>
-          <button type="button" [disabled]="curve.points.length >= 200" (click)="addPoint(i)">Додати точку</button>
-          <button type="button" (click)="remove(i)">Видалити калібрування датчика</button>
+          <button pButton type="button" [disabled]="curve.points.length >= 200" (click)="addPoint(i)">Додати точку</button>
+          <button pButton type="button" (click)="remove(i)">Видалити калібрування датчика</button>
         </fieldset>
       } @empty { <p>Калібрування не задано.</p> }
-      <div class="actions"><button type="button" [disabled]="curves().length >= 16 || value.moduleId === null" (click)="add()">Додати датчик</button><button class="ui-button ui-widget ui-state-default ui-corner-all" type="submit"><span class="ui-button-text">Зберегти калібрування</span></button></div>
+      <div class="actions"><button pButton type="button" [disabled]="curves().length >= 16 || value.moduleId === null" (click)="add()">Додати датчик</button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" type="submit"><span class="ui-button-text">Зберегти калібрування</span></button></div>
       </fieldset></form>
     }
-    <button type="button" [disabled]="busy()" (click)="refresh()">Оновити форму</button>
-    <button type="button" [disabled]="busy()" (click)="closed.emit()">Закрити</button>
+    <button pButton type="button" [disabled]="busy()" (click)="refresh()">Оновити форму</button>
+    <button pButton type="button" [disabled]="busy()" (click)="closed.emit()">Закрити</button>
   </section>`, styles: `section { margin-top:12px; border:1px solid #ddd; background:white; padding:12px; } h3 { font-size:16px; } p { font-size:12px; } fieldset { border:0; margin:0; padding:0; min-width:0; } .curve { border:1px solid #ddd; padding:10px; margin-bottom:12px; } label { display:block; margin:6px 0; } label input,select { display:block; width:100%; box-sizing:border-box; } table { width:100%; border-collapse:collapse; } th,td { border:1px solid #ddd; padding:5px; text-align:left; } th { background:#eee; } td input { width:100%; box-sizing:border-box; min-width:0; } button { cursor:pointer; margin:4px 6px 4px 0; } .actions { display:flex; flex-wrap:wrap; gap:6px; }`
 })
 export class FuelCalibrationEditor {
+  selectChoices0():{value:any;label:string}[]{return [{value:'uint8',label:'Без знака, 1 байт (CAN %)'},{value:'uint16',label:'Без знака, 2 байти'},{value:'int16',label:'Зі знаком, 2 байти (LLS)'},{value:'uint32',label:'Без знака, 4 байти'}];}
+
   readonly vehicleId = input.required<number>();
   readonly closed = output<void>();
   readonly saved = output<void>();

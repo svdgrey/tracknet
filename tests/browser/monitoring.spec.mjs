@@ -1,3 +1,4 @@
+import {setTransportTags} from './tag-search-helper.mjs';
 import { monitoringAction } from './monitoring-action.mjs';
 import { test, expect } from '@playwright/test';
 
@@ -9,7 +10,7 @@ test('monitoring shows visible positions, filters groups, escapes names and clea
   await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME);
   await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD);
   await page.locator('input[type=submit]').click();
-  await expect(page).toHaveURL('http://localhost:4200/');
+  await expect(page).toHaveURL('http://localhost:4200/monitoring');
   const snapshot = await (await context.request.get('/api/monitoring')).json();
   const valid = v => v.latitude !== null && v.longitude !== null && Math.abs(v.latitude) <= 90 && Math.abs(v.longitude) <= 180;
   await page.getByRole('link', { name: 'Моніторинг', exact: true }).click();
@@ -24,9 +25,9 @@ test('monitoring shows visible positions, filters groups, escapes names and clea
   await expect(page.locator('.leaflet-marker-icon')).toHaveCount(snapshot.vehicles.filter(v => ids.includes(v.id) && valid(v)).length);
   await page.getByRole('button', { name: /Увесь транспорт/ }).click();
   const vehicle = snapshot.vehicles.find(v => v.id === Number(process.env.TRACKNET_EDIT_VEHICLE_ID));
-  await page.getByRole('searchbox').fill(vehicle.name);
+  await setTransportTags(page, [vehicle.name]);
   await expect(page.getByRole('listitem')).toHaveCount(1);
-  await page.locator('.vehicle-tree button').click(); await page.locator('.position-details>summary').click();
+  await page.locator('app-transport-tree .vehicle').click(); await page.locator('.position-details>summary').click();
   await expect(page.getByRole('region', { name: 'Остання позиція' })).toContainText('50, 30');
   await expect(page.locator('.leaflet-popup-content')).toContainText(vehicle.name);
   await page.screenshot({ path: '.local/screenshots/monitoring-desktop.png', fullPage: true });
@@ -39,11 +40,11 @@ test('monitoring shows visible positions, filters groups, escapes names and clea
     { ...vehicle, id: 2147483002, name: 'No coordinate', latitude: null }
   ] };
   await page.route('**/api/monitoring', route => route.fulfill({ json: malformed }));
-  await page.getByRole('searchbox').fill('');
+  await setTransportTags(page, []);
   await monitoringAction(page, 'Оновити');
   await expect(page.getByRole('listitem')).toHaveCount(3);
   await expect(page.locator('.leaflet-marker-icon')).toHaveCount(1);
-  await page.locator('.vehicle-tree button').filter({ hasText: '<img src=x' }).click();
+  await page.locator('app-transport-tree .vehicle').filter({ hasText: '<img src=x' }).click();
     await expect(page.locator('.leaflet-popup-content')).toHaveCount(1);
   await expect(page.locator('.leaflet-popup-content')).toContainText('<img src=x');
   expect(await page.evaluate(() => window.badName)).toBeUndefined();

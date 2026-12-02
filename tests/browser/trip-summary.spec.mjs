@@ -1,12 +1,13 @@
+import {selectReportItem} from './report-tree-helper.mjs';
 import { test, expect } from '@playwright/test';
 
 test('remaining legacy reports show summaries and stops, export and print', async ({ page, context }) => {
   test.skip(!process.env.TRACKNET_LOGIN_USERNAME || !process.env.TRACKNET_EDIT_VEHICLE_ID, 'Run Test-Login.ps1.');
-  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/');
+  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/monitoring');
   const vehicle = (await (await context.request.get('/api/monitoring')).json()).vehicles.find(v => v.id === Number(process.env.TRACKNET_EDIT_VEHICLE_ID));
   for (const [path, view] of [['vehicles-trip-report','daily'],['vehicles-period-trip-report','summary'],['vehicles-period-trip-stops','stops']]) {
     await page.goto(`/reports/${path}`); await expect(page.getByLabel('Вид звіту')).toHaveValue(view);
-    await page.getByRole('checkbox', { name: vehicle.name, exact: true }).check(); await page.getByLabel('Дата', { exact: true }).fill('2001-12-15');
+    await selectReportItem(page,vehicle.name); await page.getByLabel('Дата', { exact: true }).fill('2001-12-15');
     if (view === 'daily') await expect(page.getByRole('tab', { name: 'Період', exact: true })).toBeDisabled();
     const show = page.getByRole('button', { name: 'Сформувати звіт', exact: true });
     const response = page.waitForResponse(r => r.url().includes('/api/reports/trips?')); await show.click(); const data = await (await response).json();

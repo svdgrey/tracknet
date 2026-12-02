@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test('catalogs preserve the legacy table and dialogs and reject duplicate and stale changes', async ({ page, context }) => {
   page.setDefaultTimeout(5000);
   test.skip(!process.env.TRACKNET_LOGIN_USERNAME, 'Run Test-Login.ps1.');
-  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/');
+  await page.goto('/'); await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME); await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD); await page.locator('input[type=submit]').click(); await expect(page).toHaveURL('http://localhost:4200/monitoring');
   const names = await (await context.request.get('/api/catalogs')).json(); const catalog = names.items[0].id;
   const name = `browser-catalog-${Date.now()}`;
   const headers = async () => { await context.request.get('/api/auth/csrf'); const cookies = await context.cookies(); return { 'X-XSRF-TOKEN': decodeURIComponent(cookies.find(c => c.name === 'XSRF-TOKEN').value) }; };

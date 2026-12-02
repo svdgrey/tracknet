@@ -1,12 +1,10 @@
 <div class="layout-content"><section class="card">
     <h1>Звіт по стану GPS-модулів</h1>
     <div class="report-controls">
-      <aside aria-label="Вибір транспорту"><h2>Транспорт</h2><label><input type="checkbox" [checked]="vehicles().length > 0 && vehicleIds().length === vehicles().length" (change)="all($any($event.target).checked)">Увесь доступний транспорт</label>
-        @for (vehicle of vehicles(); track vehicle.id) { <label><input type="checkbox" [checked]="vehicleIds().includes(vehicle.id)" (change)="toggle(vehicle.id, $any($event.target).checked)">{{ vehicle.name }}</label> }
-      </aside>
-      <div class="parameters"><div class="toolbar"><label>Час<input class="ui-inputtext" type="datetime-local" [value]="at()" (change)="setTime($any($event.target).value)"></label></div>
+      <aside aria-label="Вибір транспорту"><app-report-tree [items]="filteredVehicles()" [groups]="groups()" [memberships]="memberships()" [selected]="vehicleIds()" (changed)="clear();vehicleIds.set($event)" /></aside>
+      <div class="parameters"><div class="toolbar"><label>Час<input pInputText class="ui-inputtext" type="datetime-local" [value]="at()" (change)="setTime($any($event.target).value)"></label></div>
         <p class="count">До 50 автомобілів. Час — як у GPS, без конвертації часового поясу.</p>
-        <div class="toolbar actions"><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('view')">Сформувати звіт</button><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('xlsx')">Сформувати Excel файл</button><button class="ui-button ui-widget" [disabled]="busy()" (click)="generate('print')">Друк</button>@if (busy()) { <button class="ui-button ui-widget" (click)="clear()">Скасувати</button> }</div>
+        <div class="toolbar actions"><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('view')">Сформувати звіт</button><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('xlsx')">Сформувати Excel файл</button><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('print')">Друк</button>@if (busy()) { <button pButton class="ui-button ui-widget" (click)="clear()">Скасувати</button> }</div>
       </div>
     </div>
     @if (busy()) { <p role="status">Формування звіту…</p> } @if (error()) { <p class="message" role="alert">{{ error() }}</p> }

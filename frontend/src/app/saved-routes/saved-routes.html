@@ -1,45 +1,45 @@
 <div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card">
     <div class="zone-toolbar"><h1>Маршрути</h1>
-      @if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(0)"><span class="ui-button-text">Новий маршрут</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="save()"><span class="ui-button-text">Зберегти маршрут</span></button> }
-      @if (canDelete()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><span class="ui-button-text">Видалити маршрут</span></button> }
-      <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button>
+      @if (canEdit()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(0)"><span class="ui-button-text">Новий маршрут</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="save()"><span class="ui-button-text">Зберегти маршрут</span></button> }
+      @if (canDelete()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><span class="ui-button-text">Видалити маршрут</span></button> }
+      <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button>
       @if (dirty()) { <span role="status">Є незбережені зміни</span> }
     </div>
     @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
     @if (busy()) { <p role="status">Зачекайте…</p> }
     @if (tileError()) { <p role="status">Підкладка карти недоступна.</p> }
     <div class="split-box">
-      <aside aria-label="Список маршрутів"><label>Пошук<input type="search" class="ui-inputtext ui-widget" [value]="search()" (input)="search.set($any($event.target).value)"></label>
-        <div class="zone-list" role="list">@for (row of filtered(); track row.id) { <div role="listitem"><button [class.active]="card()?.id === row.id" [disabled]="busy()" (click)="select(row.id)">↝ {{ row.name || '[Без назви]' }}</button></div> } @empty { <p>Маршрутів не знайдено.</p> }</div>
-        @if (card()) { <div class="zone-fields"><label for="zone-name">Найменування</label><input id="zone-name" class="ui-inputtext ui-widget" maxlength="200" [disabled]="!canEdit() || busy()" [value]="name()" (input)="rename($any($event.target).value)"><p>Точки: {{ points().length }}</p><button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="fit()"><span class="ui-button-text">Показати маршрут</span></button>
-        @if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(card()!.id)"><span class="ui-button-text">Скасувати зміни</span></button> }</div> }
+      <aside aria-label="Список маршрутів"><label>Пошук<input pInputText type="search" class="ui-inputtext ui-widget" [value]="search()" (input)="search.set($any($event.target).value)"></label>
+        <div class="zone-list" role="list">@for (row of filtered(); track row.id) { <div role="listitem"><button pButton [class.active]="card()?.id === row.id" [disabled]="busy()" (click)="select(row.id)">↝ {{ row.name || '[Без назви]' }}</button></div> } @empty { <p>Маршрутів не знайдено.</p> }</div>
+        @if (card()) { <div class="zone-fields"><label for="zone-name">Найменування</label><input pInputText id="zone-name" class="ui-inputtext ui-widget" maxlength="200" [disabled]="!canEdit() || busy()" [value]="name()" (input)="rename($any($event.target).value)"><p>Точки: {{ points().length }}</p><button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="fit()"><span class="ui-button-text">Показати маршрут</span></button>
+        @if (canEdit()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(card()!.id)"><span class="ui-button-text">Скасувати зміни</span></button> }</div> }
       </aside>
       <div class="map-area">
         @if (card()) {
           <section class="address-search" aria-label="Пошук адреси">
             <form (submit)="$event.preventDefault(); findAddresses()">
-              <label for="address-query">Адреса</label><input id="address-query" class="ui-inputtext ui-widget" type="search" maxlength="200" placeholder="Вулиця, номер будинку, місто" [value]="addressQuery()" [disabled]="busy()" (input)="updateAddressQuery($any($event.target).value)">
-              <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || addressSearching() || addressQuery().trim().length < 2"><span class="ui-button-text">Знайти адресу</span></button>
+              <label for="address-query">Адреса</label><input pInputText id="address-query" class="ui-inputtext ui-widget" type="search" maxlength="200" placeholder="Вулиця, номер будинку, місто" [value]="addressQuery()" [disabled]="busy()" (input)="updateAddressQuery($any($event.target).value)">
+              <button pButton type="submit" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || addressSearching() || addressQuery().trim().length < 2"><span class="ui-button-text">Знайти адресу</span></button>
             </form>
             @if (addressSearching()) { <p role="status">Шукаємо адресу…</p> }
             @if (addressError()) { <p class="message" role="alert">{{ addressError() }}</p> }
             @if (addressSearched() && addresses().length === 0) { <p role="status">Адрес не знайдено. Уточніть запит або перевірте покриття карти.</p> }
             @if (addresses().length) { <ul class="address-results" aria-label="Знайдені адреси">@for (address of addresses(); track $index) {
-              <li><span>{{ address.name }}</span><div><button type="button" [disabled]="busy()" (click)="showAddress(address)">Показати на карті</button>
-              @if (canEdit()) { <button type="button" [disabled]="busy() || points().length >= 500" (click)="addAddress(address)">Додати точку</button> }</div></li>
+              <li><span>{{ address.name }}</span><div><button pButton type="button" [disabled]="busy()" (click)="showAddress(address)">Показати на карті</button>
+              @if (canEdit()) { <button pButton type="button" [disabled]="busy() || points().length >= 500" (click)="addAddress(address)">Додати точку</button> }</div></li>
             }</ul><small>Пошук: Nominatim · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></small> }
           </section>
           <div class="waypoints" aria-label="Точки маршруту">
             @for (point of points(); track $index; let i = $index) {
               <div class="waypoint" [class.selected]="selectedPoint() === i">
                 <span>{{ i + 1 }}.</span>
-                <input class="ui-inputtext ui-widget point-name" [attr.aria-label]="'Назва точки ' + (i + 1)" maxlength="1000" [value]="point.name ?? ''" [disabled]="busy() || !canEdit()" (input)="setPointName(i, $any($event.target).value)">
-                <input type="number" step="any" min="-90" max="90" [attr.aria-label]="'Широта точки ' + (i + 1)" [value]="point.latLng?.lat ?? ''" [disabled]="busy() || !canEdit()" (change)="setCoordinate(i, 'lat', $any($event.target))">
-                <input type="number" step="any" min="-180" max="180" [attr.aria-label]="'Довгота точки ' + (i + 1)" [value]="point.latLng?.lng ?? ''" [disabled]="busy() || !canEdit()" (change)="setCoordinate(i, 'lng', $any($event.target))">
+                <input pInputText class="ui-inputtext ui-widget point-name" [attr.aria-label]="'Назва точки ' + (i + 1)" maxlength="1000" [value]="point.name ?? ''" [disabled]="busy() || !canEdit()" (input)="setPointName(i, $any($event.target).value)">
+                <input pInputText type="number" step="any" min="-90" max="90" [attr.aria-label]="'Широта точки ' + (i + 1)" [value]="point.latLng?.lat ?? ''" [disabled]="busy() || !canEdit()" (change)="setCoordinate(i, 'lat', $any($event.target))">
+                <input pInputText type="number" step="any" min="-180" max="180" [attr.aria-label]="'Довгота точки ' + (i + 1)" [value]="point.latLng?.lng ?? ''" [disabled]="busy() || !canEdit()" (change)="setCoordinate(i, 'lng', $any($event.target))">
                 @if (canEdit()) {
-                  <button [attr.aria-label]="'Перемістити точку ' + (i + 1) + ' вгору'" [disabled]="busy() || i === 0" (click)="movePoint(i, -1)">↑</button>
-                  <button [attr.aria-label]="'Перемістити точку ' + (i + 1) + ' вниз'" [disabled]="busy() || i === points().length - 1" (click)="movePoint(i, 1)">↓</button>
-                  <button [attr.aria-label]="'Видалити точку ' + (i + 1)" [disabled]="busy()" (click)="removePoint(i)">×</button>
+                  <button pButton [attr.aria-label]="'Перемістити точку ' + (i + 1) + ' вгору'" [disabled]="busy() || i === 0" (click)="movePoint(i, -1)">↑</button>
+                  <button pButton [attr.aria-label]="'Перемістити точку ' + (i + 1) + ' вниз'" [disabled]="busy() || i === points().length - 1" (click)="movePoint(i, 1)">↓</button>
+                  <button pButton [attr.aria-label]="'Видалити точку ' + (i + 1)" [disabled]="busy()" (click)="removePoint(i)">×</button>
                 }
               </div>
             } @empty { <p>Маршрут не містить точок.</p> }
@@ -47,7 +47,7 @@
           @if (canEdit()) { <small>Натисніть на карту, щоб додати точку. Перетягуйте маркери або змінюйте координати та порядок у списку.</small> }
         }
         @if (card()) {
-          <div class="routing-toolbar"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || routing() || points().length < 2" (click)="calculate()"><span class="ui-button-text">Розрахувати маршрут</span></button>
+          <div class="routing-toolbar"><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || routing() || points().length < 2" (click)="calculate()"><span class="ui-button-text">Розрахувати маршрут</span></button>
           @if (routing()) { <span role="status">Розраховуємо шлях дорогами…</span> }
           @if (road(); as route) { <strong role="status">{{ distance(route.distance) }} · {{ duration(route.duration) }}</strong> }
           </div>
@@ -61,7 +61,7 @@
       </div>
     </div>
   </section></div></div></div>
-<dialog #deleteDialog class="delete-dialog card" aria-labelledby="delete-title" (cancel)="closeDelete($event)"><h2 id="delete-title">Підтвердження</h2><p>Ви впевнені, що хочете назавжди видалити маршрут «{{ card()?.name }}»?</p>
+<app-dialog #deleteDialog class="delete-dialog card" labelledBy="delete-title" (cancel)="closeDelete($event)"><h2 id="delete-title">Підтвердження</h2><p>Ви впевнені, що хочете назавжди видалити маршрут «{{ card()?.name }}»?</p>
   @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
-  <div class="dialog-actions"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="remove()"><span class="ui-button-text">Так</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="closeDelete()"><span class="ui-button-text">Ні</span></button></div>
-</dialog>
+  <div class="dialog-actions"><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="remove()"><span class="ui-button-text">Так</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="closeDelete()"><span class="ui-button-text">Ні</span></button></div>
+</app-dialog>

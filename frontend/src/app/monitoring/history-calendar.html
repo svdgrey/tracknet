@@ -1,20 +1,14 @@
-<div class="picker">
-  <div class="selectiongroup"><input type="text" [attr.aria-label]="range()?'Період':'Дата'" [attr.aria-invalid]="invalid()" [class.invalid]="invalid()" [value]="text()" [placeholder]="range()?'дд.мм.рррр - дд.мм.рррр':'дд.мм.рррр'" (input)="edit($any($event.target).value)" autocomplete="off"><button type="button" aria-label="Очистити дату" (click)="clear()">×</button><button type="button" aria-label="Відкрити календар" [attr.aria-expanded]="opened()" (click)="toggle()"><span class="ui-icon-today" aria-hidden="true"></span></button></div>
-  @if(opened()) {
-    <div class="selector" role="dialog" tabindex="-1" aria-label="Календар">
-      @if(range()){<div class="range-title">{{start() && !end()?format(start())+' - Виберіть кінцеву дату':'Виберіть початкову дату'}}</div>}
-      <div class="calendar-header">
-        <button type="button" aria-label="Попередній місяць" (click)="move(-1)">‹</button><button type="button" aria-label="Вибрати місяць" (click)="view.set(view()==='months'?'days':'months')">{{months[month()]}}</button><button type="button" aria-label="Наступний місяць" (click)="move(1)">›</button>
-        @if(range()){<button type="button" aria-label="Очистити період" [disabled]="!start() && !end()" (click)="clear()">×</button><button type="button" aria-label="Застосувати період" [disabled]="!end()" (click)="commit(start(),end())">✓</button>}
-        @else{<button type="button" class="today-button" (click)="pick(today())">Сьогодні</button>}
-        <button type="button" aria-label="Попередній рік" (click)="move(-12)">‹</button><button type="button" aria-label="Вибрати рік" (click)="view.set(view()==='years'?'days':'years')">{{year()}}</button><button type="button" aria-label="Наступний рік" (click)="move(12)">›</button>
-      </div>
-      @if(view()==='days'){
-        <div class="weekdays">@for(label of weekdays;track label){<span>{{label}}</span>}</div>
-        <div class="days">@for(cell of cells();track cell.date){<button type="button" [attr.aria-label]="format(cell.date)" [attr.aria-pressed]="cell.date===start() || cell.date===end()" [class.other]="cell.outside" [class.sunday]="cell.sunday" [class.today]="cell.date===today()" [class.selected]="cell.date===start() || cell.date===end()" [class.in-range]="range() && !!start() && !!end() && cell.date>start() && cell.date<end()" (click)="pick(cell.date)">{{cell.day}}</button>}</div>
-
-      } @else if(view()==='months') {<div class="months">@for(label of months;track label;let i=$index){<button type="button" (click)="selectMonth(i)">{{label}}</button>}</div>}
-      @else {<div class="years"><button type="button" aria-label="Попередні роки" (click)="year.set(Math.max(1000,year()-25))">«</button>@for(y of years();track y){<button type="button" (click)="selectYear(y)">{{y}}</button>}<button type="button" aria-label="Наступні роки" (click)="year.set(Math.min(9999,year()+25))">»</button></div>}
-    </div>
-  }
+<div class="calendar-controls">
+<p-datepicker [ngModel]="dates()" (ngModelChange)="select($event)" [ngModelOptions]="{standalone:true}"
+ [selectionMode]="range()?'range':'single'" dateFormat="dd.mm.yy" [ariaLabel]="range()?'Період':'Дата'"
+ [numberOfMonths]="range()?2:1" [responsiveOptions]="[{breakpoint:'640px',numMonths:1}]" [showIcon]="true" [showClear]="true" [showButtonBar]="true" appendTo="body">
+ <ng-template #footer>
+  @if(timeEnabled()){<div class="time-range">
+   <label>Початок<input type="text" inputmode="numeric" placeholder="ГГ:ХХ" maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" aria-label="Час початку" [ngModel]="startTime()" (ngModelChange)="changeTime($event,endTime())" [ngModelOptions]="{standalone:true}" required /></label>
+   <label>Кінець<input type="text" inputmode="numeric" placeholder="ГГ:ХХ" maxlength="5" pattern="([01][0-9]|2[0-3]):[0-5][0-9]" aria-label="Час кінця" [ngModel]="endTime()" (ngModelChange)="changeTime(startTime(),$event)" [ngModelOptions]="{standalone:true}" required /></label>
+  </div>}
+ </ng-template>
+</p-datepicker>
+<button type="button" class="time-toggle" aria-label="Ураховувати час" title="Ураховувати час" [attr.aria-pressed]="timeEnabled()" (click)="timeEnabledChange.emit(!timeEnabled())"><i class="pi pi-clock" aria-hidden="true"></i></button>
 </div>
+@if(timeEnabled()){<small class="time-summary">{{startTime()||'—'}} — {{endTime()||'—'}}</small>}

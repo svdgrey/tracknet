@@ -22,6 +22,24 @@ public sealed class HistoryTests
     [InlineData("9999-12-31", "9999-12-31")]
     public void InvalidRangesAreRejected(string from, string to) => Assert.Equal(400, Assert.Throws<ManagementException>(() => HistoryReader.Range(from, to)).Status);
     [Fact]
+    public void TimeBoundsIncludeFinalMinuteWithoutTimezoneConversion()
+    {
+        var range = HistoryReader.TimedRange("2024-03-31", "2024-03-31", "08:15", "10:30");
+        Assert.Equal(new DateTime(2024,3,31,8,15,0), range.From);
+        Assert.Equal(new DateTime(2024,3,31,10,31,0), range.Until);
+        Assert.Equal(DateTimeKind.Unspecified, range.From.Kind);
+        Assert.Equal(HistoryReader.Range("2024-03-31","2024-03-31"), HistoryReader.TimedRange("2024-03-31","2024-03-31",null,null));
+        Assert.Equal(new DateTime(2024,4,2),HistoryReader.TimedRange("2024-03-31","2024-04-01","23:00","23:59").Until);
+        Assert.Equal(TimeSpan.FromMinutes(1),HistoryReader.TimedRange("2024-03-31","2024-03-31","10:30","10:30").Until-range.Until.AddMinutes(-1));
+    }
+    [Theory]
+    [InlineData("25:00","23:59")]
+    [InlineData("12:00","11:59")]
+    [InlineData("08:60","23:59")]
+    [InlineData("08:00:00","23:59")]
+    [InlineData("","23:59")]
+    public void InvalidTimesAreRejected(string start,string end) => Assert.Equal(400,Assert.Throws<ManagementException>(()=>HistoryReader.TimedRange("2024-01-01","2024-01-01",start,end)).Status);
+    [Fact]
     public void DatesAreInclusiveWithExclusiveMidnightAndNoTimezoneConversion()
     {
         var range = HistoryReader.Range("2024-02-01", "2024-03-02");

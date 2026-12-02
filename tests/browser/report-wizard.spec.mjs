@@ -1,0 +1,34 @@
+import {test,expect} from '@playwright/test';
+async function setup(page,allowed=true){
+ await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,username:'admin',rights:{map:{view:allowed}}}}));
+ await page.route('**/api/monitoring',r=>r.fulfill({json:{vehicles:[{id:1,name:'Авто 1'},{id:2,name:'Авто 2'}],groups:[],memberships:[]}}));
+ await page.route('**/api/report-jobs?*',r=>r.fulfill({json:[]}));await page.route('**/api/auth/csrf',r=>r.fulfill({json:{}}));await page.goto('/reports/new');
+}
+test('report overlay keeps choices across steps, validates period and sends existing Excel request',async({page})=>{
+ await setup(page);const dialog=page.getByRole('dialog',{name:'Створити звіт'}),steps=dialog.getByRole('navigation',{name:'Кроки створення звіту'});
+ await expect(dialog).toBeVisible();await steps.getByRole('button',{name:'4 Перевірка'}).click();
+ await expect(dialog.getByRole('button',{name:'Запустити звіт'})).toBeDisabled();
+ await steps.getByRole('button',{name:'2 Транспорт'}).click();
+ await dialog.getByRole('treeitem',{name:'Авто 1',exact:true}).getByRole('checkbox').click();
+ await steps.getByRole('button',{name:'3 Період'}).click();
+ await dialog.getByRole('button',{name:'Період',exact:true}).click();
+ const from=dialog.getByRole('combobox',{name:'Початок',exact:true}),to=dialog.getByRole('combobox',{name:'Кінець',exact:true});
+ await from.press('End');await from.fill('01.11.2026');await from.press('Escape');
+ await to.press('End');await to.fill('30.12.2026');await to.press('Escape');
+ await steps.getByRole('button',{name:'4 Перевірка'}).click();await expect(dialog).toContainText('Період має бути не більше 31 дня.');
+ await steps.getByRole('button',{name:'3 Період'}).click();await to.press('End');await to.fill('02.11.2026');await to.press('Escape');
+ await steps.getByRole('button',{name:'4 Перевірка'}).click();await expect(dialog).toContainText('Авто 1');
+ await page.screenshot({path:'.local/screenshots/report-wizard-review.png'});
+ let params;await page.route('**/api/report-jobs',r=>{params=r.request().postDataJSON().request;return r.fulfill({status:403,json:{message:'Недостатньо прав для звіту.'}});});
+ await dialog.getByRole('button',{name:'Запустити звіт'}).click();await expect.poll(()=>params).toMatchObject({kind:'combined',from:'2026-11-01',to:'2026-11-02',vehicles:[1]});
+ await expect(dialog.getByRole('alert')).toContainText('Недостатньо прав');await expect(dialog.getByRole('button',{name:'Запустити звіт'})).toBeDisabled();
+});
+test('report overlay fits mobile and denies creation without map rights',async({page})=>{
+ await page.setViewportSize({width:375,height:812});await setup(page);
+ const dialog=page.getByRole('dialog',{name:'Створити звіт'});await expect(dialog).toBeVisible();
+ await dialog.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
+ const box=await dialog.boundingBox();expect(box.x).toBeGreaterThanOrEqual(0);expect(box.x+box.width).toBeLessThanOrEqual(375);
+ await page.screenshot({path:'.local/screenshots/report-wizard-mobile.png'});
+ await dialog.getByRole('button',{name:'Закрити',exact:true}).click();await expect(dialog).toHaveCount(0);
+ await setup(page,false);await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('button',{name:'Створити звіт'})).toHaveCount(0);
+});

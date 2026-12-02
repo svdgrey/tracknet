@@ -1,10 +1,5 @@
-<div class="dropdown ui-widget" (keydown)="move($event)">
-  <button type="button" class="selection ui-inputtext" [id]="controlId()" [attr.aria-label]="label()" aria-haspopup="listbox" [attr.aria-expanded]="opened()" [disabled]="disabled()" (click)="toggle()"><span>{{selectedLabel()}}</span><span class="material-icons" aria-hidden="true">arrow_drop_down</span></button>
-  @if(opened()) {<div class="panel" [class.above]="above()"><div class="filter"><input type="search" class="ui-inputtext" [attr.aria-label]="'Пошук: '+label()" [value]="query()" (input)="query.set($any($event.target).value)"><span class="material-icons" aria-hidden="true">search</span></div>
-    <div class="choices" role="listbox" [attr.aria-label]="label()">
-      @if(nullable() && !query()){<button type="button" role="option" [attr.aria-selected]="value()===null" (click)="choose(null)">[Не вибраний]</button>}
-      @for(option of filtered();track option.id){<button type="button" role="option" [attr.aria-selected]="value()===option.id" [class.selected]="value()===option.id" (click)="choose(option.id)">@if(icons()){<img [src]="'/assets/images/cars/'+option.id+'/move/15.png'" alt="">}<span>{{option.name}}</span></button>}
-      @if(!filtered().length){<p role="status">Нічого не знайдено.</p>}
-    </div>
-  </div>}
-</div>
+<p-select [inputId]="controlId()" [ariaLabel]="label()" [options]="choices()" optionLabel="name" optionValue="id"
+ [ngModel]="value()" (ngModelChange)="choose($event)" [ngModelOptions]="{standalone:true}" [disabled]="disabled()"
+ [filter]="true" filterBy="name" [pt]="{pcFilter:{root:{'aria-label':'Пошук: '+label()}}}" [resetFilterOnHide]="true" appendTo="body" scrollHeight="200px">
+ <ng-template #item let-option><span class="option">@if(icons() && option.id!==null){<img [src]="'/assets/images/cars/'+option.id+'/move/15.png'" alt="">}{{option.name}}</span></ng-template>
+</p-select>

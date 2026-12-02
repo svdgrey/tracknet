@@ -1,46 +1,40 @@
 <div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card card-w-title">
     <h1>Керування транспортом</h1>
     <div class="ui-tabview ui-widget ui-widget-content ui-corner-all ui-tabview-top">
-      <div class="ui-tabview-nav ui-widget-header ui-corner-all" role="tablist" aria-label="Керування транспортом">
-        <button id="vehicles-tab" role="tab" aria-controls="vehicles-panel" [attr.aria-selected]="tab() === 'vehicles'" [class.active]="tab() === 'vehicles'" (click)="tab.set('vehicles')">Транспорт</button>
-        <button id="groups-tab" role="tab" aria-controls="groups-panel" [attr.aria-selected]="tab() === 'groups'" [class.active]="tab() === 'groups'" (click)="tab.set('groups')">Групи транспорту</button>
-      </div>
+      <p-tabs [value]="tab()"><p-tablist>
+        <p-tab value="vehicles"  id="vehicles-tab" aria-controls="vehicles-panel" [class.active]="tab() === 'vehicles'" (click)="tab.set('vehicles')">Транспорт</p-tab>
+        <p-tab value="groups"  id="groups-tab" aria-controls="groups-panel" [class.active]="tab() === 'groups'" (click)="tab.set('groups')">Групи транспорту</p-tab>
+      </p-tablist></p-tabs>
       <div class="ui-tabview-panels"><div class="ui-tabview-panel ui-widget-content" role="tabpanel" [id]="tab() === 'vehicles' ? 'vehicles-panel' : 'groups-panel'" [attr.aria-labelledby]="tab() === 'vehicles' ? 'vehicles-tab' : 'groups-tab'" [attr.aria-busy]="loading()">
         <div class="toolbar">
           @if (tab() === 'vehicles') {
 
-            <label>Група<select aria-label="Група транспорту" class="ui-inputtext ui-widget" [disabled]="loading()" (change)="selectGroup($any($event.target).value === '' ? null : +$any($event.target).value)"><option value="" [selected]="groupId() === null">Усі доступні</option>@for (group of groups(); track group.id) { <option [value]="group.id" [selected]="groupId() === group.id">{{ group.name }}</option> }</select></label>
+            <label>Група<p-select ariaLabel="Група транспорту" class="ui-inputtext ui-widget" [disabled]="loading()" (ngModelChange)="selectGroup($event === '' ? null : +$event)" [ngModel]="groupId() ?? ''" [ngModelOptions]="{standalone:true}" [options]="selectChoices0(groups())" optionLabel="label" optionValue="value" appendTo="body" /></label>
           }
-          <button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button>
+          <button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button>
         </div>
         @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
         @if (loading()) { <p role="status">Завантаження…</p> }
         @if (!loading() && !error()) {
           @if (tab() === 'vehicles') {
             <div class="ui-datatable ui-widget"><div class="table-scroll vehicles-scroll" tabindex="0" role="region" aria-label="Список транспорту">
-              <table class="vehicles-table" aria-label="Транспорт"><thead class="ui-datatable-thead"><tr>
-                @for (column of columns; track column.key) { <th scope="col" [attr.aria-sort]="sortColumn() === column.key ? (descending() ? 'descending' : 'ascending') : 'none'"><button (click)="sort(column.key)">{{ column.label }} @if (sortColumn() === column.key) { <span aria-hidden="true">{{ descending() ? '▾' : '▴' }}</span> }</button></th> }
-              </tr></thead><tbody class="ui-datatable-data ui-widget-content vehicle-rows" tabindex="0" aria-label="Прокрутка рядків транспорту">
-                @for (row of filteredVehicles(); track row.id) { <tr tabindex="0" [class.ui-state-highlight]="selectedVehicle() === row.id" [attr.aria-selected]="selectedVehicle() === row.id" (click)="selectedVehicle.set(row.id)" (keydown.enter)="selectedVehicle.set(row.id)" (keydown.space)="$event.preventDefault(); selectedVehicle.set(row.id)">
+              <p-table appRowsViewport  tableStyleClass="vehicles-table" [tableStyle]="{minWidth:'1000px',tableLayout:'fixed'}" ariaLabel="Транспорт" [value]="filteredVehicles()" [scrollable]="true" scrollHeight="calc(400px + var(--table-header-height, 40px))" [pt]="{tableContainer:{tabindex:0}}"><ng-template #header><tr>
+                @for (column of columns; track column.key) { <th scope="col" [attr.aria-sort]="sortColumn() === column.key ? (descending() ? 'descending' : 'ascending') : 'none'"><button pButton (click)="sort(column.key)">{{ column.label }} @if (sortColumn() === column.key) { <span aria-hidden="true">{{ descending() ? '▾' : '▴' }}</span> }</button></th> }
+              </tr></ng-template><ng-template #body let-row><tr tabindex="0" [class.ui-state-highlight]="selectedVehicle() === row.id" [attr.aria-selected]="selectedVehicle() === row.id" (click)="selectedVehicle.set(row.id)" (keydown.enter)="selectedVehicle.set(row.id)" (keydown.space)="$event.preventDefault(); selectedVehicle.set(row.id)">
                   @for (column of columns; track column.key) { <td>{{ row[column.key] ?? '—' }}</td> }
-                </tr> } @empty { <tr><td colspan="8">{{ search().trim() ? 'За вашим запитом нічого не знайдено.' : 'Немає доступного транспорту.' }}</td></tr> }
-              </tbody></table>
-            </div>@if (canEdit() || canDelete()) { <div class="ui-datatable-footer ui-widget-header">@if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" (click)="edit(0)"><span class="ui-button-text">Додати</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedVehicle() === null" (click)="edit(selectedVehicle()!)"><span class="ui-button-text">Редагувати</span></button> } @if (canDelete()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedVehicle() === null" (click)="confirmDelete(selectedVehicle()!)"><span class="ui-button-text">Видалити</span></button> }</div> }</div>
+                </tr></ng-template><ng-template #emptymessage><tr><td colspan="8">{{ (search().trim() || tagSearch.tags().length) ? 'За вашим запитом нічого не знайдено.' : 'Немає доступного транспорту.' }}</td></tr></ng-template></p-table>
+            </div>@if (canEdit() || canDelete()) { <div class="ui-datatable-footer ui-widget-header">@if (canEdit()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" (click)="edit(0)"><span class="ui-button-text">Додати</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedVehicle() === null" (click)="edit(selectedVehicle()!)"><span class="ui-button-text">Редагувати</span></button> } @if (canDelete()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedVehicle() === null" (click)="confirmDelete(selectedVehicle()!)"><span class="ui-button-text">Видалити</span></button> }</div> }</div>
             <p class="count" role="status">Транспорт: {{ filteredVehicles().length }} @if (groupId() !== null) { · {{ selectedGroupName() }} }</p>
           } @else {
             <div class="ui-datatable ui-widget"><div class="table-scroll" tabindex="0" role="region" aria-label="Список груп транспорту">
-              <table aria-label="Групи транспорту"><thead class="ui-datatable-thead"><tr><th scope="col" [attr.aria-sort]="groupsDescending() ? 'descending' : 'ascending'"><button (click)="groupsDescending.set(!groupsDescending())">Им'я группы <span aria-hidden="true">{{ groupsDescending() ? '▾' : '▴' }}</span></button></th></tr></thead>
-                <tbody class="ui-datatable-data ui-widget-content">@for (group of sortedGroups(); track group.id) {
-                  <tr tabindex="0" [class.ui-state-highlight]="selectedGroup() === group.id" [attr.aria-selected]="selectedGroup() === group.id" (click)="selectedGroup.set(group.id)" (dblclick)="selectGroup(group.id)" (keydown.enter)="selectGroup(group.id)" (keydown.space)="$event.preventDefault(); selectedGroup.set(group.id)"><td>{{ group.name }}</td></tr>
-                } @empty { <tr><td>Немає доступних груп транспорту.</td></tr> }</tbody>
-              </table>
-            </div><div class="ui-datatable-footer ui-widget-header"><button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="selectGroup(selectedGroup())"><span class="ui-button-text">Переглянути транспорт</span></button>@if (canEdit()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="edit(selectedGroup()!, true)"><span class="ui-button-text">Редагувати</span></button><button class="ui-button ui-widget ui-state-default ui-corner-all" (click)="edit(0, true)"><span class="ui-button-text">Додати</span></button> } @if (canDelete()) { <button class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="confirmDelete(selectedGroup()!, true)"><span class="ui-button-text">Видалити</span></button> }</div></div>
+              <p-table appRowsViewport  ariaLabel="Групи транспорту" [value]="sortedGroups()" [scrollable]="true" scrollHeight="calc(400px + var(--table-header-height, 40px))" [pt]="{tableContainer:{tabindex:0}}"><ng-template #header><tr><th scope="col" [attr.aria-sort]="groupsDescending() ? 'descending' : 'ascending'"><button pButton (click)="groupsDescending.set(!groupsDescending())">Им'я группы <span aria-hidden="true">{{ groupsDescending() ? '▾' : '▴' }}</span></button></th></tr></ng-template><ng-template #body let-group><tr tabindex="0" [class.ui-state-highlight]="selectedGroup() === group.id" [attr.aria-selected]="selectedGroup() === group.id" (click)="selectedGroup.set(group.id)" (dblclick)="selectGroup(group.id)" (keydown.enter)="selectGroup(group.id)" (keydown.space)="$event.preventDefault(); selectedGroup.set(group.id)"><td>{{ group.name }}</td></tr></ng-template><ng-template #emptymessage><tr><td>Немає доступних груп транспорту.</td></tr></ng-template></p-table>
+            </div><div class="ui-datatable-footer ui-widget-header"><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="selectGroup(selectedGroup())"><span class="ui-button-text">Переглянути транспорт</span></button>@if (canEdit()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="edit(selectedGroup()!, true)"><span class="ui-button-text">Редагувати</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" (click)="edit(0, true)"><span class="ui-button-text">Додати</span></button> } @if (canDelete()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selectedGroup() === null" (click)="confirmDelete(selectedGroup()!, true)"><span class="ui-button-text">Видалити</span></button> }</div></div>
           }
         }
       </div></div>
     </div>
   </section></div></div></div>
-<dialog #deleteDialog class="delete-dialog card" aria-labelledby="delete-title" (cancel)="cancelDelete($event)">
+<app-dialog #deleteDialog class="delete-dialog card" labelledBy="delete-title" (cancel)="cancelDelete($event)">
   <h2 id="delete-title">Підтвердження видалення</h2>
   @if (deletion(); as item) {
     <p>Видалити {{ item.group ? 'групу' : 'транспорт' }} «{{ item.name }}»?</p>
@@ -49,7 +43,7 @@
   @if (deleting()) { <p role="status">Зачекайте…</p> }
   @if (deleteError()) { <p class="message" role="alert">{{ deleteError() }}</p> }
   <div class="dialog-actions">
-    <button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="deleting() || !deletion() || !!deleteError()" (click)="remove()"><span class="ui-button-text">Видалити</span></button>
-    <button type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="deleting()" (click)="cancelDelete()"><span class="ui-button-text">Скасувати</span></button>
+    <button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="deleting() || !deletion() || !!deleteError()" (click)="remove()"><span class="ui-button-text">Видалити</span></button>
+    <button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="deleting()" (click)="cancelDelete()"><span class="ui-button-text">Скасувати</span></button>
   </div>
-</dialog>
+</app-dialog>

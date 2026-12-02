@@ -1,13 +1,13 @@
 <section class="right-panel" aria-label="Історія геозон">
-  <header><button type="button" class="close" aria-label="Закрити історію геозон" (click)="closed.emit()">×</button><h2>{{ vehicle().name }}</h2></header>
+  <header><button pButton type="button" class="close" aria-label="Закрити історію геозон" (click)="closed.emit()">×</button><h2>{{ vehicle().name }}</h2></header>
   <form (submit)="load($event)">
-    <div class="tabs" role="tablist" aria-label="Період історії геозон"><button type="button" role="tab" [attr.aria-selected]="mode() === 'day'" [class.active]="mode() === 'day'" (click)="changeMode('day')">День</button><button type="button" role="tab" [attr.aria-selected]="mode() === 'period'" [class.active]="mode() === 'period'" (click)="changeMode('period')">Період</button></div>
-    <div class="dates"><label>{{ mode() === 'day' ? 'Дата' : 'З' }}<input type="date" class="ui-inputtext ui-widget" required [value]="from()" (change)="changeDate('from', $any($event.target).value)"></label>
-      @if (mode() === 'period') { <label>По<input type="date" class="ui-inputtext ui-widget" required [value]="to()" [min]="from()" (change)="changeDate('to', $any($event.target).value)"></label> }
-      <label>Геозона<select aria-label="Геозона" class="ui-inputtext ui-widget" [value]="zoneId()" (change)="changeZone($any($event.target).value)"><option value="">Усі геозони</option>@for (zone of zones(); track zone.id) { <option [value]="zone.id">{{ zone.name || '[Без назви]' }}</option> }</select></label>
+    <p-tabs [value]="mode()"><p-tablist><p-tab value="day"  [class.active]="mode() === 'day'" (click)="changeMode('day')">День</p-tab><p-tab value="period"  [class.active]="mode() === 'period'" (click)="changeMode('period')">Період</p-tab></p-tablist></p-tabs>
+    <div class="dates"><label>{{ mode() === 'day' ? 'Дата' : 'З' }}<app-date-input class="ui-inputtext ui-widget" [value]="from()" (changed)="changeDate('from', $event)" /></label>
+      @if (mode() === 'period') { <label>По<app-date-input class="ui-inputtext ui-widget" [value]="to()" [min]="from()" (changed)="changeDate('to', $event)" /></label> }
+      <label>Геозона<p-select ariaLabel="Геозона" class="ui-inputtext ui-widget" [ngModel]="zoneId()" (ngModelChange)="changeZone($event)" [ngModelOptions]="{standalone:true}" [options]="selectChoices0(zones())" optionLabel="label" optionValue="value" appendTo="body" /></label>
       <small>До 31 дня включно. Час — як у записах GPS. Розрахунок за поточними межами геозон.</small>
     </div>
-    <button type="submit" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()"><span class="ui-button-text">Показати історію геозон</span></button>
+    <button pButton type="submit" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()"><span class="ui-button-text">Показати історію геозон</span></button>
   </form>
   @if (loading()) { <p role="status">Завантаження історії геозон…</p> }
   @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
@@ -19,7 +19,7 @@
     @if (!value.pointCount) { <p role="status">За цей період позицій немає.</p> }
     @else if (!value.events.length) { <p role="status">В’їздів, виїздів або спостережень у зоні не знайдено.</p> }
     <div class="timeline">@for (day of days(); track day.date) { <details open><summary>{{ day.date }}</summary>@for (event of day.events; track $index) {
-      <button type="button" class="trip-info zone-event" (click)="focus(event)"><span class="event">{{ label(event) }} · {{ event.zoneName || '[Без назви]' }}</span>
+      <button pButton type="button" class="trip-info zone-event" (click)="focus(event)"><span class="event">{{ label(event) }} · {{ event.zoneName || '[Без назви]' }}</span>
       <span>{{ time(event.time) }}</span>@if (event.previousTime) { <small>Перехід між {{ time(event.previousTime) }} та {{ time(event.time) }}</small> }
       @else { <small>Час в’їзду невідомий.</small> }</button>
     }</details> }</div>

@@ -1,3 +1,7 @@
+import { DateInput } from '../ui/date-input';
+import { TabsModule } from '@openng/optimus-ui/tabs';
+import { ButtonDirective } from '@openng/optimus-ui/button';
+import { ReportTree, ReportItem, ReportMembership } from './report-tree';
 import { Component, DestroyRef, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, Subject, takeUntil, timeout } from 'rxjs';
@@ -8,9 +12,10 @@ interface Item { id: number; name: string }
 interface Vehicle extends Item { licenseNo: string | null; brand: string | null; type: string | null; motorcade: string | null }
 interface Row { vehicle: Vehicle; event: { zoneId: number; zoneName: string; kind: string; time: string; previousTime: string | null; latitude: number; longitude: number } }
 interface Report { from: string; to: string; zones: Item[]; rows: Row[]; skippedZoneIds: number[]; totals: { vehicle: Vehicle; entries: number; exits: number; observations: number; points: number; invalidPoints: number; gaps: number }[] }
-@Component({ selector: 'app-geozone-report', imports: [], templateUrl: './geozone-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
+@Component({ selector: 'app-geozone-report', imports: [ButtonDirective, TabsModule, DateInput, ReportTree], templateUrl: './geozone-report.html', styleUrls: ['../vehicles/vehicles.scss', './geozone-report.scss'] })
 export class GeozoneReportPage {
   readonly auth = inject(AuthService); private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
+ readonly groups=signal<ReportItem[]>([]); readonly memberships=signal<ReportMembership[]>([]);
  readonly vehicles = signal<Item[]>([]); readonly zones = signal<Item[]>([]);
   readonly vehicleIds = signal<number[]>([]); readonly zoneIds = signal<number[]>([]);
   readonly mode = signal<'day' | 'period'>('day'); readonly from = signal(this.today()); readonly to = signal(this.today());
@@ -23,8 +28,8 @@ export class GeozoneReportPage {
   private today(): string { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
   async options(): Promise<void> {
     try {
-      const data = await firstValueFrom(this.http.get<{ vehicles: Item[]; geozones: Item[] }>('/api/monitoring').pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
-      this.vehicles.set(data.vehicles); this.zones.set(data.geozones);
+      const data = await firstValueFrom(this.http.get<{ vehicles: Item[]; groups?:ReportItem[]; memberships?:ReportMembership[]; geozones: Item[] }>('/api/monitoring').pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
+      this.vehicles.set(data.vehicles); this.groups.set(data.groups ?? []); this.memberships.set(data.memberships ?? []); this.zones.set(data.geozones);
     } catch { this.error.set('Не вдалося завантажити доступний транспорт і геозони.'); }
   }
   clear(): void { ++this.generation; this.cancel.next(); this.busy.set(false); this.report.set(null); this.error.set(''); }
@@ -55,7 +60,7 @@ export class GeozoneReportPage {
         let body = error.error; if (body instanceof Blob) { try { body = JSON.parse(await body.text()); } catch {} }
         if (generation !== this.generation) return;
         message = body?.message ?? (error.status === 403 ? 'Недостатньо прав для звіту.' : error.status === 401 ? 'Сеанс завершено. Увійдіть повторно.' : message);
-        if ([401,403,404].includes(error.status)) { this.vehicles.set([]); this.zones.set([]); this.vehicleIds.set([]); this.zoneIds.set([]); }
+        if ([401,403,404].includes(error.status)) { this.vehicles.set([]); this.groups.set([]); this.memberships.set([]); this.zones.set([]); this.vehicleIds.set([]); this.zoneIds.set([]); }
       }
       this.error.set(message);
     } finally { if (generation === this.generation) this.busy.set(false); }

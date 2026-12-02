@@ -1,33 +1,33 @@
 <section class="right-panel" aria-label="Історія поїздок">
   <div class="resize-handle" role="separator" aria-label="Ширина панелі історії" aria-orientation="vertical" tabindex="0" [attr.aria-valuenow]="width()" aria-valuemin="300" (pointerdown)="resize($event)" (pointermove)="resizeMove($event)" (pointerup)="resizeEnd()" (pointercancel)="resizeEnd()" (lostpointercapture)="resizeEnd()" (keydown)="resizeKey($event)"></div>
-  <div class="right-panel-toolbox"><button type="button" class="right-panel-close" aria-label="Закрити історію" title="Закрити історію" (click)="closed.emit()"></button></div>
+  <div class="right-panel-toolbox"><button pButton type="button" class="right-panel-close" aria-label="Закрити історію" title="Закрити історію" (click)="closed.emit()"></button></div>
   <div class="right-panel-header">
     <div class="right-panel-tab ui-tabview ui-widget ui-widget-content ui-corner-all ui-tabview-top">
-      <div class="ui-tabview-nav ui-helper-reset ui-widget-header ui-corner-all tabs" role="tablist" aria-label="Період історії">
-        <button type="button" id="history-day-tab" data-mode="day" role="tab" [tabIndex]="mode()==='day'?0:-1" [attr.aria-selected]="mode()==='day'" aria-controls="history-dates" [class.ui-state-active]="mode()==='day'" (keydown)="tabKey($event)" (click)="changeMode('day')"><span class="ui-icon-today" aria-hidden="true"></span>День</button>
-        <button type="button" id="history-period-tab" data-mode="period" role="tab" [tabIndex]="mode()==='period'?0:-1" [attr.aria-selected]="mode()==='period'" aria-controls="history-dates" [class.ui-state-active]="mode()==='period'" (keydown)="tabKey($event)" (click)="changeMode('period')"><span class="ui-icon-date-range" aria-hidden="true"></span>Период</button>
-      </div>
+      <p-tabs [value]="mode()"><p-tablist>
+        <p-tab value="day"  id="history-day-tab" data-mode="day" aria-controls="history-dates" [class.ui-state-active]="mode()==='day'" (click)="changeMode('day')"><span class="pi pi-calendar" aria-hidden="true"></span>День</p-tab>
+        <p-tab value="period"  id="history-period-tab" data-mode="period" aria-controls="history-dates" [class.ui-state-active]="mode()==='period'" (click)="changeMode('period')"><span class="pi pi-calendar-plus" aria-hidden="true"></span>Период</p-tab>
+      </p-tablist></p-tabs>
       <div id="history-dates" class="dates ui-tabview-panel" role="tabpanel" [attr.aria-labelledby]="mode()==='day'?'history-day-tab':'history-period-tab'">
-        @if (mode()==='day') {<app-history-calendar [from]="day()" (changed)="changeDate('day',$event.from)"/>}
-        @else {<app-history-calendar [range]="true" [from]="from()" [to]="to()" (changed)="changeRange($event)"/>}
+        @if (mode()==='day') {<app-history-calendar [timeEnabled]="timeEnabled()" (timeEnabledChange)="toggleTime($event)" [startTime]="dayTimes().start" [endTime]="dayTimes().end" (timeChanged)="changeTimes($event)" [from]="day()" (changed)="changeDate('day',$event.from)"/>}
+        @else {<app-history-calendar [timeEnabled]="timeEnabled()" (timeEnabledChange)="toggleTime($event)" [startTime]="periodTimes().start" [endTime]="periodTimes().end" (timeChanged)="changeTimes($event)" [range]="true" [from]="from()" [to]="to()" (changed)="changeRange($event)"/>}
       </div>
     </div>
   </div>
   <div class="right-panel-header mileage">Пробег: {{mileage(result()?.distanceMeters ?? 0)}}</div>
   <div class="right-panel-legend-container">
     @if (loading()) {<p role="status">Завантаження історії…</p>}
-    @if (error()) {<p class="message" role="alert">{{error()}}</p><button type="button" (click)="load()">Повторити запит</button>}
+    @if (error()) {<p class="message" role="alert">{{error()}}</p><button pButton type="button" (click)="load()">Повторити запит</button>}
     @if (result(); as value) {
       @if (value.invalidPointCount || value.gapCount) {<p class="notice">Є пропуски або некоректні дані. Трек розділено, пробіг може бути неповним.</p>}
       @if (!value.pointCount) {<p role="status">За цей період позицій немає.</p>}
       @else if (!value.trips.length) {<p role="status">Поїздок за заданими критеріями не знайдено.</p>}
       <div class="timeline">@for (entry of days(); track entry.date) {
-        <details [open]="expandedDays().includes(entry.date)" ><summary tabindex="0" (keydown)="dayKey($event,entry.date)" (click)="$event.preventDefault(); expandDay(entry.date,!expandedDays().includes(entry.date))"><input type="checkbox" [attr.aria-label]="'Усі поїздки '+entry.date" [checked]="dayChecked(entry.trips)" (click)="$event.stopPropagation()" (change)="toggleDay(entry.trips)">{{dayLabel(entry.date)}}<span class="material-icons" aria-hidden="true">keyboard_arrow_down</span></summary>
+        <details [open]="expandedDays().includes(entry.date)" ><summary tabindex="0" (keydown)="dayKey($event,entry.date)" (click)="$event.preventDefault(); expandDay(entry.date,!expandedDays().includes(entry.date))"><p-checkbox [binary]="true" [ariaLabel]="'Усі поїздки '+entry.date" [ngModel]="dayChecked(entry.trips)" (click)="$event.stopPropagation()" (onChange)="toggleDay(entry.trips)" [ngModelOptions]="{standalone:true}" />{{dayLabel(entry.date)}}<i class="pi pi-chevron-down" aria-hidden="true" aria-hidden="true"></i></summary>
           @for (trip of entry.trips; track trip.id) {
             <div class="trip">
-              <div class="timeline-row"><label><input type="checkbox" [attr.aria-label]="'Поїздка '+trip.id" [checked]="checked().includes(trip.id)" (change)="toggle(trip)"></label>
-                <button type="button" class="trip-info" [attr.aria-label]="'Кінець поїздки '+trip.id" (click)="focusEndpoint(trip,true)"><span class="time">{{trip.end.slice(11,19)}}<span class="distance">{{km(trip.distanceMeters)}}<br>{{duration(trip.durationSeconds)}}</span></span><span class="event">{{trip.endedWithStop?'Зупинка':'Остання точка руху'}}<span class="event-text">{{addresses()[trip.points[trip.points.length-1]?.time ?? '']}}</span></span></button></div>
-              <div class="timeline-row"><span></span><button type="button" class="trip-info" [attr.aria-label]="'Початок поїздки '+trip.id" (click)="focusEndpoint(trip,false)"><span class="time">{{trip.begin.slice(11,19)}}<span class="stop">{{duration(trip.stopBeforeSeconds)}}</span></span><span class="event">Початок руху<span class="event-text">{{addresses()[trip.points[0]?.time ?? '']}}</span></span></button></div>
+              <div class="timeline-row"><label><p-checkbox [binary]="true" [ariaLabel]="'Поїздка '+trip.id" [ngModel]="checked().includes(trip.id)" (onChange)="toggle(trip)" [ngModelOptions]="{standalone:true}" /></label>
+                <button pButton type="button" class="trip-info" [attr.aria-label]="'Кінець поїздки '+trip.id" (click)="focusEndpoint(trip,true)"><span class="time">{{trip.end.slice(11,19)}}<span class="distance">{{km(trip.distanceMeters)}}<br>{{duration(trip.durationSeconds)}}</span></span><span class="event">{{trip.endedWithStop?'Зупинка':'Остання точка руху'}}<span class="event-text">{{addresses()[trip.points[trip.points.length-1]?.time ?? '']}}</span></span></button></div>
+              <div class="timeline-row"><span></span><button pButton type="button" class="trip-info" [attr.aria-label]="'Початок поїздки '+trip.id" (click)="focusEndpoint(trip,false)"><span class="time">{{trip.begin.slice(11,19)}}<span class="stop">{{duration(trip.stopBeforeSeconds)}}</span></span><span class="event">Початок руху<span class="event-text">{{addresses()[trip.points[0]?.time ?? '']}}</span></span></button></div>
             </div>
           }
         </details>

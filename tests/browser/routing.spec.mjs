@@ -6,7 +6,7 @@ async function open(page) {
   await page.locator('#username').fill(process.env.TRACKNET_LOGIN_USERNAME);
   await page.locator('#password').fill(process.env.TRACKNET_LOGIN_PASSWORD);
   await page.locator('input[type=submit]').click();
-  await expect(page).toHaveURL('http://localhost:4200/');
+  await expect(page).toHaveURL('http://localhost:4200/monitoring');
   await page.getByRole('link', { name: 'Маршрути', exact: true }).click();
   await page.getByRole('button', { name: 'Новий маршрут' }).click();
   await expect(page.locator('#zone-name')).toHaveValue('Новий маршрут');

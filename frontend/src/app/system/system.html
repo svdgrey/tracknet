@@ -6,7 +6,7 @@
   <h1>Основа новой системы</h1>
   <p class="intro">Angular и .NET запускаются вместе через Aspire. Здесь можно проверить соединение сервисов перед переносом рабочих разделов.</p>
   <section aria-labelledby="services-heading">
-    <div class="section-heading"><h2 id="services-heading">Состояние сервисов</h2><button (click)="refresh()" [disabled]="loading()">{{ loading() ? 'Проверяем…' : 'Обновить' }}</button></div>
+    <div class="section-heading"><h2 id="services-heading">Состояние сервисов</h2><button pButton (click)="refresh()" [disabled]="loading()">{{ loading() ? 'Проверяем…' : 'Обновить' }}</button></div>
     <div class="services" aria-live="polite" [attr.aria-busy]="loading()">
       <article><span class="label">Интерфейс</span><h3>Angular 22</h3><p class="good">Работает</p></article>
       <article><span class="label">Backend</span><h3>{{ status()?.runtime ?? '.NET 11' }}</h3><p [class.good]="status()">{{ loading() ? 'Проверяем…' : status() ? 'Соединение установлено' : 'Нет соединения' }}</p></article>

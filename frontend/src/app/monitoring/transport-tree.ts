@@ -1,5 +1,6 @@
 import {Component,computed,effect,input,output,signal} from '@angular/core';
-import {NgTemplateOutlet} from '@angular/common';
+import {Tree} from '@openng/optimus-ui/tree';
+import {PrimeTemplate,TreeNode} from '@openng/optimus-ui/api';
 
 export interface TreeVehicle {id:number;name:string;displayName?:string;licenseNo:string|null;speed:number|null;moduleState:boolean|null}
 interface Counts {moving:number;stopped:number;offline:number;total:number}
@@ -10,8 +11,9 @@ const counts=(rows:TreeVehicle[]):Counts=>{
   return result;
 };
 
-@Component({selector:'app-transport-tree',imports:[NgTemplateOutlet],templateUrl:'./transport-tree.html',styleUrl:'./transport-tree.scss'})
+@Component({selector:'app-transport-tree',imports:[Tree,PrimeTemplate],templateUrl:'./transport-tree.html',styleUrl:'./transport-tree.scss'})
 export class TransportTree {
+  readonly trackNode=(_:number,node:TreeNode)=>node.key;
   readonly vehicles=input.required<TreeVehicle[]>();
   readonly groups=input.required<{id:number;name:string}[]>();
   readonly memberships=input.required<{vehicleId:number;groupId:number}[]>();
@@ -33,28 +35,20 @@ export class TransportTree {
     // Direct grants outside visible groups must not disappear from the new protected API.
     const direct=rows.filter(v=>!assigned.has(v.id)),total=counts(direct);
     for(const group of groups)for(const key of ['moving','stopped','offline','total'] as const)total[key]+=group.counts[key];
-    return {key:'root',name:'Підприємство',counts:total,children:groups,vehicles:direct.filter(v=>visible.has(v.id))};
+    if(direct.length)groups.push({key:'ungrouped',name:'Без групи',counts:counts(direct),children:[],vehicles:direct.filter(v=>visible.has(v.id))});
+    return {key:'root',name:'Підприємство',counts:total,children:groups,vehicles:[]};
   });
-  toggle(key:string):void {this.expanded.update(old=>{const next=new Set(old);if(next.has(key))next.delete(key);else next.add(key);return next;});}
-  choose(id:number):void {this.folderSelection.set(null);this.selected.emit(id);}
+  readonly nodes=computed<TreeNode[]>(()=>{
+    const branch=(b:Branch):TreeNode=>({key:b.key,label:b.name,expanded:this.expanded().has(b.key),data:{counts:b.counts},
+      children:[...b.children.map(branch),...b.vehicles.map(v=>({key:b.key+'-vehicle-'+v.id,label:v.displayName?.trim() || v.name?.trim() || v.licenseNo?.trim() || '[Без назви]',leaf:true,data:{vehicle:v}}))]});
+    return [branch(this.root())];
+  });
+  readonly selection=computed(()=>{
+    let found:TreeNode|undefined;
+    const visit=(n:TreeNode)=>{if(this.folderSelection()?n.key===this.folderSelection():n.data?.vehicle?.id===this.selectedId())found=n;n.children?.forEach(visit);};this.nodes().forEach(visit);return found;
+  });
+  expand(node:TreeNode,open:boolean):void{this.expanded.update(previous=>{const next=new Set(previous);if(open)next.add(node.key!);else next.delete(node.key!);return next;});}
+  choose(node:TreeNode):void{if(node.data?.vehicle){this.folderSelection.set(null);this.selected.emit(node.data.vehicle.id);}else this.folderSelection.set(node.key!);}
   color(v:TreeVehicle):string {return v.moduleState!==true?'grey':(v.speed??0)>1?'green':'orange';}
   open(event:MouseEvent|KeyboardEvent,id:number):void {this.context.emit({event,id});}
-  key(event:KeyboardEvent):void {
-    if(!['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
-    const target=event.target as HTMLElement,key=target.dataset['node'];if(!key)return;
-    event.preventDefault();const tree=event.currentTarget as HTMLElement;
-    const nodes=Array.from(tree.querySelectorAll<HTMLElement>('[data-node]'));
-    const index=nodes.indexOf(target),branch=target.dataset['branch'];
-    if(event.key==='ArrowRight' && branch && !this.expanded().has(key)){this.toggle(key);return;}
-    if(event.key==='ArrowRight') {
-      if(branch)requestAnimationFrame(()=>{if(tree.isConnected)Array.from(tree.querySelectorAll<HTMLElement>('[data-node]')).find(n=>n.dataset['parent']===key)?.focus();});
-      return;
-    }
-    if(event.key==='ArrowLeft') {
-      if(branch && this.expanded().has(key))this.toggle(key);
-      else nodes.find(n=>n.dataset['node']===target.dataset['parent'])?.focus();
-      return;
-    }
-    nodes[event.key==='Home'?0:event.key==='End'?nodes.length-1:Math.max(0,Math.min(nodes.length-1,index+(event.key==='ArrowUp'?-1:1)))]?.focus();
-  }
 }

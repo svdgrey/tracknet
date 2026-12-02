@@ -1,0 +1,29 @@
+<p-dialog header="Створити звіт" [visible]="visible()" (visibleChange)="visible.set($event)" [modal]="true" [draggable]="false" [resizable]="false" [dismissableMask]="false" [style]="{width:'min(920px, 96vw)'}" appendTo="body">
+  <div class="wizard">
+    <nav class="steps" aria-label="Кроки створення звіту">
+      @for(label of steps;track $index){<button type="button" [class.active]="step()===$index" [attr.aria-current]="step()===$index?'step':null" (click)="step.set($index)"><span class="step-number">{{$index+1}}</span><span>{{label}}</span></button>}
+      <div class="format"><i class="pi pi-file-excel" aria-hidden="true"></i> Excel · .xlsx</div>
+    </nav>
+    <section class="step-content" [attr.aria-label]="steps[step()]">
+      @switch(step()){
+        @case(0){<p class="eyebrow">КРОК 1 ІЗ 4</p><h2>Який звіт сформувати?</h2><p class="description">Оберіть дані, які потрібно проаналізувати.</p>
+          <div class="report-types">@for(type of types;track type.value){<button type="button" class="report-type" [class.active]="kind()===type.value" [attr.aria-pressed]="kind()===type.value" (click)="kind.set(type.value)"><span>{{type.label}}</span>@if(kind()===type.value){<i class="pi pi-check-circle" aria-hidden="true"></i>}</button>}</div>
+          <p class="hint">Excel із підсумками, оформленням та налаштуваннями друку.</p>}
+        @case(1){<p class="eyebrow">КРОК 2 ІЗ 4</p><h2>Оберіть транспорт</h2><p class="description">Доступні вам автомобілі та групи. Максимум 50 автомобілів.</p>
+          <input pInputText class="search" aria-label="Пошук транспорту у звіті" placeholder="Назва автомобіля…" [ngModel]="search()" (ngModelChange)="search.set($event)" />
+          <div class="selection-count">Обрано: {{selectedItems().length}}</div>
+          @if(loading()){<p role="status">Завантаження транспорту…</p>}@else{<div class="tree"><app-report-tree [items]="filtered()" [groups]="groups()" [memberships]="memberships()" [selected]="selected()" (changed)="selected.set($event)" /></div>} @if(needsZones()){<h3>Геозони</h3><div class="tree"><app-report-tree label="Геозони" [items]="zones()" [selected]="zoneIds()" (changed)="zoneIds.set($event)" /></div>}}
+        @case(2){<p class="eyebrow">КРОК 3 ІЗ 4</p><h2>За який час?</h2><p class="description">До 31 дня включно. Час відповідає записам GPS.</p>
+          @if(kind()!=='daily'&&kind()!=='module-state'){<div class="period-mode" aria-label="Тривалість звіту"><button pButton type="button" [attr.aria-pressed]="mode()==='day'" (click)="mode.set('day')">День</button><button pButton type="button" [attr.aria-pressed]="mode()==='period'" (click)="mode.set('period')">Період</button></div>}
+          <div class="dates"><label>{{singleDay()?'Дата':'Початок'}}<app-date-input [value]="from()" [label]="singleDay()?'Дата':'Початок'" (changed)="from.set($event)" /></label>@if(mode()==='period'&&kind()!=='daily'&&kind()!=='module-state'){<label>Кінець<app-date-input [value]="to()" label="Кінець" [min]="from()" (changed)="to.set($event)" /></label>}@if(kind()==='module-state'){<label>Час<input pInputText type="time" aria-label="Час" [ngModel]="time()" (ngModelChange)="time.set($event)" /></label>}</div>}
+        @case(3){<p class="eyebrow">КРОК 4 ІЗ 4</p><h2>Перевірте параметри</h2><p class="description">Перейдіть до будь-якого кроку зліва, щоб змінити вибір.</p>
+          <dl><dt>Звіт</dt><dd>{{title()}}</dd><dt>Період</dt><dd>{{from()}} — {{until()}}</dd><dt>Транспорт</dt><dd>Обрано: {{selectedItems().length}}</dd>@if(needsZones()){<dt>Геозони</dt><dd>{{zoneIds().length}}</dd>}@if(kind()==='module-state'){<dt>Час</dt><dd>{{time()}}</dd>}<dt>Формат</dt><dd>Excel (.xlsx)</dd></dl>
+          <div class="chosen">@for(item of selectedItems();track item.id){<span>{{item.displayName||item.name}}</span>}</div>
+          @if(validation()){<p class="validation" role="status">{{validation()}}</p>}}
+      }
+      @if(error()){<p class="validation" role="alert">{{error()}}</p>}
+      @if(busy()){<p role="status">Додавання до черги…</p>}
+    </section>
+  </div>
+  <ng-template #footer><div class="wizard-footer"><button pButton type="button" (click)="visible.set(false)">Закрити</button><div class="footer-actions">@if(step()>0){<button pButton type="button" (click)="step.set(step()-1)">Назад</button>}@if(step()<3){<button pButton type="button" (click)="step.set(step()+1)">Далі <i class="pi pi-arrow-right" aria-hidden="true"></i></button>}@else{<button pButton type="button" [disabled]="!!validation()||busy()||loading()" (click)="submit()">Запустити звіт</button>}</div></div></ng-template>
+</p-dialog>
