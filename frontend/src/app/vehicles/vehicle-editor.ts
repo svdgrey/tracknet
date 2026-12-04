@@ -1,3 +1,5 @@
+import { Dialog } from '@openng/optimus-ui/dialog';
+import { VehiclesPage } from './vehicles';
 import { FormsModule } from '@angular/forms';
 import { Checkbox } from '@openng/optimus-ui/checkbox';
 import { Textarea } from '@openng/optimus-ui/textarea';
@@ -6,7 +8,7 @@ import { ButtonDirective } from '@openng/optimus-ui/button';
 import { Component, DestroyRef, computed, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 import { VehicleSelect } from './vehicle-select';
@@ -18,8 +20,12 @@ type VehicleData = Record<TextField, string | null> & Record<IdField, number | n
 interface Option { id: number; name: string }
 interface Card { data: VehicleData; version: string; canManageAssignments: boolean; groups: Option[]; modules: Option[]; catalogs: (Option & { kind: string })[] }
 
-@Component({ selector: 'app-vehicle-editor', imports: [ButtonDirective, InputText, Textarea, Checkbox, FormsModule, RouterLink, PhotoEditor, VehicleSelect], templateUrl: './vehicle-editor.html', styleUrls: ['./vehicles.scss', './vehicle-editor.scss'] })
+@Component({ selector: 'app-vehicle-editor', imports: [Dialog, VehiclesPage, ButtonDirective, InputText, Textarea, Checkbox, FormsModule, PhotoEditor, VehicleSelect], templateUrl: './vehicle-editor.html', styleUrls: ['../reports/report-wizard.scss', './vehicle-editor.scss'] })
 export class VehicleEditorPage {
+  readonly section = signal(0);
+  readonly canEdit = computed(() => (this.auth.user()?.rights['vehicles'] as {edit?:boolean}|undefined)?.edit === true);
+  sections():string[]{return this.isGroup ? ['Основні дані'] : ['Основні дані','Водій і режим роботи','Модуль і групи','Класифікація','Вигляд і нотатки'];}
+  closeEditor(visible:boolean):void{if(!visible&&!this.busy())this.cancel();}
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
@@ -90,7 +96,7 @@ export class VehicleEditorPage {
     finally { if (request === this.requestVersion) this.loading.set(false); }
   }
   async save(event: Event): Promise<void> {
-    event.preventDefault(); if (this.busy()) return;
+    event.preventDefault(); if (this.busy() || !this.canEdit()) return;
     const request = this.requestVersion, id = this.id();
     const payload = this.isGroup ? { name: this.groupName(), version: this.version() } : { data: this.data(), version: this.version(), photo: this.photoChange() };
     this.busy.set(true); this.error.set('');

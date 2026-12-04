@@ -11,3 +11,5 @@ label { display: block; }
 .icon-row img { width: 50px; }
 .icon-row app-vehicle-select { width:300px;max-width:calc(100% - 62px); }
 small { color: #757575; }
+
+.vehicle-editor-form{display:flex;flex-direction:column;gap:24px}.form-group{display:flex;flex-direction:column;gap:18px;margin:0}.form-group>div{width:100%;padding:0}.form-group [hidden]{display:none!important}.form-group label{margin-bottom:8px}.step-content{max-height: min(540px,60dvh);overflow:auto;padding-right:8px}.work-time label,.group-list label{display:flex;align-items:center;gap:8px;margin:0}.wizard-footer{flex-shrink:0}.group-list{max-height:230px}.md-inputfield{display:flex;flex-direction:column-reverse;gap:8px}

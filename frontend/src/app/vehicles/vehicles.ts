@@ -35,7 +35,7 @@ export class VehiclesPage {
   readonly error = signal('');
   readonly vehicles = signal<VehicleRow[]>([]);
   readonly groups = signal<VehicleGroup[]>([]);
-  readonly tab = signal<'vehicles' | 'groups'>(inject(ActivatedRoute).snapshot.queryParamMap.get('tab') === 'groups' ? 'groups' : 'vehicles');
+  readonly tab = signal<'vehicles' | 'groups'>((inject(ActivatedRoute).snapshot.data['group'] === true || inject(ActivatedRoute).snapshot.queryParamMap.get('tab') === 'groups') ? 'groups' : 'vehicles');
   readonly canEdit = computed(() => (this.auth.user()?.rights['vehicles'] as { edit?: boolean } | undefined)?.edit === true);
   readonly canDelete = computed(() => (this.auth.user()?.rights['vehicles'] as { delete?: boolean } | undefined)?.delete === true);
   readonly deletion = signal<{ id: number; group: boolean; name: string; version: string } | null>(null);
