@@ -3,6 +3,7 @@
     <Project Path="backend/TrackNet.Collectors.VitexProto2/TrackNet.Collectors.VitexProto2.csproj" />
     <Project Path="backend/TrackNet.Gps/TrackNet.Gps.csproj" />
     <Project Path="backend/TrackNet.Collectors.Teltonika/TrackNet.Collectors.Teltonika.csproj" />
+    <Project Path="backend/TrackNet.Collectors.VitexLegacy/TrackNet.Collectors.VitexLegacy.csproj" />
     <Project Path="backend/TrackNet.Api/TrackNet.Api.csproj" />
     <Project Path="backend/TrackNet.Data/TrackNet.Data.csproj" />
     <Project Path="backend/TrackNet.AppHost/TrackNet.AppHost.csproj" />

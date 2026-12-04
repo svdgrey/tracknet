@@ -87,8 +87,8 @@ public sealed class PostgresGpsStore(NpgsqlDataSource source, TimeZoneInfo legac
             await EnsurePartition(connection, tx, table, time, ct);
             await using (var insert = Command(connection, tx, $"""
                 INSERT INTO public.{table}(time,mobile_id,state,latitude,longitude,speed,direction,sattelits,distance,digital_im,digital_is,digital_os,analog_is1,analog_is2,analog_is3)
-                VALUES(@time,@vehicle,@state,CASE WHEN @sat>0 THEN @lat ELSE NULL END,CASE WHEN @sat>0 THEN @lon ELSE NULL END,CASE WHEN @sat>0 THEN NULLIF(@speed,-1) ELSE NULL END,@direction,@sat,@distance,0,0,0,0,0,0)
-                """, ("time", time), ("vehicle", device.VehicleId.Value), ("state", record.Speed > 5 && record.Satellites > 0 ? 8192 : 0), ("lat", record.Latitude), ("lon", record.Longitude), ("speed", record.Speed ?? -1), ("direction", record.Direction), ("sat", record.Satellites), ("distance", distance)))
+                VALUES(@time,@vehicle,@state,CASE WHEN @sat>0 THEN @lat ELSE NULL END,CASE WHEN @sat>0 THEN @lon ELSE NULL END,CASE WHEN @sat>0 THEN NULLIF(@speed,-1) ELSE NULL END,@direction,@sat,@distance,@mask,@inputs,@outputs,@analog1,@analog2,@analog3)
+                """, ("time", time), ("vehicle", device.VehicleId.Value), ("state", record.LegacyInputs?.State ?? (record.Speed > 5 && record.Satellites > 0 ? 8192 : 0)), ("lat", record.Latitude), ("lon", record.Longitude), ("speed", record.Speed ?? -1), ("direction", record.Direction), ("sat", record.Satellites), ("distance", distance), ("mask", (int)(record.LegacyInputs?.Mask ?? 0)), ("inputs", (int)(record.LegacyInputs?.Inputs ?? 0)), ("outputs", (int)(record.LegacyInputs?.Outputs ?? 0)), ("analog1", (int)(record.LegacyInputs?.Analog1 ?? 0)), ("analog2", (int)(record.LegacyInputs?.Analog2 ?? 0)), ("analog3", (int)(record.LegacyInputs?.Analog3 ?? 0))))
                 await insert.ExecuteNonQueryAsync(ct);
             await using (var update = Command(connection, tx, """
                 UPDATE public.vehicle SET latitude=CASE WHEN @sat>0 THEN @lat ELSE NULL END, longitude=CASE WHEN @sat>0 THEN @lon ELSE NULL END,

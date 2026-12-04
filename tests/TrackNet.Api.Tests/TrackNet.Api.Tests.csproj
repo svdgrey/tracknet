@@ -9,5 +9,6 @@
     <ProjectReference Include="../../backend/TrackNet.Api/TrackNet.Api.csproj" />
     <ProjectReference Include="../../backend/TrackNet.Collectors.VitexProto2/TrackNet.Collectors.VitexProto2.csproj" />
     <ProjectReference Include="../../backend/TrackNet.Collectors.Teltonika/TrackNet.Collectors.Teltonika.csproj" />
+    <ProjectReference Include="../../backend/TrackNet.Collectors.VitexLegacy/TrackNet.Collectors.VitexLegacy.csproj" />
   </ItemGroup>
 </Project>
