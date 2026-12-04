@@ -1,3 +1,4 @@
+import { Dialog } from '@openng/optimus-ui/dialog';
 import { TagSearchService } from '../home/tag-search.service';
 
 import { FormsModule } from '@angular/forms';
@@ -14,14 +15,18 @@ import { firstValueFrom, timeout } from 'rxjs';
 import { AuthService } from '../auth/auth.service';
 
 interface Option { id: number; name: string }
-interface Row { id: number; serialNo: string | null; imei: string | null; state: boolean; switchTime: string | null; updateTime: string | null; version: string | null; type: number | null; vehicles: Option[] }
-interface Fields { serialNo: string | null; imei: string | null; vehicleId: number | null }
+interface Row { acceptData: boolean; id: number; manufacturer: string | null; deviceName: string | null; serialNo: string | null; imei: string | null; state: boolean; switchTime: string | null; updateTime: string | null; version: string | null; type: number | null; vehicles: Option[] }
+interface Fields { acceptData: boolean; manufacturer: string | null; deviceName: string | null; serialNo: string | null; imei: string | null; vehicleId: number | null }
 interface Card { data: Fields; version: string; state: boolean; firmware: string | null; type: number | null; updateTime: string | null; switchTime: string | null; assignmentConflict: boolean; vehicles: Option[] }
 
-@Component({ selector: 'app-modules', imports: [ButtonDirective, InputText, Select, TableModule, AppDialog, FormsModule], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './modules.scss'] })
+@Component({ selector: 'app-modules', imports: [Dialog, ButtonDirective, InputText, Select, TableModule, AppDialog, FormsModule], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../reports/report-wizard.scss', './modules.scss'] })
 export class ModulesPage {
   selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:'',label:'[Не призначено]'},...rows.map((vehicle:any)=>({value:vehicle.id,label:String(vehicle.name)}))];}
 
+  readonly section = signal(0);
+  readonly sections = ['Пристрій', 'Транспорт', 'Стан і версія ПЗ'];
+  readonly editorFields = [{key:'serialNo',label:'Серійний номер'},{key:'imei',label:'IMEI'},{key:'manufacturer',label:'Виробник'},{key:'deviceName',label:'Назва пристрою'}] as const;
+  closeEditor(visible:boolean):void{if(!visible&&!this.busy())this.cancel();}
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
@@ -38,14 +43,14 @@ export class ModulesPage {
   readonly canDelete = computed(() => this.system() && (this.auth.user()?.rights['vehicles'] as { delete?: boolean })?.delete === true);
   readonly id = signal<number | null>(null);
   readonly card = signal<Card | null>(null);
-  readonly data = signal<Fields>({ serialNo: '', imei: '', vehicleId: null });
+  readonly data = signal<Fields>({ serialNo: '', imei: '', vehicleId: null, manufacturer: '', deviceName: '', acceptData: true });
   readonly centralSearch = inject(TagSearchService);
   readonly search = this.centralSearch.moduleQuery;
   readonly descending = signal(false);
   readonly selected = signal<number | null>(null);
   readonly filtered = computed(() => {
     const term = this.search().trim().toLocaleLowerCase();
-    return this.rows().filter(r => !term || [r.serialNo, r.imei, ...r.vehicles.map(v => v.name)].some(s => s?.toLocaleLowerCase().includes(term)))
+    return this.rows().filter(r => !term || [r.serialNo, r.imei, r.manufacturer, r.deviceName, ...r.vehicles.map(v => v.name)].some(s => s?.toLocaleLowerCase().includes(term)))
       .sort((a, b) => ((a.serialNo ?? '').localeCompare(b.serialNo ?? '', 'uk', { numeric: true }) || a.id - b.id) * (this.descending() ? -1 : 1));
   });
   private readonly dialog = viewChild.required<AppDialog>('deleteDialog');
@@ -54,30 +59,32 @@ export class ModulesPage {
   constructor() {
     this.destroyRef.onDestroy(() => { ++this.generation; this.centralSearch.moduleMode.set(false); });
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
-      this.id.set(params.has('id') ? Number(params.get('id')) : null); this.centralSearch.moduleMode.set(this.id() === null); void this.load();
+      this.id.set(params.has('id') ? Number(params.get('id')) : null); this.centralSearch.moduleMode.set(true); if(this.id() !== null && this.id()! <= 0){this.cancel();return;} void this.load();
     });
   }
   async load(): Promise<void> {
     const generation = ++this.generation, id = this.id();
     this.loading.set(true); this.error.set(''); this.card.set(null); this.rows.set([]); this.system.set(false); this.selected.set(null);
     try {
-      if (id === null) {
+      {
         const value = await firstValueFrom(this.http.get<{ canManage: boolean; items: Row[] }>('/api/modules').pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
         if (generation === this.generation) { this.rows.set(value.items); this.system.set(value.canManage); }
-      } else {
+      }
+      if (id !== null) {
         const value = await firstValueFrom(this.http.get<Card>(`/api/modules/${id}/edit`).pipe(timeout(15000), takeUntilDestroyed(this.destroyRef)));
         if (generation === this.generation) { this.card.set(value); this.data.set(value.data); }
       }
     } catch (error) { if (generation === this.generation) this.error.set(this.message(error)); }
     finally { if (generation === this.generation) this.loading.set(false); }
   }
-  text(key: 'serialNo' | 'imei', value: string): void { this.data.update(d => ({ ...d, [key]: value })); }
+  text(key: 'serialNo' | 'imei' | 'manufacturer' | 'deviceName', value: string): void { this.data.update(d => ({ ...d, [key]: value })); }
+  accept(value:boolean):void{this.data.update(d=>({...d,acceptData:value}));}
   assign(value: string): void { this.data.update(d => ({ ...d, vehicleId: value === '' ? null : Number(value) })); }
   edit(id: number): void { void this.router.navigate(['/module', id]); }
   cancel(): void { void this.router.navigate(['/modules']); }
   timestamp(value: string | null): string { return value ? value.replace('T', ' ').substring(0, 19) : '—'; }
   async save(event: Event): Promise<void> {
-    event.preventDefault(); if (this.busy() || !this.card()) return;
+    event.preventDefault(); if (this.busy() || !this.card() || !this.canEdit() || this.id() === null || this.id()! <= 0) return;
     const generation = this.generation, id = this.id(), payload = { data: this.data(), version: this.card()!.version };
     this.busy.set(true); this.error.set('');
     try {

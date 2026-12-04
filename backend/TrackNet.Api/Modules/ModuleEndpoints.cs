@@ -29,6 +29,8 @@ public static class ModuleEndpoints
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
         });
+        api.MapGet("/{id:int}/positions/deletion", async (int id, TrackNet.Api.Modules.PositionDeletion service, HttpContext http, CancellationToken ct) => Results.Ok(await service.Preview(Actor(http), id, true, ct))).RequireAuthorization("vehicles.delete");
+        api.MapDelete("/{id:int}/positions", async (int id, [Microsoft.AspNetCore.Mvc.FromBody] TrackNet.Api.Modules.PositionDeleteRequest input, TrackNet.Api.Modules.PositionDeletion service, HttpContext http, CancellationToken ct) => Results.Ok(await service.Delete(Actor(http), id, true, input, ct))).RequireAuthorization("vehicles.delete");
         api.MapGet("", async (ModuleManagement service, HttpContext http, CancellationToken ct) => Results.Ok(await service.List(Actor(http), ct)));
         api.MapGet("/{id:int}/edit", async (int id, ModuleManagement service, HttpContext http, CancellationToken ct) => Results.Ok(await service.Read(Actor(http), id, ct))).RequireAuthorization("vehicles.edit");
         api.MapPut("/{id:int}", async (int id, ModuleUpdate input, ModuleManagement service, HttpContext http, CancellationToken ct) => Results.Ok(new { id = await service.Save(Actor(http), id, input, ct) })).RequireAuthorization("vehicles.edit");

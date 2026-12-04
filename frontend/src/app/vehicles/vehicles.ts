@@ -1,3 +1,4 @@
+import { DeletePositions } from '../ui/delete-positions';
 
 import { FormsModule } from '@angular/forms';
 import { TableModule } from '@openng/optimus-ui/table';
@@ -21,7 +22,7 @@ interface VehicleRow {
 interface VehicleGroup { id: number; name: string }
 type Column = Exclude<keyof VehicleRow, 'id' | 'vincode' | 'driverFullname' | 'driverPhone'>;
 
-@Component({ selector: 'app-vehicles', imports: [ButtonDirective, Select, TabsModule, TableModule, AppDialog, FormsModule], templateUrl: './vehicles.html', styleUrl: './vehicles.scss' })
+@Component({ selector: 'app-vehicles', imports: [DeletePositions, ButtonDirective, Select, TabsModule, TableModule, AppDialog, FormsModule], templateUrl: './vehicles.html', styleUrl: './vehicles.scss' })
 export class VehiclesPage {
   selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:'',label:'Усі доступні'},...rows.map((group:any)=>({value:group.id,label:String(group.name)}))];}
 

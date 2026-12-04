@@ -31,6 +31,8 @@ public static class VehicleEditEndpoints
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
         });
+        api.MapGet("/vehicles/{id:int}/positions/deletion", async (int id, TrackNet.Api.Modules.PositionDeletion service, HttpContext http, CancellationToken ct) => Results.Ok(await service.Preview(Actor(http), id, false, ct))).RequireAuthorization("vehicles.delete");
+        api.MapDelete("/vehicles/{id:int}/positions", async (int id, [Microsoft.AspNetCore.Mvc.FromBody] TrackNet.Api.Modules.PositionDeleteRequest input, TrackNet.Api.Modules.PositionDeletion service, HttpContext http, CancellationToken ct) => Results.Ok(await service.Delete(Actor(http), id, false, input, ct))).RequireAuthorization("vehicles.delete");
         api.MapGet("/vehicles/{id:int}/edit", async (int id, VehicleEditor editor, HttpContext http, CancellationToken ct) => Results.Ok(await editor.Read(Actor(http), id, ct))).RequireAuthorization("vehicles.edit");
         api.MapGet("/vehicle-groups/{id:int}/edit", async (int id, VehicleEditor editor, HttpContext http, CancellationToken ct) => Results.Ok(await editor.ReadGroup(Actor(http), id, ct))).RequireAuthorization("vehicles.edit");
         api.MapPut("/vehicles/{id:int}", async (int id, VehicleUpdate input, VehicleEditor editor, HttpContext http, CancellationToken ct) =>

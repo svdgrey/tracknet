@@ -5,7 +5,7 @@ using Vitex.Transport;
 
 namespace TrackNet.Collectors.VitexProto2;
 
-public sealed class VitexReceiver(IGpsStore store)
+public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connections = null)
 {
     public async Task Run(Stream stream, CancellationToken ct)
     {
@@ -20,6 +20,7 @@ public sealed class VitexReceiver(IGpsStore store)
             return errors.Length == 0 ? AuthorizationResult.Accepted : AuthorizationResult.AcceptedDataRejected;
         }, ct);
         if (registered == null || device == null) return;
+        using var presence = connections?.Connected(device.ModuleId);
         await using var session = new ProtocolSession(connection, DeviceRegistration.Options(registered));
         await session.RunAsync(async (packet, token) =>
         {

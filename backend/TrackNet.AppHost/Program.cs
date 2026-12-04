@@ -98,6 +98,21 @@ var teltonika = teltonikaEnabled ? builder.AddDotnetProject("teltonika", "../Tra
     .WithEndpoint(port: teltonikaPort, targetPort: teltonikaPort, name: "tcp", scheme: "tcp", isProxied: false)
     .WithHttpHealthCheck("/health") : null;
 
+// Runtime status is private to collectors; the API only reads authenticated snapshots.
+var connectionKey = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+api.WithEnvironment("Connections__Key", connectionKey);
+var connectionIndex = 0;
+if (vitex != null)
+{
+    vitex.WithEnvironment("Connections__Key", connectionKey);
+    api.WithEnvironment($"Connections__Collectors__{connectionIndex++}", vitex.GetEndpoint("http"));
+}
+if (teltonika != null)
+{
+    teltonika.WithEnvironment("Connections__Key", connectionKey);
+    api.WithEnvironment($"Connections__Collectors__{connectionIndex++}", teltonika.GetEndpoint("http"));
+}
+
 // External is the default: never create, migrate or seed the legacy database.
 if (builder.Configuration.GetValue<bool>("Database:UseContainer"))
 {

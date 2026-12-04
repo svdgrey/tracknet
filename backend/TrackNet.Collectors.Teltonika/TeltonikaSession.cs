@@ -5,7 +5,7 @@ using TrackNet.Gps;
 
 namespace TrackNet.Collectors.Teltonika;
 
-public sealed class TeltonikaSession(IGpsStore store)
+public sealed class TeltonikaSession(IGpsStore store, CollectorConnections? connections = null)
 {
     public async Task Run(Stream stream, CancellationToken ct)
     {
@@ -16,6 +16,7 @@ public sealed class TeltonikaSession(IGpsStore store)
         var imei = Encoding.ASCII.GetString(identity);
         var accepted = await store.Resolve(new GpsIdentity(IdentityKind.Imei, imei), ct); await stream.WriteAsync(new byte[] { accepted != null ? (byte)1 : (byte)0 }, ct);
         if (accepted == null) return;
+        using var presence = connections?.Connected(accepted.ModuleId);
         while (!ct.IsCancellationRequested)
         {
             var header = new byte[8]; await Read(stream, header, ct);

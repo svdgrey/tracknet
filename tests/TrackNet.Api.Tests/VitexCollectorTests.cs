@@ -62,7 +62,7 @@ public sealed class VitexCollectorTests
             Assert.Equal(4,await Count(db,vehicle.Id));
             await db.Vehicles.Where(v=>v.Id==vehicle.Id).ExecuteUpdateAsync(s=>s.SetProperty(v=>v.ModuleId,(int?)null));
             await Assert.ThrowsAsync<InvalidDataException>(()=>store.Save(binding,[new(Start.AddMinutes(5),50,30,0,8,10)],default));
-            Assert.Null(await store.Resolve(identity,default));
+            Assert.Null((await store.Resolve(identity,default))!.VehicleId);
         }
         finally
         {

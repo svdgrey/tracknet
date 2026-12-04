@@ -5,6 +5,12 @@ namespace TrackNet.Data.Entities;
 
 public partial class Module
 {
+    public bool AcceptData { get; set; } = true;
+
+    public string? Manufacturer { get; set; }
+
+    public string? DeviceName { get; set; }
+
     public int Id { get; set; }
 
     public bool State { get; set; }

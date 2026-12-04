@@ -1,5 +1,5 @@
 @if(search.moduleMode()) {
- <input class="geozone-search" type="search" aria-label="Пошук GPS-модулів" placeholder="Серійний номер, IMEI, транспорт" [value]="search.moduleQuery()" (input)="search.moduleQuery.set($any($event.target).value)" />
+ <input class="geozone-search" type="search" aria-label="Пошук GPS-модулів" placeholder="Серійний номер, IMEI, виробник, пристрій, транспорт" [value]="search.moduleQuery()" (input)="search.moduleQuery.set($any($event.target).value)" />
 } @else if(search.geozoneMode()) {
   <input class="geozone-search" type="search" aria-label="Пошук геозон" placeholder="Пошук геозон" [value]="search.geozoneQuery()" (input)="search.geozoneQuery.set($any($event.target).value)" />
 } @else if(search.routeMode()) {

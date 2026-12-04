@@ -90,6 +90,9 @@ public partial class TrackNetDbContext : DbContext
             entity.HasKey(e => e.Id).HasName("module_pkey");
 
             entity.ToTable("module");
+            entity.Property(e => e.AcceptData).HasColumnName("accept_data").HasDefaultValue(true);
+            entity.Property(e => e.Manufacturer).HasColumnName("manufacturer").HasMaxLength(200);
+            entity.Property(e => e.DeviceName).HasColumnName("device_name").HasMaxLength(200);
 
             entity.Property(e => e.Id).HasColumnName("id");
             entity.Property(e => e.Imei).HasColumnName("imei");

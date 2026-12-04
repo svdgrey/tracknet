@@ -22,10 +22,10 @@ public sealed class PostgresGpsStore(NpgsqlDataSource source, TimeZoneInfo legac
     }
     private static async Task<GpsDevice?> Resolve(NpgsqlConnection connection, NpgsqlTransaction? tx, GpsIdentity identity, CancellationToken ct)
     {
-        await using var command = Command(connection, tx, $"SELECT m.id, v.id FROM public.module m LEFT JOIN public.vehicle v ON v.module_id=m.id WHERE m.{Column(identity)}=@key AND NOT EXISTS(SELECT 1 FROM public.mobile other WHERE other.module_id=m.id AND other.tableoid<>'public.vehicle'::regclass) ORDER BY m.id,v.id LIMIT 2", ("key", identity.Value));
+        await using var command = Command(connection, tx, $"SELECT m.id, v.id FROM public.module m LEFT JOIN public.vehicle v ON v.module_id=m.id WHERE m.{Column(identity)}=@key AND COALESCE((to_jsonb(m)->>'accept_data')::boolean,true) AND NOT EXISTS(SELECT 1 FROM public.mobile other WHERE other.module_id=m.id AND other.tableoid<>'public.vehicle'::regclass) ORDER BY m.id,v.id LIMIT 2", ("key", identity.Value));
         await using var reader = await command.ExecuteReaderAsync(ct);
-        if (!await reader.ReadAsync(ct) || reader.IsDBNull(1)) return null;
-        var device = new GpsDevice(identity, reader.GetInt32(0), reader.GetInt32(1));
+        if (!await reader.ReadAsync(ct)) return null;
+        var device = new GpsDevice(identity, reader.GetInt32(0), reader.IsDBNull(1) ? null : reader.GetInt32(1));
         return await reader.ReadAsync(ct) ? null : device;
     }
     public async Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct)
@@ -34,7 +34,7 @@ public sealed class PostgresGpsStore(NpgsqlDataSource source, TimeZoneInfo legac
         if (records.Length is < 1 or > 255) throw new InvalidDataException("Invalid batch size.");
         foreach (var record in records) Validate(record);
         await using var connection = await source.OpenConnectionAsync(ct);
-        if (createPartitions)
+        if (createPartitions && device.VehicleId.HasValue)
         {
             if (await Resolve(connection, null, device.Identity, ct) != device) throw new InvalidDataException("Device assignment changed or is ambiguous.");
             // Prepare partitions before reading inherited position tables: avoids AccessShare-to-DDL lock upgrades.
@@ -46,17 +46,23 @@ public sealed class PostgresGpsStore(NpgsqlDataSource source, TimeZoneInfo legac
         await using var tx = await connection.BeginTransactionAsync(ct);
         // Row locks also serialize independent collector processes and module reassignment in the API.
         await using (var locked = Command(connection, tx, "SELECT id FROM public.module WHERE id=@id FOR UPDATE", ("id", device.ModuleId))) await locked.ExecuteNonQueryAsync(ct);
-        await using (var locked = Command(connection, tx, "SELECT id FROM public.vehicle WHERE id=@id FOR UPDATE", ("id", device.VehicleId))) await locked.ExecuteNonQueryAsync(ct);
+        if(device.VehicleId.HasValue)
+        await using (var locked = Command(connection, tx, "SELECT id FROM public.vehicle WHERE id=@id FOR UPDATE", ("id", device.VehicleId.Value))) await locked.ExecuteNonQueryAsync(ct);
         if (await Resolve(connection, tx, device.Identity, ct) != device) throw new InvalidDataException("Device assignment changed or is ambiguous.");
+        if (!device.VehicleId.HasValue)
+        {
+            await tx.CommitAsync(ct); // Accept and acknowledge detached devices without writing positions or IO.
+            return;
+        }
         foreach (var record in records.OrderBy(r => r.Time))
         {
             var local = TimeZoneInfo.ConvertTime(record.Time, legacyZone).DateTime;
             var time = DateTime.SpecifyKind(new DateTime(local.Ticks - local.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Unspecified);
-            if (record.Telemetry is { } telemetry) await SaveTelemetry(connection, tx, device.VehicleId, time, telemetry, ct);
+            if (record.Telemetry is { } telemetry) await SaveTelemetry(connection, tx, device.VehicleId.Value, time, telemetry, ct);
             // Different UTC instants can share a wall-clock time at DST fallback. Conflicts are rejected, never overwritten.
             await using (var duplicate = Command(connection, tx, """
                 SELECT latitude,longitude,speed,direction,sattelits,distance FROM public.position WHERE mobile_id=@vehicle AND time=@time LIMIT 2
-                """, ("vehicle", device.VehicleId), ("time", time)))
+                """, ("vehicle", device.VehicleId.Value), ("time", time)))
             {
                 await using var reader = await duplicate.ExecuteReaderAsync(ct);
                 if (await reader.ReadAsync(ct))
@@ -71,7 +77,7 @@ public sealed class PostgresGpsStore(NpgsqlDataSource source, TimeZoneInfo legac
                 }
             }
             var distance = record.Satellites > 0 && record.Speed.HasValue ? record.DistanceMeters ?? 0 : 0;
-            await using (var previous = Command(connection, tx, "SELECT latest_pos_time,latitude,longitude FROM public.vehicle WHERE id=@vehicle", ("vehicle", device.VehicleId)))
+            await using (var previous = Command(connection, tx, "SELECT latest_pos_time,latitude,longitude FROM public.vehicle WHERE id=@vehicle", ("vehicle", device.VehicleId.Value)))
             {
                 await using var reader = await previous.ExecuteReaderAsync(ct);
                 if (await reader.ReadAsync(ct) && !reader.IsDBNull(0) && !reader.IsDBNull(1) && !reader.IsDBNull(2) && record.Satellites > 0 && record.Speed.HasValue && time > reader.GetDateTime(0) && time - reader.GetDateTime(0) <= TimeSpan.FromMinutes(15))
@@ -82,13 +88,13 @@ public sealed class PostgresGpsStore(NpgsqlDataSource source, TimeZoneInfo legac
             await using (var insert = Command(connection, tx, $"""
                 INSERT INTO public.{table}(time,mobile_id,state,latitude,longitude,speed,direction,sattelits,distance,digital_im,digital_is,digital_os,analog_is1,analog_is2,analog_is3)
                 VALUES(@time,@vehicle,@state,CASE WHEN @sat>0 THEN @lat ELSE NULL END,CASE WHEN @sat>0 THEN @lon ELSE NULL END,CASE WHEN @sat>0 THEN NULLIF(@speed,-1) ELSE NULL END,@direction,@sat,@distance,0,0,0,0,0,0)
-                """, ("time", time), ("vehicle", device.VehicleId), ("state", record.Speed > 5 && record.Satellites > 0 ? 8192 : 0), ("lat", record.Latitude), ("lon", record.Longitude), ("speed", record.Speed ?? -1), ("direction", record.Direction), ("sat", record.Satellites), ("distance", distance)))
+                """, ("time", time), ("vehicle", device.VehicleId.Value), ("state", record.Speed > 5 && record.Satellites > 0 ? 8192 : 0), ("lat", record.Latitude), ("lon", record.Longitude), ("speed", record.Speed ?? -1), ("direction", record.Direction), ("sat", record.Satellites), ("distance", distance)))
                 await insert.ExecuteNonQueryAsync(ct);
             await using (var update = Command(connection, tx, """
                 UPDATE public.vehicle SET latitude=CASE WHEN @sat>0 THEN @lat ELSE NULL END, longitude=CASE WHEN @sat>0 THEN @lon ELSE NULL END,
                     speed=CASE WHEN @sat>0 THEN NULLIF(@speed,-1) ELSE NULL END, direction=@direction, latest_pos_time=@time
                 WHERE id=@id AND (latest_pos_time IS NULL OR latest_pos_time<@time)
-                """, ("id", device.VehicleId), ("time", time), ("lat", record.Latitude), ("lon", record.Longitude), ("speed", record.Speed ?? -1), ("direction", record.Direction), ("sat", record.Satellites)))
+                """, ("id", device.VehicleId.Value), ("time", time), ("lat", record.Latitude), ("lon", record.Longitude), ("speed", record.Speed ?? -1), ("direction", record.Direction), ("sat", record.Satellites)))
                 await update.ExecuteNonQueryAsync(ct);
         }
         await using (var update = Command(connection, tx, "UPDATE public.module SET update_time=@now WHERE id=@id", ("id", device.ModuleId), ("now", DateTime.SpecifyKind(TimeZoneInfo.ConvertTime(DateTimeOffset.UtcNow, legacyZone).DateTime, DateTimeKind.Unspecified)))) await update.ExecuteNonQueryAsync(ct);
