@@ -18,7 +18,13 @@ public sealed class ModuleManagement(TrackNetDbContext db, VehicleReader vehicle
     public Task<bool> IsSystem(int actor, CancellationToken ct) => db.Principals.AnyAsync(p => p.Id == actor && p.Enabled && p.Group != null && p.Group.System, ct);
     public async Task RequireSystem(int actor, CancellationToken ct)
     { if (!await IsSystem(actor, ct)) throw new ManagementException(403, "Керувати модулями може лише системний адміністратор."); }
-    private IQueryable<Module> Visible(int actor) => db.Modules.AsNoTracking().Where(m =>
+    // Older databases do not have module.type. JSON lookup preserves it where present
+    // without referring to a possibly absent SQL column or modifying the legacy schema.
+    private IQueryable<Module> Visible(int actor) => db.Modules.FromSqlRaw("""
+        SELECT m.id, m.state, m.switch_time, m.version, m.serial_no, m.imei, m.update_time,
+               (to_jsonb(m)->>'type')::numeric AS type
+        FROM public.module AS m
+        """).AsNoTracking().Where(m =>
         db.Principals.Any(p => p.Id == actor && p.Enabled && p.Group != null && p.Group.System) || vehicles.VisibleVehicles(actor).Any(v => v.ModuleId == m.Id));
     private static ManagementException Missing() => new(404, "Модуль не знайдено або він недоступний.");
     public async Task<object> List(int actor, CancellationToken ct)
@@ -74,8 +80,8 @@ public sealed class ModuleManagement(TrackNetDbContext db, VehicleReader vehicle
         }
         if (id == 0)
         {
-            var row = new Module { SerialNo = serial, Imei = imei, State = false };
-            db.Modules.Add(row); await db.SaveChangesAsync(ct); id = row.Id;
+            // Insert only editable fields; optional telemetry columns may not exist.
+            id = (await db.Database.SqlQuery<int>($"""INSERT INTO public.module (serial_no, imei, state) VALUES ({serial}, {imei}, false) RETURNING id AS "Value" """).ToArrayAsync(ct)).Single();
         }
         else await db.Modules.Where(m => m.Id == id).ExecuteUpdateAsync(s => s.SetProperty(m => m.SerialNo, serial).SetProperty(m => m.Imei, imei), ct);
         if (!assigned.SequenceEqual(data.VehicleId.HasValue ? [data.VehicleId.Value] : []))

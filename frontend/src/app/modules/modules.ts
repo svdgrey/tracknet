@@ -1,3 +1,4 @@
+import { TagSearchService } from '../home/tag-search.service';
 
 import { FormsModule } from '@angular/forms';
 import { TableModule } from '@openng/optimus-ui/table';
@@ -38,7 +39,8 @@ export class ModulesPage {
   readonly id = signal<number | null>(null);
   readonly card = signal<Card | null>(null);
   readonly data = signal<Fields>({ serialNo: '', imei: '', vehicleId: null });
-  readonly search = signal('');
+  readonly centralSearch = inject(TagSearchService);
+  readonly search = this.centralSearch.moduleQuery;
   readonly descending = signal(false);
   readonly selected = signal<number | null>(null);
   readonly filtered = computed(() => {
@@ -50,9 +52,9 @@ export class ModulesPage {
   readonly deletion = signal<{ id: number; name: string; version: string } | null>(null);
   readonly deleteError = signal('');
   constructor() {
-    this.destroyRef.onDestroy(() => ++this.generation);
+    this.destroyRef.onDestroy(() => { ++this.generation; this.centralSearch.moduleMode.set(false); });
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
-      this.id.set(params.has('id') ? Number(params.get('id')) : null); void this.load();
+      this.id.set(params.has('id') ? Number(params.get('id')) : null); this.centralSearch.moduleMode.set(this.id() === null); void this.load();
     });
   }
   async load(): Promise<void> {

@@ -19,6 +19,21 @@ public sealed class ModuleManagementTests
     private static async Task<ModuleUpdate> Read(ModuleManagement service, int actor, int id)
     { var value = Element(await service.Read(actor, id, default)); return new(value.GetProperty("data").Deserialize<ModuleFields>(Json)!, Version(value)); }
 
+    [RestoredDatabaseFact]
+    public async Task ListAndReadSupportLegacyModuleSchema()
+    {
+        await using var db = new TrackNetDbContext(new DbContextOptionsBuilder<TrackNetDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION")).Options);
+        var actor = await db.Principals.Where(p => p.Enabled && p.Group != null && p.Group.System).Select(p => p.Id).FirstAsync();
+        var service = new ModuleManagement(db, new VehicleReader(db), new EphemeralDataProtectionProvider());
+        var result = Element(await service.List(actor, default));
+        Assert.Equal(await db.Modules.CountAsync(), result.GetProperty("items").GetArrayLength());
+        foreach (var item in result.GetProperty("items").EnumerateArray().Take(1))
+        {
+            var card = Element(await service.Read(actor, item.GetProperty("id").GetInt32(), default));
+            Assert.Equal(item.GetProperty("serialNo").GetString(), card.GetProperty("data").GetProperty("serialNo").GetString());
+        }
+    }
+
     [ManagementDatabaseFact]
     public async Task ModulesEnforceVisibilityAssignmentsConflictsAndPreserveTelemetry()
     {
