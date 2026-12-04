@@ -18,7 +18,7 @@ app-history{max-width:calc(100vw - 75px);}@media(max-width:640px){app-history{ma
 @media(min-width:1051px){.split-box.history-open{grid-template-columns:var(--tree-size) minmax(0,1fr) 340px;}}
 @media(max-width:640px){.tree-splitter{display:none;}}
 
-.map-monitoring-tools{position:absolute;z-index:600;top:10px;left:56px;right:10px;display:flex;flex-wrap:wrap;align-items:start;gap:4px;pointer-events:none;}
+.map-monitoring-tools{position:absolute;z-index:600;top:10px;left:56px;right:54px;display:flex;flex-wrap:wrap;align-items:start;gap:4px;pointer-events:none;}
 .map-monitoring-tools>*{pointer-events:auto;}.native-map-tools{display:contents;}
 .map-monitoring-tools>button,.map-monitoring-tools .geozone-controls>summary{box-sizing:border-box;width:34px;height:34px;padding:0;display:grid;place-items:center;background:white;color:#455568;box-shadow:0 1px 4px #0004;border:1px solid #bfc5cb;border-radius:4px;cursor:pointer;}
 .map-monitoring-tools>button[aria-pressed=true],.map-monitoring-tools .geozone-controls[open]>summary{background:#5180ce;color:white;}

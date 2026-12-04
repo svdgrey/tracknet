@@ -1,3 +1,4 @@
+import { TileSources } from '../monitoring/tile-sources';
 import { geozoneColor, geozoneVisibleAtZoom } from '../geozones/geozone-style';
 import { Menu } from '@openng/optimus-ui/menu';
 import { MenuItem } from '@openng/optimus-ui/api';
@@ -25,8 +26,9 @@ interface Vehicle { id: number; name: string; licenseNo: string | null; latitude
 interface Geozone { id: number; name: string; shapes: string | null }
 interface Snapshot { vehicles: Vehicle[]; groups: { id: number; name: string }[]; memberships: { vehicleId: number; groupId: number }[]; geozones?: Geozone[] }
 
-@Component({ selector: 'app-monitoring', imports: [Menu, ButtonDirective, Checkbox, FormsModule, HistoryPanel, GeozoneHistoryPanel, SensorsPanel, TransportTree], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss', './monitoring-shell.scss'] })
+@Component({ selector: 'app-monitoring', imports: [TileSources, Menu, ButtonDirective, Checkbox, FormsModule, HistoryPanel, GeozoneHistoryPanel, SensorsPanel, TransportTree], templateUrl: './monitoring.html', styleUrls: ['../vehicles/vehicles.scss', './monitoring.scss', './monitoring-shell.scss'] })
 export class MonitoringPage {
+  readonly tileMap=signal<L.Map|null>(null);
   readonly tagSearch = inject(TagSearchService);
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -95,7 +97,6 @@ export class MonitoringPage {
   toggleZonesPanel():void{const open=!this.zonesOpen();this.historyOpen.set(false);this.zoneHistoryOpen.set(false);this.zonesOpen.set(open);}
   readonly loading = signal(false);
   readonly error = signal('');
-  readonly tileError = signal(false);
   readonly snapshot = signal<Snapshot>({ vehicles: [], groups: [], memberships: [] });
   readonly search = signal('');
   readonly selectedId = signal<number | null>(null);
@@ -161,15 +162,7 @@ export class MonitoringPage {
     this.map.on('zoomend',()=>this.paintGeozones(this.geozones(),this.showGeozones(),this.hiddenGeozones()));
     this.historyMap.set(this.map);
     this.resize = new ResizeObserver(() => { this.map?.invalidateSize({ pan: false }); this.markers.get(this.selectedId() ?? -1)?.getPopup()?.update(); }); this.resize.observe(this.canvas().nativeElement);
-    try {
-      const config = await firstValueFrom(this.http.get<{ tileUrl: string; attribution: string; attributionUrl: string }>('/api/monitoring/config').pipe(timeout(10000), takeUntilDestroyed(this.destroyRef)));
-      if (this.disposed) return;
-      if (config.tileUrl) {
-        const link = document.createElement('a'); link.textContent = config.attribution;
-        if (/^https?:\/\//.test(config.attributionUrl)) { link.href = config.attributionUrl; link.target = '_blank'; link.rel = 'noopener'; }
-        L.tileLayer(config.tileUrl, { maxZoom: 20, maxNativeZoom: 19, attribution: link.outerHTML }).on('tileerror', () => this.tileError.set(true)).addTo(this.map);
-      }
-    } catch { if (!this.disposed) this.tileError.set(true); }
+    this.tileMap.set(this.map);
     if (!this.disposed) await this.refresh();
   }
   private async authorizePrint():Promise<boolean> {

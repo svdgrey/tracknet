@@ -196,3 +196,5 @@ docker ps --filter ancestor=postgres:17 --format '{{.ID}} {{.Names}}'
 Aspire передаёт API `Connections:Collectors` (HTTP-адреса включённых коллекторов) и общий случайный `Connections:Key`. Для применения этой конфигурации после обновления нужен перезапуск AppHost. При отдельном развёртывании задайте API массив `Connections:Collectors` и одинаковый секрет `Connections:Key` у API и коллекторов через защищённую конфигурацию. Служебный `GET /internal/connections` требует заголовок `X-Collector-Key`; его не следует публиковать наружу, между хостами используйте защищённую сеть/HTTPS. При недоступности коллектора API не использует старый положительный статус. Без настроенных коллекторов все модули отображаются офлайн.
 
 Старый протокол Vitex/AskoIT перенесён в [отдельный коллектор](docs/vitex-legacy-collector.md): GPS v2/v3/v4, TCP 5029, `Collectors:VitexLegacy:Enabled`.
+
+Источники тайлов настраиваются на backend: [Map:Sources и общая панель карт](docs/map-sources.md). Основная карта помечается `Main: true`, остальные подключаются прозрачными слоями.

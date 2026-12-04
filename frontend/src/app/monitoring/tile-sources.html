@@ -1,0 +1,22 @@
+<button #trigger class="source-toggle" type="button" aria-label="Джерела карти" title="Джерела карти" [attr.aria-expanded]="open()" (click)="open.set(!open())"><i class="pi pi-clone" aria-hidden="true"></i></button>
+@if(open()){
+<section class="sources-panel" aria-label="Джерела карти" [style.width.px]="width()" (keydown.escape)="$event.stopPropagation();close()">
+  <div class="sources-resizer" role="separator" tabindex="0" aria-label="Ширина джерел карти" aria-orientation="vertical" aria-valuemin="220" [attr.aria-valuenow]="width()" (pointerdown)="start($event)" (pointermove)="move($event)" (pointerup)="end()" (pointercancel)="end()" (lostpointercapture)="end()" (keydown)="keyResize($event)"></div>
+  <header><h2>Джерела карти</h2><button type="button" aria-label="Закрити джерела карти" title="Закрити" (click)="close()">×</button></header>
+  <div class="sources-content">
+    @if(loading()){<p role="status">Завантаження…</p>}
+    @if(error()){<p role="alert">{{error()}}</p><button type="button" (click)="reload()">Повторити</button>}
+    @for(source of sources();track source.id){
+      <div class="source-row">
+        <label class="source-name"><input type="checkbox" [checked]="enabled(source)" (change)="toggle(source,$any($event.target).checked)"><span>{{source.name}}</span></label>
+        <small>{{!source.main?'Додатковий шар':'Основна карта'}}</small>
+        @if(!source.main && enabled(source)){
+          <label class="opacity"><span>Непрозорість: {{(opacity(source)*100).toFixed(0)}}%</span><input type="range" min="0" max="100" step="5" [attr.aria-label]="'Непрозорість '+source.name" [value]="opacity(source)*100" (input)="setOpacity(source,$any($event.target).value)"></label>
+        }
+        @if(failures().includes(source.id)){<small class="failure" role="status">Тайли джерела недоступні.</small>}
+      </div>
+    }@empty{ @if(!loading()&&!error()){<p>Джерел карти немає.</p>} }
+  </div>
+</section>
+}
+@if(!open() && (error() || failures().length)){<span class="source-warning" role="status">Не всі джерела карти доступні.</span>}

@@ -1,3 +1,4 @@
+import { TileSources } from '../monitoring/tile-sources';
 import { detachConvertedTracks, endpoints, roadSections, releaseEdge, gpsEdgePoints, nearestRoadPoint, Waypoint, GpsTrack, TrackPoint, MatchResult } from './route-parts';
 import { RouteHistoryDraft } from './route-history-draft';
 import { HistoryCalendar } from '../monitoring/history-calendar';
@@ -26,8 +27,9 @@ interface RoadResult { legs?:number[][][]; coordinates: number[][]; distance: nu
 interface RouteState {edge:number|null;name:string;points:Waypoint[];sources:GpsTrack[];finished:boolean;dirty:boolean;selected:number|null;showOriginal:boolean;showProcessed:boolean}
 interface AddressResult { name: string; lat: number; lng: number }
 
-@Component({ selector: 'app-saved-routes', imports: [TreeSelect, HistoryCalendar, FormsModule, Tree, PrimeTemplate, ButtonDirective, InputText, AppDialog], templateUrl: './saved-routes.html', styleUrls: ['../vehicles/vehicles.scss', '../geozones/geozones.scss', './saved-routes.scss'] })
+@Component({ selector: 'app-saved-routes', imports: [TileSources, TreeSelect, HistoryCalendar, FormsModule, Tree, PrimeTemplate, ButtonDirective, InputText, AppDialog], templateUrl: './saved-routes.html', styleUrls: ['../vehicles/vehicles.scss', '../geozones/geozones.scss', './saved-routes.scss'] })
 export class SavedRoutesPage {
+  readonly tileMap=signal<L.Map|null>(null);
   private readonly historyDraft=inject(RouteHistoryDraft);
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -383,7 +385,6 @@ export class SavedRoutesPage {
   readonly dirty = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
-  readonly tileError = signal(false);
   readonly road = signal<RoadResult | null>(null);
   readonly routing = signal(false);
   readonly routingError = signal('');
@@ -430,15 +431,7 @@ export class SavedRoutesPage {
       const p=e.latlng.wrap();this.placePoint(p.lat,p.lng,'',!!e.originalEvent.shiftKey);
     });
     this.resize = new ResizeObserver(() => this.map?.invalidateSize({ pan: false })); this.resize.observe(this.canvas().nativeElement);
-    try {
-      const config = await firstValueFrom(this.http.get<{ tileUrl: string; attribution: string; attributionUrl: string }>('/api/monitoring/config').pipe(timeout(10000), takeUntilDestroyed(this.destroyRef)));
-      if (this.disposed) return;
-      if (config.tileUrl) {
-        const link = document.createElement('a'); link.textContent = config.attribution;
-        if (/^https?:\/\//.test(config.attributionUrl)) { link.href = config.attributionUrl; link.target = '_blank'; link.rel = 'noopener'; }
-        L.tileLayer(config.tileUrl, { maxZoom: 19, attribution: link.outerHTML }).on('tileerror', () => this.tileError.set(true)).addTo(this.map);
-      }
-    } catch { this.tileError.set(true); }
+    this.tileMap.set(this.map);
     if (!this.disposed) {
       await this.refresh();
       const track=this.historyDraft.track;

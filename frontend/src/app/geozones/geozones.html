@@ -2,7 +2,6 @@
     @if (dirty()) { <span role="status">Є незбережені зміни</span> }
     @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
     @if (busy()) { <p role="status">Зачекайте…</p> }
-    @if (tileError()) { <p role="status">Підкладка карти недоступна.</p> }
     <div class="split-box" [style.--tree-width]="treeWidth()+'%'">
       <aside aria-label="Список геозон"><div class="zone-toolbar" role="toolbar" aria-label="Геозони">
           @if(canEdit()){<button pButton type="button" aria-label="Нова геозона" title="Нова геозона" [disabled]="busy()" (click)="openCreate()"><i class="pi pi-plus" aria-hidden="true"></i></button>}
@@ -32,7 +31,7 @@
           </div>}
           <small class="draw-hint">Зміни записуються кнопкою «Зберегти».</small>
         }
-        <div #map class="zone-map" role="region" aria-label="Карта геозон"></div>
+        <app-tile-sources [map]="tileMap()" /><div #map class="zone-map" role="region" aria-label="Карта геозон"></div>
       </div>
     </div>
   </section></div></div></div>

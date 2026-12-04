@@ -2,7 +2,6 @@
     @if(dirty()){<span role="status">Є незбережені зміни</span>}
     @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
     @if (busy()) { <p role="status">Зачекайте…</p> }
-    @if (tileError()) { <p role="status">Підкладка карти недоступна.</p> }
     <div class="split-box" [style.--tree-width]="treeWidth()+'%'">
       <aside aria-label="Список маршрутів">
         <div class="zone-toolbar" role="toolbar" aria-label="Маршрути">
@@ -111,7 +110,7 @@
               <button pButton aria-label="Зберегти маршрут" [disabled]="busy() || matching() || !dirty()" (click)="save()">Зберегти</button>
             </div>
           }
-          <div #map class="zone-map" role="region" aria-label="Карта маршрутів"></div>
+          <app-tile-sources [map]="tileMap()" /><div #map class="zone-map" role="region" aria-label="Карта маршрутів"></div>
         </div>
       </div>
     </div>

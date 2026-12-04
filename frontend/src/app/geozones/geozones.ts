@@ -1,3 +1,4 @@
+import { TileSources } from '../monitoring/tile-sources';
 import { FormsModule } from '@angular/forms';
 import { ColorPicker } from '@openng/optimus-ui/colorpicker';
 import { GeozoneVisibility, geozoneColor } from './geozone-style';
@@ -25,8 +26,9 @@ function loadGeoman():Promise<unknown>{
   (window as unknown as {L:unknown}).L ??= {...L};
   return geomanReady??=import('@geoman-io/leaflet-geoman-free');
 }
-@Component({ selector: 'app-geozones', imports: [PrimeTemplate, FormsModule, ColorPicker, Tree, ButtonDirective, InputText, AppDialog], templateUrl: './geozones.html', styleUrls: ['../vehicles/vehicles.scss', './geozones.scss'] })
+@Component({ selector: 'app-geozones', imports: [TileSources, PrimeTemplate, FormsModule, ColorPicker, Tree, ButtonDirective, InputText, AppDialog], templateUrl: './geozones.html', styleUrls: ['../vehicles/vehicles.scss', './geozones.scss'] })
 export class GeozonesPage {
+  readonly tileMap=signal<L.Map|null>(null);
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
   private readonly router = inject(Router);
@@ -117,7 +119,6 @@ export class GeozonesPage {
   readonly dirty = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
-  readonly tileError = signal(false);
   private map?: L.Map;
   private layer?: L.FeatureGroup;
   private resize?: ResizeObserver;
@@ -182,15 +183,7 @@ export class GeozonesPage {
     this.map.on('pm:drawstart',()=>this.drawing.set(true));
     this.map.on('pm:drawend',()=>this.drawing.set(false));
     this.resize = new ResizeObserver(() => this.map?.invalidateSize({ pan: false })); this.resize.observe(this.canvas().nativeElement);
-    try {
-      const config = await firstValueFrom(this.http.get<{ tileUrl: string; attribution: string; attributionUrl: string }>('/api/monitoring/config').pipe(timeout(10000), takeUntilDestroyed(this.destroyRef)));
-      if (this.disposed) return;
-      if (config.tileUrl) {
-        const link = document.createElement('a'); link.textContent = config.attribution;
-        if (/^https?:\/\//.test(config.attributionUrl)) { link.href = config.attributionUrl; link.target = '_blank'; link.rel = 'noopener'; }
-        L.tileLayer(config.tileUrl, { maxZoom: 19, attribution: link.outerHTML }).on('tileerror', () => this.tileError.set(true)).addTo(this.map);
-      }
-    } catch { this.tileError.set(true); }
+    this.tileMap.set(this.map);
     if (!this.disposed) await this.refresh();
   }
   private clear(): void { this.selectedContour.set(null);this.colorOpen.set(false); this.undoStack.set([]);this.redoStack.set([]); this.card.set(null); this.dirty.set(false); this.shapes.set({ type: 'FeatureCollection', features: [] }); this.cancelDrawing(); this.render(); }

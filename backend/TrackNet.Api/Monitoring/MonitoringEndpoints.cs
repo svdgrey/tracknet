@@ -171,10 +171,9 @@ public static class MonitoringEndpoints
                 return Results.Ok(result);
             } catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
         });
-        api.MapGet("/config", (IConfiguration configuration) => Results.Ok(new {
-            tileUrl = configuration["Map:TileUrl"] ?? "https://tile.openstreetmap.org/{z}/{x}/{y}.png",
-            attribution = configuration["Map:Attribution"] ?? "© OpenStreetMap contributors",
-            attributionUrl = configuration["Map:AttributionUrl"] ?? "https://www.openstreetmap.org/copyright"
-        }));
+        api.MapGet("/config", (IConfiguration configuration, HttpContext http) => {
+            http.Response.Headers.CacheControl = "no-store";
+            return Results.Ok(MapSources.Read(configuration));
+        });
     }
 }
