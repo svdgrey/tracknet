@@ -1,8 +1,7 @@
-<div class="layout-content" [class.users-list-page]="!editor">
+<div class="layout-content users-list-page">
     @if (error() && (!editor || !loaded())) { <div class="message" role="alert">{{ error() }}</div> }
     @if (!loaded() && !error()) { <p role="status">Завантаження…</p> }
     @if (loaded()) {
-      @if (!editor) {
         <div class="ui-g"><div class="ui-g-12"><section class="card card-w-title">
           <h1>Керування користувачами</h1>
           <div class="ui-tabview ui-widget ui-widget-content ui-corner-all ui-tabview-top">
@@ -30,7 +29,7 @@
             </div></div>
           </div>
         </section></div></div>
-      } @else {
+      @if (editor) {
         <p-dialog [header]="editor === 'user' ? (user.id ? 'Редагування користувача' : 'Новий користувач') : (group.id ? 'Редагування групи користувачів' : 'Нова група користувачів')" [visible]="true" (visibleChange)="closeEditor($event)" [modal]="true" [closable]="!busy()" [closeOnEscape]="!busy()" [draggable]="false" [resizable]="false" [dismissableMask]="false" [style]="{width:'min(920px, 96vw)'}" appendTo="body">
           <form (ngSubmit)="form.valid && save()" #form="ngForm" class="user-editor-form">
             <div class="wizard">

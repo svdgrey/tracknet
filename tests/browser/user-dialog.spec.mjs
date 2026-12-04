@@ -39,3 +39,10 @@ test('short user table fits its rows instead of filling the window',async({page}
  expect(await page.locator('.table-scroll').evaluate(e=>e.getBoundingClientRect().height)).toBeLessThan(150);
  await page.getByRole('tab',{name:'Групи користувачів'}).click();expect((await card.boundingBox()).height).toBeLessThan(350);
 });
+for(const path of ['/user/0','/user/2','/usergroup/0','/usergroup/2'])test(`table remains behind editor ${path}`,async({page})=>{
+ await setup(page);await page.goto(path);await expect(page.getByRole('dialog')).toBeVisible();
+ await expect(page.locator('.users-list-page p-table')).toBeVisible();
+ await expect(page.locator('p-table tbody tr')).toHaveCount(1);
+ await expect(page.locator('p-tab.active')).toHaveText(path.includes('usergroup')?'Групи користувачів':'Користувачі');
+ await page.getByRole('dialog').getByRole('button',{name:'Скасувати',exact:true}).click();await expect(page).toHaveURL(/\/users/);await expect(page.locator('p-table tbody tr')).toHaveCount(1);
+});

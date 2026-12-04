@@ -44,7 +44,7 @@ export class UsersPage {
   closeEditor(visible:boolean):void{if(!visible&&!this.busy())this.cancel();}
   readonly modules = [{ key: 'map', label: 'Мапа' }, { key: 'vehicles', label: 'Транспорт' }, { key: 'users', label: 'Користувачі' }] as const;
   readonly actions = ['view', 'edit', 'delete'] as const;
-  tab: 'users' | 'groups' = this.route.snapshot.queryParamMap.get('tab') === 'groups' ? 'groups' : 'users';
+  tab: 'users' | 'groups' = this.editor === 'group' || this.route.snapshot.queryParamMap.get('tab') === 'groups' ? 'groups' : 'users';
   selected: number | null = null;
   confirmDelete = false;
   user: User = { id: 0, username: '', firstname: '', lastname: '', email: '', enabled: true, groupId: null };
