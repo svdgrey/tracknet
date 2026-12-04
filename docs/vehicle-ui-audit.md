@@ -1,5 +1,10 @@
 # Сверка списка и редактора транспорта
 
+> Исторический план/аудит этапов переноса. Статусы ниже относятся к моменту исходной
+> проверки и не являются актуальным backlog. Состояние на 04.12.2026 и ограничения:
+> [контекст проекта](project-context.md), [текущий UI](current-ui.md).
+
+
 Источники старого frontend: `vehicle/vehicle-admin/vehicle-admin.component.html`,
 `vehicle/vehicles/vehicles.component.html/.ts`, `vehicle/vehicle-edit/vehicle-edit.component.html`,
 `vehicle/vehicle-groups/vehicle-groups.component.html`, `search/searchservice.ts`.

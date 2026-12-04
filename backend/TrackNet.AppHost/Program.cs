@@ -110,6 +110,18 @@ var legacy = legacyEnabled ? builder.AddDotnetProject("vitex-legacy", "../TrackN
     .WithEndpoint(port: legacyPort, targetPort: legacyPort, name: "tcp", scheme: "tcp", isProxied: false)
     .WithHttpHealthCheck("/health") : null;
 
+var gl200Enabled = builder.Configuration.GetValue<bool>("Collectors:Gl200:Enabled");
+var gl200Port = builder.Configuration.GetValue("Collectors:Gl200:Port", 5030);
+var gl200 = gl200Enabled ? builder.AddDotnetProject("gl200", "../TrackNet.Collectors.Gl200/TrackNet.Collectors.Gl200.csproj")
+    .WithEnvironment("Gps__LegacyTimeZone", builder.Configuration["Collectors:LegacyTimeZone"] ?? throw new InvalidOperationException("Set Collectors:LegacyTimeZone before enabling GPS ingestion."))
+    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue<bool>("Collectors:CreatePartitions").ToString())
+    .WithEnvironment("Receiver__Port", gl200Port.ToString())
+    .WithEnvironment("Receiver__Address", "127.0.0.1")
+    .WithEnvironment("ASPNETCORE_URLS", "http://localhost:5190")
+    .WithHttpEndpoint(port: 5190, targetPort: 5190, isProxied: false)
+    .WithEndpoint(port: gl200Port, targetPort: gl200Port, name: "tcp", scheme: "tcp", isProxied: false)
+    .WithHttpHealthCheck("/health") : null;
+
 // Runtime status is private to collectors; the API only reads authenticated snapshots.
 var connectionKey = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
 api.WithEnvironment("Connections__Key", connectionKey);
@@ -131,6 +143,12 @@ if (legacy != null)
     api.WithEnvironment($"Connections__Collectors__{connectionIndex++}", legacy.GetEndpoint("http"));
 }
 
+if (gl200 != null)
+{
+    gl200.WithEnvironment("Connections__Key", connectionKey);
+    api.WithEnvironment($"Connections__Collectors__{connectionIndex++}", gl200.GetEndpoint("http"));
+}
+
 // External is the default: never create, migrate or seed the legacy database.
 if (builder.Configuration.GetValue<bool>("Database:UseContainer"))
 {
@@ -140,6 +158,7 @@ if (builder.Configuration.GetValue<bool>("Database:UseContainer"))
     vitex?.WithReference(database).WaitFor(database);
     teltonika?.WithReference(database).WaitFor(database);
     legacy?.WithReference(database).WaitFor(database);
+    gl200?.WithReference(database).WaitFor(database);
 }
 else if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("tracknet")))
 {
@@ -148,8 +167,9 @@ else if (!string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("t
     vitex?.WithReference(database);
     teltonika?.WithReference(database);
     legacy?.WithReference(database);
+    gl200?.WithReference(database);
 }
-else if (vitexEnabled || teltonikaEnabled || legacyEnabled) throw new InvalidOperationException("GPS collectors require a configured database.");
+else if (vitexEnabled || teltonikaEnabled || legacyEnabled || gl200Enabled) throw new InvalidOperationException("GPS collectors require a configured database.");
 
 builder.AddJavaScriptApp("frontend", "../../frontend", "start")
     .WithNpm()

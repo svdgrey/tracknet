@@ -14,7 +14,7 @@ public sealed class TeltonikaSession(IGpsStore store, CollectorConnections? conn
         var identity = new byte[15]; await Read(stream, identity, ct);
         if (identity.Any(b => b is < (byte)'0' or > (byte)'9')) { await stream.WriteAsync(new byte[] { 0 }, ct); return; }
         var imei = Encoding.ASCII.GetString(identity);
-        var accepted = await store.Resolve(new GpsIdentity(IdentityKind.Imei, imei), ct); await stream.WriteAsync(new byte[] { accepted != null ? (byte)1 : (byte)0 }, ct);
+        var accepted = await store.Register(new GpsIdentity(IdentityKind.Imei, imei), new("Teltonika", null, null, Imei: imei), ct); await stream.WriteAsync(new byte[] { accepted != null ? (byte)1 : (byte)0 }, ct);
         if (accepted == null) return;
         using var presence = connections?.Connected(accepted.ModuleId);
         while (!ct.IsCancellationRequested)

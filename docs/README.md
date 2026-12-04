@@ -1,0 +1,84 @@
+# Документация TrackNet
+
+Для восстановления контекста сначала прочитать [project-context](project-context.md).
+Проверено 04.12.2026. Детальные документы создавались на разных этапах: пометки о
+ранних экранах/аудитах отделяют исторические записи от текущего поведения.
+
+Текущие договорённости по интерфейсу — [current-ui](current-ui.md),
+по итоговым Excel-файлам — [legacy-reports](legacy-reports.md).
+Числа тестов в старых документах описывают прошлые прогоны, не текущую проверку.
+
+## Начать здесь
+
+- [Контекст проекта для следующей сессии](project-context.md)
+- [Текущий интерфейс карт и управления](current-ui.md)
+- [План переноса TrackNet](migration.md)
+- [Сверка старого интерфейса — 2026-11-28](legacy-ui-audit.md)
+- [Сверка списка и редактора транспорта](vehicle-ui-audit.md)
+
+## Доступ и управление
+
+- [Вход и управление пользователями](authentication.md)
+- [Управление пользователями](user-management.md)
+- [Список транспорта и видимость](vehicle-visibility.md)
+- [Редактирование транспорта и групп](vehicle-editing.md)
+- [Управление GPS-модулями](gps-modules.md)
+- [Справочники транспорта](catalogs.md)
+- [Доступ к существующей PostgreSQL](database-access.md)
+
+## Мониторинг и карты
+
+- [Мониторинг: последние позиции](monitoring.md)
+- [Monitoring shell comparison](monitoring-shell.md)
+- [Дерево транспорта](transport-tree.md)
+- [Shared toolbar tag search](tag-search.md)
+- [Окно транспорта на карте](vehicle-window.md)
+- [«Спостерігати»](map-follow.md)
+- [Правая панель истории поездок](history-panel.md)
+- [История поездок](trip-history.md)
+- [История въезда и выезда из геозон](geozone-history.md)
+- [Поиск адреса на карте](map-address-search.md)
+- [Печать карты](map-print.md)
+- [Источники тайлов карты](map-sources.md)
+- [Управление геозонами](geozones.md)
+- [Сохранённые маршруты](saved-routes.md)
+- [Расчёт маршрутов через OSRM](osrm.md)
+- [Поиск адресов через Nominatim](nominatim.md)
+
+## Отчёты
+
+- [Совместимость отчётов со старым TrackNet](legacy-reports.md)
+- [Persistent report jobs](report-jobs.md)
+- [Перенесённые отчёты](report-coverage.md)
+- [Отчёты по поездкам и стоянкам](trip-reports.md)
+- [Отчёты по контрольным зонам](geozone-reports.md)
+- [Отчёты по стоянкам в геозонах](geozone-stop-reports.md)
+- [Отчёт по состоянию GPS-модулей](module-state-reports.md)
+
+## Приём и датчики
+
+- [Queclink GL200](gl200-collector.md)
+
+- [Teltonika: отдельный приёмник в Aspire](teltonika-collector.md)
+- [Приём GPS через Vitex Proto2](vitex-collector.md)
+- [Старый Vitex (AskoIT)](vitex-legacy-collector.md)
+- [Датчики Teltonika в мониторинге](teltonika-sensors.md)
+- [Калибровка топлива](fuel-calibration.md)
+- [График уровня топлива](fuel-history.md)
+- [Предполагаемые заправки и сливы](fuel-events.md)
+
+## UI-библиотека
+
+- [Optimus UI frontend](optimus-migration.md)
+
+## Практические источники
+
+- [Корневой README](../README.md): запуск и конфигурация.
+- `backend/TrackNet.AppHost/Program.cs`: фактическая оркестрация, порты и переменные.
+- `scripts/sql`: GPS IO, калибровка топлива, очередь отчётов, поля модуля и очистка старых позиций.
+- `tests/TrackNet.Api.Tests/Fixtures/README.md`: воспроизведение Java-эталона отчётов.
+- `libraries/vitex`: отдельная документация протокольных библиотек рядом с кодом.
+
+При изменениях обновлять профильный документ; при изменении архитектуры, ограничений
+или пользовательских договорённостей — также `project-context.md`. Не записывать секреты
+и не объявлять непроверенный production-сценарий работающим.

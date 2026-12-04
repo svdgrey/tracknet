@@ -1,5 +1,4 @@
 using System.Buffers.Binary;
-using System.Globalization;
 using TrackNet.Gps;
 
 namespace TrackNet.Collectors.VitexLegacy;
@@ -12,6 +11,8 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
         var timeout=120;var syncSeconds=0;var configured=false;var requests=0;byte sequence=0;
         var lastReceived=DateTimeOffset.UtcNow;var lastQuery=DateTimeOffset.MinValue;var lastSync=DateTimeOffset.UtcNow;
         Task<LegacyPacket>? pending=null;
+        uint? uid = null;
+        var waiting = new List<LegacyPacket>();
         try
         {
             while(!ct.IsCancellationRequested)
@@ -20,18 +21,45 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
                 if(await Task.WhenAny(pending,Task.Delay(TimeSpan.FromSeconds(1),lifetime.Token))==pending)
                 {
                     var packet=await pending;pending=null;
-                    var resolved=await store.Resolve(new(IdentityKind.SerialNumber,packet.Uid.ToString(CultureInfo.InvariantCulture)),ct);
-                    if(resolved==null || (device!=null && device.ModuleId!=resolved.ModuleId)) throw new InvalidDataException("Unknown, disabled or changed legacy device.");
-                    device=resolved;
-                    presence ??= connections.Connected(device.ModuleId);
-                    if(packet.Type==0x12) await store.Save(device,[packet.Position()],ct);
-                    if(packet.Type==0x0d) { (timeout,syncSeconds)=packet.Configuration();configured=true; }
+                    if (uid.HasValue && uid != packet.Uid) throw new InvalidDataException("Legacy UID changed during connection.");
+                    uid = packet.Uid;
+                    if (packet.Type == 0x0d)
+                    {
+                        var details = packet.DeviceDetails();
+                        var identity = details.Imei == null
+                            ? new GpsIdentity(IdentityKind.SerialNumber, details.SerialNumber!, details.Manufacturer, details.DeviceName)
+                            : new GpsIdentity(IdentityKind.Imei, details.Imei);
+                        if (device != null && device.Identity != identity) throw new InvalidDataException("Legacy identity changed during connection.");
+                        var resolved = await store.Register(identity, details, ct);
+                        if (resolved == null || (device != null && device.ModuleId != resolved.ModuleId))
+                            throw new InvalidDataException("Disabled, ambiguous or changed legacy device.");
+                        device = resolved;
+                        (timeout, syncSeconds) = packet.Configuration(); configured = true;
+                        if (waiting.Count > 0) await store.Save(device, waiting.Select(p => p.Position()).ToArray(), ct);
+                        foreach (var held in waiting)
+                            if (held.Number > 0x7f) await stream.WriteAsync(held.Ack(), ct);
+                        waiting.Clear();
+                        presence ??= connections.Connected(device.ModuleId);
+                    }
+                    else if (packet.Type == 0x12)
+                    {
+                        if (device == null)
+                        {
+                            if (waiting.Count >= 32) throw new InvalidDataException("Too many GPS packets before configuration.");
+                            waiting.Add(packet); // Request configuration below; never ACK unpersisted GPS.
+                        }
+                        else
+                        {
+                            if (await store.Resolve(device.Identity, ct) != device) throw new InvalidDataException("Device assignment changed.");
+                            await store.Save(device, [packet.Position()], ct);
+                        }
+                    }
                     lastReceived=DateTimeOffset.UtcNow;
-                    if(packet.Number>0x7f) await stream.WriteAsync(packet.Ack(),ct);
+                    if(packet.Number>0x7f && (packet.Type != 0x12 || device != null)) await stream.WriteAsync(packet.Ack(),ct);
                 }
                 var now=DateTimeOffset.UtcNow;
                 if((now-lastReceived).TotalSeconds>timeout) throw new IOException("Legacy device inactivity timeout.");
-                if(device==null) continue;
+                if(uid==null) continue;
                 if(!configured && (now-lastQuery).TotalSeconds>=30)
                 {
                     if(requests++>=4) throw new IOException("Legacy device configuration timeout.");

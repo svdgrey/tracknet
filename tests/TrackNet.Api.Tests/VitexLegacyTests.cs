@@ -36,6 +36,34 @@ public sealed class VitexLegacyTests
         var packet=LegacyPacket.Decode(LegacyPacket.Frame(1,0x0d,payload).AsSpan(3));
         Assert.Equal((180,60),packet.Configuration());
     }
+    public static byte[] ConfigurationFrame(ushort firmware = 0x250, string? imei = null)
+    {
+        var offset = firmware >= 0x253 ? 22 : 4;
+        var payload = new byte[4 + offset + 1 + 77];
+        BinaryPrimitives.WriteUInt32BigEndian(payload, 123);
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(4), 0x125);
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(6), firmware);
+        if (imei != null) Convert.FromHexString(imei + "F").CopyTo(payload, 8);
+        payload[4 + offset] = 6;
+        return LegacyPacket.Frame(1, 0x0d, payload);
+    }
+    [Theory]
+    [InlineData(0x250, null, "2.80")]
+    [InlineData(0x253, "123456789012345", "2.83")]
+    public void PassportMatchesOriginalHardwareFirmwareAndBcdLayout(ushort firmware, string? imei, string version)
+    {
+        var packet = LegacyPacket.Decode(ConfigurationFrame(firmware, imei).AsSpan(3));
+        Assert.Equal(new GpsDeviceDetails("Vitex", "Vitex Legacy (HW 0x0125)", version, "123", imei), packet.DeviceDetails());
+    }
+    [Fact]
+    public void InvalidPackedImeiIsRejectedBeforeRegistration()
+    {
+        var frame = ConfigurationFrame(0x253, "123456789012345");
+        var payload = frame.AsSpan(5, frame.Length - 7).ToArray();
+        payload[8] = 0xA1;
+        var invalid = LegacyPacket.Frame(1, 0x0d, payload);
+        Assert.Throws<InvalidDataException>(() => LegacyPacket.Decode(invalid.AsSpan(3)));
+    }
     private sealed class Store(bool fail=false,bool known=true) : IGpsStore
     {
         public List<GpsRecord> Records = new();
@@ -53,8 +81,9 @@ public sealed class VitexLegacyTests
         var registry=new CollectorConnections();var store=new Store(fail,known);
         var server=Task.Run(async()=>{using var socket=await listener.AcceptTcpClientAsync(deadline.Token);try{await new LegacySession(store,registry).Run(socket.GetStream(),deadline.Token);}catch(Exception ex)when(ex is IOException or InvalidDataException or InvalidOperationException){} });
         using var client=new TcpClient();await client.ConnectAsync(IPAddress.Loopback,((IPEndPoint)listener.LocalEndpoint).Port,deadline.Token);
+        await client.GetStream().WriteAsync(ConfigurationFrame(), deadline.Token);
         var frame=Convert.FromHexString((string)Vectors.Last()[0]);
-        foreach(var b in frame)await client.GetStream().WriteAsync(new byte[]{b},deadline.Token);
+        if (known) foreach(var b in frame)await client.GetStream().WriteAsync(new byte[]{b},deadline.Token);
         if(fail || !known)
         {
             var reply=new byte[1];Assert.Equal(0,await client.GetStream().ReadAsync(reply,deadline.Token));Assert.Empty(store.Records);

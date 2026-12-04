@@ -1,5 +1,10 @@
 # Monitoring shell comparison
 
+> Текущее размещение элементов и согласованные изменения интерфейса на 04.12.2026
+> описаны в [current-ui](current-ui.md). При расхождении с ранними описаниями экранов
+> ниже используйте этот документ и текущий компонент; правила API сверяйте с кодом.
+
+
 Reference: the user's original monitoring screenshot and `tracknet.old/frontend/src/app/app.component.html`, `app.component.ts`, and `app.topbar.component.ts`.
 
 The shared authenticated `Home` component now keeps a permanent slim navigation rail (75 CSS px; 48 px on small screens). Management and report menus open alongside the rail without changing its width. Links retain their permission checks. The topbar contains the white logo, transport search and initials/avatar account menu. A home/monitoring breadcrumb separates it from the content card.

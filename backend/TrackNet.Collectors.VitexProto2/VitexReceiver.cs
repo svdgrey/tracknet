@@ -14,7 +14,13 @@ public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connect
         var registered = await DeviceRegistration.AcceptAsync(connection, async (registration, packet, token) =>
         {
             // UID is the numeric serial number, formatted as in the original Vitex server (minimum 8 digits).
-            device = await store.Resolve(new(IdentityKind.SerialNumber, registration.Uid.ToString("D8", CultureInfo.InvariantCulture)), token);
+            var imeiBlocks = packet.Blocks.Where(b => b.Type == (byte)BlockType.Imei).ToArray();
+            if (imeiBlocks.Length > 1) throw new InvalidDataException("Duplicate IMEI blocks.");
+            var imei = imeiBlocks.Length == 0 ? null : Blocks.ReadDigits(imeiBlocks[0]);
+            var serial = registration.Uid.ToString("D8", CultureInfo.InvariantCulture);
+            var details = DeviceDetails(registration) with { SerialNumber = serial, Imei = imei };
+            var identity = imei == null ? new GpsIdentity(IdentityKind.SerialNumber, serial, details.Manufacturer, details.DeviceName) : new GpsIdentity(IdentityKind.Imei, imei);
+            device = await store.Register(identity, details, token);
             if (device == null) return AuthorizationResult.Denied;
             var errors = await Process(device, packet, registrationPacket: true, token);
             return errors.Length == 0 ? AuthorizationResult.Accepted : AuthorizationResult.AcceptedDataRejected;
@@ -27,6 +33,22 @@ public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connect
             var errors = await Process(device, packet, registrationPacket: false, token);
             return new(errors.Length == 0 ? [] : [Blocks.Errors(errors)]);
         }, ct);
+    }
+    public static GpsDeviceDetails DeviceDetails(Registration registration)
+    {
+        // Exact codes from the protocol table: do not mask communication bits (0x01 != 0x41).
+        var model = registration.DeviceModel switch
+        {
+            0x02 => "06.010", 0x03 => "06.011", 0x04 => "06.012-2", 0x05 => "06.012-4",
+            0x06 => "06.013", 0x07 => "06.014-2", 0x08 => "06.014-4", 0x09 => "06.014-1",
+            0x0A => "06.015", 0x0B => "06.016G", 0x0C => "06.017G", 0x21 => "02.021",
+            0x41 => "06.017E", 0x42 => "05.010", 0x43 => "05.011", 0x44 => "06.012-2E",
+            0x45 => "06.016E", 0xC0 => "05.38",
+            _ => $"Proto2 0x{registration.DeviceModel:X2}"
+        };
+        // The specification defines UInt16 values, not a major/minor or BCD encoding.
+        return new("Vitex", model + " (HW " + registration.HardwareVersion.ToString(CultureInfo.InvariantCulture) + ")",
+            registration.FirmwareVersion.ToString(CultureInfo.InvariantCulture));
     }
     public async Task<ErrorEntry[]> Process(GpsDevice device, Packet packet, bool registrationPacket, CancellationToken ct)
     {

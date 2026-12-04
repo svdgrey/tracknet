@@ -22,7 +22,7 @@ public sealed record LegacyPacket(byte Number, byte Type, uint Uid, byte[] Paylo
         {
             case 0: if(packet.Payload.Length!=1) throw new InvalidDataException("Invalid ACK."); break;
             case 0x12: _=packet.Position(); break;
-            case 0x0d: _=packet.Configuration(); break;
+            case 0x0d: _=packet.DeviceDetails(); break;
             default: throw new InvalidDataException("Unsupported legacy packet.");
         }
         return packet;
@@ -48,6 +48,26 @@ public sealed record LegacyPacket(byte Number, byte Type, uint Uid, byte[] Paylo
         var timeout=Math.Max(BinaryPrimitives.ReadUInt16BigEndian(p[5..]),BinaryPrimitives.ReadUInt16BigEndian(p[7..]))+60;
         var sync=version==3?0:BinaryPrimitives.ReadUInt16BigEndian(p[73..]);
         return (timeout,sync==0?0:Math.Max(30,(sync-1)*60));
+    }
+    public GpsDeviceDetails DeviceDetails()
+    {
+        _ = Configuration(); // Validate the complete config before reading passport fields.
+        var p = Payload.AsSpan();
+        var hardware = BinaryPrimitives.ReadUInt16BigEndian(p);
+        var firmware = BinaryPrimitives.ReadUInt16BigEndian(p[2..]);
+        string? imei = null;
+        if (firmware >= 0x253)
+        {
+            var digits = Convert.ToHexString(p.Slice(4, 8));
+            if (digits[^1] != 'F' || digits[..^1].Any(c => c is < '0' or > '9'))
+                throw new InvalidDataException("Invalid legacy IMEI.");
+            imei = digits[..^1];
+        }
+        // No model catalogue is present in this protocol; preserve the hardware code explicitly.
+        // Firmware formatting follows the original TrackerVersion.ToString (decimal bytes).
+        return new("Vitex", $"Vitex Legacy (HW 0x{hardware:X4})",
+            System.FormattableString.Invariant($"{firmware >> 8}.{firmware & 255:D2}"),
+            Uid.ToString(System.Globalization.CultureInfo.InvariantCulture), imei);
     }
     public GpsRecord Position()
     {

@@ -24,7 +24,7 @@ public sealed class VitexCollectorTests
     {
         await using var db = new TrackNetDbContext(new DbContextOptionsBuilder<TrackNetDbContext>().UseNpgsql(Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION")).Options);
         await using var source = NpgsqlDataSource.Create(Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION")!);
-        var uid=(uint)Random.Shared.Next(10000000,90000000); var module = new Module {SerialNo=uid.ToString("D8"),Imei="vitex-test-"+Guid.NewGuid().ToString("N")};
+        var uid=(uint)Random.Shared.Next(10000000,90000000); var module = new Module {Manufacturer="Vitex",DeviceName="02.021 (HW 1)",SerialNo=uid.ToString("D8"),Imei="vitex-test-"+Guid.NewGuid().ToString("N")};
         db.Add(module); await db.SaveChangesAsync(); var vehicle=new Vehicle {Name="vitex-ingestion-test-"+uid,ImageId=1,ModuleId=module.Id}; db.Add(vehicle); await db.SaveChangesAsync();
         using var stopping=new CancellationTokenSource(TimeSpan.FromSeconds(45));
         TcpListener? listener=null; Task? server=null; PacketConnection? client=null;

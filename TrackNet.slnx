@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/backend/">
+    <Project Path="backend/TrackNet.Collectors.Gl200/TrackNet.Collectors.Gl200.csproj" />
     <Project Path="backend/TrackNet.Collectors.VitexProto2/TrackNet.Collectors.VitexProto2.csproj" />
     <Project Path="backend/TrackNet.Gps/TrackNet.Gps.csproj" />
     <Project Path="backend/TrackNet.Collectors.Teltonika/TrackNet.Collectors.Teltonika.csproj" />

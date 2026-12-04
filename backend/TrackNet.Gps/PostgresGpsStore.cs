@@ -14,6 +14,58 @@ public sealed class PostgresGpsStore(NpgsqlDataSource source, TimeZoneInfo legac
         await using var connection = await source.OpenConnectionAsync(ct);
         return await Resolve(connection, null, identity, ct);
     }
+    public async Task<GpsDevice?> Register(GpsIdentity identity, GpsDeviceDetails details, CancellationToken ct)
+    {
+        ValidateIdentity(identity);
+        if (string.IsNullOrWhiteSpace(details.Manufacturer)) throw new InvalidDataException("Missing manufacturer.");
+        foreach (var value in new[] { details.Manufacturer, details.DeviceName, details.FirmwareVersion })
+            if (value != null && (string.IsNullOrWhiteSpace(value) || value.Length > 200 || value.Any(char.IsControl)))
+                throw new InvalidDataException("Invalid device details.");
+        await using var connection = await source.OpenConnectionAsync(ct);
+        await using var tx = await connection.BeginTransactionAsync(ct);
+        var serial = details.SerialNumber ?? (identity.Kind == IdentityKind.SerialNumber ? identity.Value : null);
+        var imei = details.Imei ?? (identity.Kind == IdentityKind.Imei ? identity.Value : null);
+        if ((serial != null && (string.IsNullOrWhiteSpace(serial) || serial.Length > 200 || serial.Any(char.IsControl)))
+            || (imei != null && (imei.Length != 15 || imei.Any(c => c is < '0' or > '9')))
+            || (identity.Kind == IdentityKind.SerialNumber && (serial == null || details.DeviceName == null || identity.Value != serial || identity.Manufacturer != details.Manufacturer || identity.DeviceName != details.DeviceName))
+            || (identity.Kind == IdentityKind.Imei && identity.Value != imei))
+            throw new InvalidDataException("Invalid registration identity.");
+        // Both keys participate: serialize first registrations even if a later packet adds an IMEI.
+        await using (var gate = Command(connection, tx, "SELECT pg_advisory_xact_lock(174829, 1)"))
+            await gate.ExecuteNonQueryAsync(ct);
+        var ids = new List<int>();
+        await using (var existing = Command(connection, tx, "SELECT id,imei FROM public.module WHERE (@serial<>'' AND @name<>'' AND manufacturer=@manufacturer AND device_name=@name AND serial_no=@serial) OR (@imei<>'' AND imei=@imei) FOR UPDATE",
+            ("manufacturer", details.Manufacturer), ("name", details.DeviceName ?? ""), ("serial", serial ?? ""), ("imei", imei ?? "")))
+        await using (var reader = await existing.ExecuteReaderAsync(ct))
+            while (await reader.ReadAsync(ct))
+            {
+                if (imei != null && !reader.IsDBNull(1) && reader.GetString(1).Length > 0 && reader.GetString(1) != imei) return null;
+                ids.Add(reader.GetInt32(0));
+            }
+        if (ids.Count > 1) return null; // Never merge conflicting IMEI and manufacturer/model/serial records.
+        if (ids.Count == 0)
+        {
+            await using var insert = Command(connection, tx, "INSERT INTO public.module (serial_no, imei, state, accept_data, manufacturer, device_name, version) VALUES (NULLIF(@serial,''), NULLIF(@imei,''), false, true, @manufacturer, NULLIF(@name,''), NULLIF(@version,''))",
+                ("serial", serial ?? ""), ("imei", imei ?? ""), ("manufacturer", details.Manufacturer), ("name", details.DeviceName ?? ""), ("version", details.FirmwareVersion ?? ""));
+            await insert.ExecuteNonQueryAsync(ct);
+        }
+        else
+        {
+            // Preserve disabled state; Resolve below rejects ambiguous assignments and rolls this transaction back.
+            await using var allowed = Command(connection, tx, "SELECT COALESCE((to_jsonb(m)->>'accept_data')::boolean,true) FROM public.module m WHERE id=@id", ("id", ids[0]));
+            if (!Equals(await allowed.ExecuteScalarAsync(ct), true)) return null;
+            await using var identify = Command(connection, tx, "UPDATE public.module SET manufacturer=@manufacturer, serial_no=COALESCE(NULLIF(@serial,''),serial_no), imei=COALESCE(NULLIF(@imei,''),imei) WHERE id=@id",
+                ("manufacturer", details.Manufacturer), ("serial", serial ?? ""), ("imei", imei ?? ""), ("id", ids[0]));
+            await identify.ExecuteNonQueryAsync(ct);
+        }
+        var device = await Resolve(connection, tx, identity, ct);
+        if (device is null) return null; // Disabled/ambiguous assignments stay denied, without changing the passport.
+        await using (var update = Command(connection, tx, "UPDATE public.module SET manufacturer=@manufacturer, device_name=CASE WHEN @preserveName THEN COALESCE(device_name,NULLIF(@name,'')) ELSE COALESCE(NULLIF(@name,''),device_name) END, version=COALESCE(NULLIF(@version,''),version) WHERE id=@id",
+            ("id", device.ModuleId), ("manufacturer", details.Manufacturer), ("name", details.DeviceName ?? ""), ("version", details.FirmwareVersion ?? ""), ("preserveName", details.PreserveKnownDeviceName)))
+            await update.ExecuteNonQueryAsync(ct);
+        await tx.CommitAsync(ct);
+        return device;
+    }
     private static NpgsqlCommand Command(NpgsqlConnection connection, NpgsqlTransaction? tx, string sql, params (string Name, object Value)[] args)
     {
         var command = new NpgsqlCommand(sql, connection, tx) { CommandTimeout = 30 };
@@ -22,7 +74,7 @@ public sealed class PostgresGpsStore(NpgsqlDataSource source, TimeZoneInfo legac
     }
     private static async Task<GpsDevice?> Resolve(NpgsqlConnection connection, NpgsqlTransaction? tx, GpsIdentity identity, CancellationToken ct)
     {
-        await using var command = Command(connection, tx, $"SELECT m.id, v.id FROM public.module m LEFT JOIN public.vehicle v ON v.module_id=m.id WHERE m.{Column(identity)}=@key AND COALESCE((to_jsonb(m)->>'accept_data')::boolean,true) AND NOT EXISTS(SELECT 1 FROM public.mobile other WHERE other.module_id=m.id AND other.tableoid<>'public.vehicle'::regclass) ORDER BY m.id,v.id LIMIT 2", ("key", identity.Value));
+        await using var command = Command(connection, tx, $"SELECT m.id, v.id FROM public.module m LEFT JOIN public.vehicle v ON v.module_id=m.id WHERE m.{Column(identity)}=@key AND (@manufacturer='' OR to_jsonb(m)->>'manufacturer'=@manufacturer) AND (@deviceName='' OR to_jsonb(m)->>'device_name'=@deviceName) AND COALESCE((to_jsonb(m)->>'accept_data')::boolean,true) AND NOT EXISTS(SELECT 1 FROM public.mobile other WHERE other.module_id=m.id AND other.tableoid<>'public.vehicle'::regclass) ORDER BY m.id,v.id LIMIT 2", ("key", identity.Value), ("manufacturer", identity.Kind == IdentityKind.SerialNumber ? identity.Manufacturer ?? "" : ""), ("deviceName", identity.Kind == IdentityKind.SerialNumber ? identity.DeviceName ?? "" : ""));
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) return null;
         var device = new GpsDevice(identity, reader.GetInt32(0), reader.IsDBNull(1) ? null : reader.GetInt32(1));
