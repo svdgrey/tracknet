@@ -1,13 +1,16 @@
 param(
     [Parameter(Mandatory)][string] $DatabaseContainer,
-    [Parameter(Mandatory)][string] $IdentityContainer
+    [Parameter(Mandatory)][string] $IdentityContainer,
+    [ValidatePattern('^[a-z][a-z0-9_]*$')][string] $Database = 'tracknet',
+    [string] $IdentityVolume = 'tracknet-identity-data',
+    [string] $DatabaseDataDirectory
 )
 $ErrorActionPreference = 'Stop'
 # Local restored backup only. No plaintext export files, logging of records or password updates in PostgreSQL.
-$database = docker inspect $DatabaseContainer | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not ($database[0].Mounts | Where-Object { $_.Name -like 'tracknet.apphost-*-postgres-data' })) { throw 'Not a TrackNet test database.' }
+$databaseInfo = docker inspect $DatabaseContainer | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or -not ($databaseInfo[0].Mounts | Where-Object { $_.Name -like 'tracknet.apphost-*-postgres-data' -or ($DatabaseDataDirectory -and $_.Type -eq 'bind' -and $_.Source -eq $DatabaseDataDirectory -and $_.Destination -eq '/var/lib/postgresql/data' -and $databaseInfo[0].Config.Labels.'tracknet.test') })) { throw 'Not a TrackNet test database.' }
 $identity = docker inspect $IdentityContainer | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not ($identity[0].Mounts | Where-Object { $_.Name -eq 'tracknet-identity-data' })) { throw 'Not the TrackNet local identity provider.' }
+if ($LASTEXITCODE -ne 0 -or -not ($identity[0].Mounts | Where-Object { $_.Name -eq $IdentityVolume })) { throw 'Not the TrackNet local identity provider.' }
 $adminPassword = ($identity[0].Config.Env | Where-Object { $_.StartsWith('KC_BOOTSTRAP_ADMIN_PASSWORD=') }).Substring('KC_BOOTSTRAP_ADMIN_PASSWORD='.Length)
 $base = 'http://localhost:18080'
 $stage = 'admin authentication'
@@ -28,7 +31,7 @@ try {
         )
     } | ConvertTo-Json -Depth 10
     Invoke-RestMethod "$base/admin/realms/tracknet/users/profile" -Method Put -Headers $headers -ContentType 'application/json' -Body ([Text.Encoding]::UTF8.GetBytes($userProfileJson)) | Out-Null
-    $rows = docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d tracknet -Atc "SELECT coalesce(json_agg(u),'[]'::json) FROM (SELECT id,username,password,firstname,lastname,enabled FROM public.principal ORDER BY id) u;"
+    $rows = docker exec $DatabaseContainer sh -c 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec "$@"' -- psql -X -w -U postgres -d $Database -Atc "SELECT coalesce(json_agg(u),'[]'::json) FROM (SELECT id,username,password,firstname,lastname,enabled FROM public.principal ORDER BY id) u;"
     if ($LASTEXITCODE -ne 0) { throw 'Cannot read restored users.' }
     $users = ($rows -join "`n") | ConvertFrom-Json
     $stage = 'user import'

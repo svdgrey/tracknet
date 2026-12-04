@@ -30,6 +30,14 @@ public sealed class OsrmTests
         Assert.Equal(30.52, result.Coordinates[0][0]); Assert.Equal("right", result.Steps[0].Modifier);
     }
     [Fact]
+    public async Task LegGeometryIsReturnedForSelectingIndividualEdges()
+    {
+        var body=Response.Replace("\"name\":\"Хрещатик\"", "\"geometry\":{\"coordinates\":[[30.52,50.45],[30.53,50.46]]},\"name\":\"Хрещатик\"");
+        var result=await Client(_=>new(HttpStatusCode.OK){Content=new StringContent(body)}).Calculate(Input,default);
+        Assert.NotNull(result.Legs);Assert.Single(result.Legs);Assert.Equal(2,result.Legs[0].Length);
+        Assert.Equal(result.Coordinates[0],result.Legs[0][0]);Assert.Equal(result.Coordinates[^1],result.Legs[0][^1]);
+    }
+    [Fact]
     public async Task InvalidInputsAndMissingConfigurationDoNotCallUpstream()
     {
         var client = Client(_ => throw new Exception("Must not call upstream"));

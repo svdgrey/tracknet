@@ -14,6 +14,31 @@ public sealed record ZoneHistoryResult(int PointCount, int InvalidPointCount, in
 
 public sealed class GeozoneHistoryReader(TrackNetDbContext db, VehicleReader visibility, PositionReader positions)
 {
+    public async Task<ZoneHistoryResult> ReadLegacyReport(int actor,int vehicle,string from,string to,HistoryZone[] zones,CancellationToken ct)
+    {
+        async Task Check(){if(!await visibility.VisibleVehicles(actor).AnyAsync(v=>v.Id==vehicle,ct))throw new ManagementException(404,"Транспорт не знайдено або він недоступний.");}
+        await Check();var range=HistoryReader.Range(from,to);
+        var page=await positions.ReadHistoryAsync(vehicle,range.From,range.Until,ct);
+        if(page.HasMore)throw new ManagementException(422,"Забагато GPS-позицій. Скоротіть період.");
+        var events=LegacyEvents(page.Points,zones,ct);await Check();
+        return new(page.Points.Count,0,0,zones.Length,[],events);
+    }
+    public static ZoneEvent[] LegacyEvents(IReadOnlyList<PositionPoint> points,HistoryZone[] zones,CancellationToken ct=default)
+    {
+        if((long)points.Count*zones.Length>5_000_000)throw new ManagementException(422,"Скоротіть період або кількість геозон.");
+        var geometry=new LegacyReportZones(zones);var events=new List<ZoneEvent>();
+        foreach(var zone in zones){bool? previous=null;DateTime? previousTime=null;
+            foreach(var point in points){
+                ct.ThrowIfCancellationRequested();
+                var inside=geometry.Contains(zone.Id,point.Latitude,point.Longitude);
+                if(previous.HasValue&&inside!=previous){
+                    if(events.Count>=20000)throw new ManagementException(422,"Забагато подій. Скоротіть період.");
+                    events.Add(new(zone.Id,zone.Name,inside?"enter":"exit",point.Time,previousTime,point.Latitude??decimal.MinValue,point.Longitude??decimal.MinValue));
+                }
+                previous=inside;previousTime=point.Time;
+            }
+        }return events.ToArray();
+    }
     public Task<ZoneHistoryResult> Read(int actor, int vehicle, string from, string to, int? zoneId, CancellationToken ct) =>
         ReadSelected(actor, vehicle, from, to, zoneId.HasValue ? [zoneId.Value] : null, ct);
     public async Task<ZoneHistoryResult> ReadSelected(int actor, int vehicle, string from, string to, int[]? zoneIds, CancellationToken ct)

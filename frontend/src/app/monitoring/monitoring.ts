@@ -34,6 +34,7 @@ export class MonitoringPage {
   private readonly destroyRef = inject(DestroyRef);
   private readonly canvas = viewChild.required<ElementRef<HTMLDivElement>>('map');
   private readonly transportTree = viewChild(TransportTree);
+  private readonly mapTools=viewChild.required<ElementRef<HTMLDivElement>>('mapTools');
 
   closeActions(event:Event):void {if((event.target as HTMLElement).closest('button'))(event.currentTarget as HTMLElement).closest('details')?.removeAttribute('open');}
   private readonly treeWidthStorageKey = 'tracknet.monitoring.treeWidth';
@@ -65,6 +66,33 @@ export class MonitoringPage {
     if(!delta&&event.key!=='Home'&&event.key!=='End')return;
     event.preventDefault();this.treeWidth.set(event.key==='Home'?10:event.key==='End'?60:Math.max(10,Math.min(60,this.treeWidth()+delta)));this.saveTreeWidth();
   }
+  private readonly zonesWidthStorageKey = 'tracknet.monitoring.zonesWidth';
+  readonly zonesWidth = signal(this.restoreZonesWidth());
+  private restoreZonesWidth():number {
+    try {
+      const stored=localStorage.getItem(this.zonesWidthStorageKey);
+      const width=stored===null?NaN:Number(stored);
+      return Number.isFinite(width)&&width>=300?width:430;
+    } catch {return 430;}
+  }
+  private saveZonesWidth():void {
+    try {localStorage.setItem(this.zonesWidthStorageKey,String(this.zonesWidth()));} catch { /* Resizing works even when storage is unavailable. */ }
+  }
+  private zonesResizeStart?:{x:number;width:number;target:HTMLElement};
+  zonesResize(event:PointerEvent):void {
+    if(event.button!==0)return;event.preventDefault();
+    const target=event.currentTarget as HTMLElement;target.setPointerCapture(event.pointerId);
+    this.zonesResizeStart={x:event.clientX,width:Math.min(this.zonesWidth(),innerWidth),target};
+  }
+  zonesResizeMove(event:PointerEvent):void {if(this.zonesResizeStart)this.setZonesWidth(this.zonesResizeStart.width+this.zonesResizeStart.x-event.clientX);}
+  zonesResizeEnd():void {if(this.zonesResizeStart)this.saveZonesWidth();this.zonesResizeStart=undefined;}
+  zonesResizeKey(event:KeyboardEvent):void {
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();
+    this.setZonesWidth(event.key==='Home'?300:event.key==='End'?innerWidth:this.zonesWidth()+(event.key==='ArrowLeft'?20:-20));this.saveZonesWidth();
+  }
+  private setZonesWidth(width:number):void {this.zonesWidth.set(Math.max(Math.min(300,innerWidth),Math.min(innerWidth,width)));}
+  readonly zonesOpen=signal(false);
+  toggleZonesPanel():void{const open=!this.zonesOpen();this.historyOpen.set(false);this.zoneHistoryOpen.set(false);this.zonesOpen.set(open);}
   readonly loading = signal(false);
   readonly error = signal('');
   readonly tileError = signal(false);
@@ -101,6 +129,7 @@ export class MonitoringPage {
   private disposed = false;
   private fitted = false;
   constructor() {
+    effect(()=>{if(this.historyOpen()||this.zoneHistoryOpen())this.zonesOpen.set(false);});
     effect(() => { const id=this.selectedId(); if(id !== null && !this.filtered().some(v => v.id === id)) this.selectedId.set(null); });
     effect(() => { const rows = this.located(); this.paint(rows); });
     effect(() => {
@@ -166,6 +195,7 @@ export class MonitoringPage {
       }).addTo(this.map);
       if(this.map && !this.ruler) this.ruler=new RulerControl().addTo(this.map);
       if(this.map && !this.mapPrint) this.mapPrint=new MapPrintControl(()=>this.authorizePrint(),message=>this.error.set(message)).addTo(this.map);
+      for(const control of [this.addressSearch,this.ruler,this.mapPrint]){const element=control?.getContainer();if(element&&element.parentElement!==this.mapTools().nativeElement)this.mapTools().nativeElement.append(element);}
       this.hiddenGeozones.update(hidden => new Set([...hidden].filter(id => value.geozones?.some(g => g.id === id))));
       if (!value.vehicles.some(v => v.id === this.selectedId())) this.selectedId.set(null);
     } catch (error) {
@@ -206,8 +236,8 @@ export class MonitoringPage {
     if(!this.vehicleMenu())return;
     this.vehicleMenu.set(null);if(restoreFocus)this.menuTrigger?.focus({preventScroll:true});
   }
-  async vehicleMenuAction(action:'show'|'follow'|'history'):Promise<void> {
-    const id=this.vehicleMenu()?.id,vehicle=this.filtered().find(v=>v.id===id);
+  async vehicleMenuAction(action:'show'|'follow'|'history',selectedId?:number):Promise<void> {
+    const id=selectedId??this.vehicleMenu()?.id,vehicle=this.filtered().find(v=>v.id===id);
     this.closeVehicleMenu(true);
     if(!vehicle)return;
     if(action==='follow') {
@@ -223,6 +253,11 @@ export class MonitoringPage {
     if(action==='show') {if(this.hasPosition(vehicle))this.map?.setView([vehicle.latitude!,vehicle.longitude!],20,{animate:false});return;}
     this.select(vehicle);
     if(action==='history'){this.zoneHistoryOpen.set(false);this.historyOpen.set(true);}
+  }
+  async vehicleToolbarAction(action:'show'|'follow'|'history'):Promise<void>{
+    const id=this.selectedId();if(id===null||this.loading())return;
+    if(action==='follow'&&this.followingId()===id){this.stopFollowing();return;}
+    await this.vehicleMenuAction(action,id);
   }
   select(v: Vehicle): void {
     this.transportTree()?.folderSelection.set(null);

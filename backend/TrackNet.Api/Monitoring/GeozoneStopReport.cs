@@ -45,81 +45,23 @@ public sealed class GeozoneStopReport(TrackNetDbContext db, PositionReader posit
         return new(from,to,zones.Select(z => new ReportZone(z.Id,z.Name)).ToArray(),rows.OrderBy(r => r.Begin).ThenBy(r => r.Zone.Id).ThenBy(r => r.Vehicle.Id).ToArray(),totals,quality.ToArray(),skipped.Order().ToArray());
     }
     private static ManagementException TooLarge() => new(422,"Звіт завеликий. Скоротіть період або кількість транспорту / геозон.");
-    public static ZoneStopAnalysis Analyze(ReportVehicle vehicle, IReadOnlyList<PositionPoint> points, IReadOnlyList<HistoryZone> zones, CancellationToken ct = default)
+    public static ZoneStopAnalysis Analyze(ReportVehicle vehicle,IReadOnlyList<PositionPoint> points,IReadOnlyList<HistoryZone> zones,CancellationToken ct=default)
     {
-        if ((long)points.Count * zones.Count > 5_000_000) throw TooLarge();
-        // All equal-time samples are ambiguous, including the first: do not choose an arbitrary location.
-        var duplicates = points.GroupBy(p => p.Time).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
-        var data = HistoryReader.Analyze(points.Select(p => duplicates.Contains(p.Time) ? p with { Latitude = null } : p).ToArray());
-        var rows = new List<ZoneStopRow>(); var skipped = new List<int>();
-        foreach (var zone in zones)
-        {
-            ct.ThrowIfCancellationRequested(); IPreparedGeometry[] areas;
-            try { areas = GeozoneGeometry.Parse(zone.Shapes).Select(PreparedGeometryFactory.Prepare).ToArray(); }
-            catch (ManagementException) { skipped.Add(zone.Id); continue; }
-            if (areas.Length == 0) { skipped.Add(zone.Id); continue; }
-            foreach (var track in data.Tracks)
-            {
-                var inside = new bool[track.Length];
-                for (var i = 0; i < track.Length; i++) { ct.ThrowIfCancellationRequested(); var p = track[i]; inside[i] = areas.Any(a => a.Covers(new Point((double)p.Longitude,(double)p.Latitude))); }
-                var index = 0;
-                while (index < track.Length)
-                {
-                    if (!inside[index] || track[index].Speed > 4) { index++; continue; }
-                    var start = index;
-                    while (index + 1 < track.Length && inside[index + 1] && track[index + 1].Speed <= 4) index++;
-                    var observedEnd = index + 1 < track.Length && inside[index + 1] && track[index + 1].Speed > 4;
-                    var end = observedEnd ? index + 1 : index;
-                    var seconds = (long)(track[end].Time-track[start].Time).TotalSeconds;
-                    if (seconds > 300)
-                    {
-                        if (rows.Count >= 20000) throw TooLarge();
-                        rows.Add(new(vehicle,new(zone.Id,zone.Name),track[start].Time,track[end].Time,seconds,track[start].Latitude,track[start].Longitude,
-                            start == 0 || track[start-1].Speed <= 4 || !inside[start-1],!observedEnd));
-                    }
-                    index++;
-                }
-            }
+        ct.ThrowIfCancellationRequested();
+        if((long)points.Count*zones.Count>5_000_000)throw TooLarge();
+        var geometry=new LegacyReportZones(zones);var stops=LegacyStopReport.Analyze(vehicle,points).Rows;var rows=new List<ZoneStopRow>();
+        foreach(var zone in zones)foreach(var stop in stops){
+            ct.ThrowIfCancellationRequested();
+            if(!geometry.Contains(zone.Id,stop.Latitude,stop.Longitude))continue;
+            if(rows.Count>=20000)throw TooLarge();
+            rows.Add(new(vehicle,new(zone.Id,zone.Name),stop.Begin,stop.End,stop.DurationSeconds,stop.Latitude,stop.Longitude,false,false));
         }
-        return new(rows.ToArray(),new(vehicle,data.PointCount,data.InvalidPointCount,data.GapCount),skipped.ToArray());
+        return new(rows.ToArray(),new(vehicle,points.Count,0,0),[]);
     }
     public static string Bounds(ZoneStopRow row) => row.OpenStart && row.OpenEnd ? "Початок і кінець невідомі" : row.OpenStart ? "Початок невідомий" : row.OpenEnd ? "Кінець невідомий" : "За GPS-точками";
     public static byte[] Excel(ZoneStopReportData report, CancellationToken ct = default)
     {
-        using var book = new XLWorkbook(); var sheet = book.AddWorksheet("Стоянки в геозонах"); Setup(sheet,10,report);
-        string[] headers = ["Геозона","Транспорт","Держ. номер","Марка / тип","Автоколона","Початок (GPS)","Кінець (GPS)","Тривалість","Координати початку","Межі спостереження"];
-        for (var c=0;c<headers.Length;c++) sheet.Cell(6,c+1).Value=headers[c];
-        var row=7;
-        foreach(var item in report.Rows)
-        {
-            ct.ThrowIfCancellationRequested(); var v=item.Vehicle;
-            sheet.Cell(row,1).Value=item.Zone.Name; sheet.Cell(row,2).Value=v.Name; sheet.Cell(row,3).Value=v.LicenseNo ?? "";
-            sheet.Cell(row,4).Value=string.Join(" / ",new[]{v.Brand,v.Type}.Where(s=>!string.IsNullOrEmpty(s))); sheet.Cell(row,5).Value=v.Motorcade ?? "";
-            GeozoneReport.SetTime(sheet.Cell(row,6),item.Begin); GeozoneReport.SetTime(sheet.Cell(row,7),item.End);
-            Duration(sheet.Cell(row,8),item.DurationSeconds); sheet.Cell(row,9).Value=FormattableString.Invariant($"{item.Latitude}, {item.Longitude}"); sheet.Cell(row,10).Value=Bounds(item); row++;
-        }
-        GeozoneReport.Finish(sheet,10,row-1);
-        var summary=book.AddWorksheet("Підсумки"); Setup(summary,5,report);
-        string[] titles=["Геозона","Транспорт","Держ. номер","Стоянки","Тривалість"];
-        for(var c=0;c<titles.Length;c++) summary.Cell(6,c+1).Value=titles[c];
-        row=7;
-        foreach(var t in report.Totals)
-        {
-            ct.ThrowIfCancellationRequested(); summary.Cell(row,1).Value=t.Zone.Name; summary.Cell(row,2).Value=t.Vehicle.Name; summary.Cell(row,3).Value=t.Vehicle.LicenseNo ?? "";
-            summary.Cell(row,4).Value=t.Stops; Duration(summary.Cell(row,5),t.DurationSeconds); row++;
-        }
-        GeozoneReport.Finish(summary,5,row-1);
-        if (report.Totals.Length>0) {
-            summary.Cell(row,1).Value="Сума по зонах"; summary.Cell(row,4).Value=report.Totals.Sum(t=>t.Stops); Duration(summary.Cell(row,5),report.Totals.Sum(t=>t.DurationSeconds));
-            summary.Row(row).Style.Font.Bold=true; summary.PageSetup.PrintAreas.Clear(); summary.PageSetup.PrintAreas.Add(1,1,row,5);
-        }
-        var quality=book.AddWorksheet("Якість GPS"); Setup(quality,5,report);
-        string[] qualityHeaders=["Транспорт","Держ. номер","GPS-позиції","Некоректні позиції","Розриви GPS"];
-        for(var c=0;c<qualityHeaders.Length;c++) quality.Cell(6,c+1).Value=qualityHeaders[c];
-        row=7;
-        foreach(var q in report.Quality) { ct.ThrowIfCancellationRequested(); quality.Cell(row,1).Value=q.Vehicle.Name; quality.Cell(row,2).Value=q.Vehicle.LicenseNo ?? ""; quality.Cell(row,3).Value=q.Points; quality.Cell(row,4).Value=q.InvalidPoints; quality.Cell(row,5).Value=q.Gaps; row++; }
-        GeozoneReport.Finish(quality,5,row-1);
-        using var stream=new MemoryStream(); ct.ThrowIfCancellationRequested(); book.SaveAs(stream); ct.ThrowIfCancellationRequested(); return stream.ToArray();
+        return LegacyReportExports.ZoneStops(report,ct);
     }
     private static void Duration(IXLCell cell,long seconds) { cell.Value=seconds/86400d; cell.Style.NumberFormat.Format="[h]:mm:ss"; }
     private static void Setup(IXLWorksheet sheet,int columns,ZoneStopReportData report)

@@ -11,9 +11,35 @@ import * as L from 'leaflet/dist/leaflet-src.esm.js';
 
 interface ZoneEvent { zoneId: number; zoneName: string; kind: 'enter' | 'exit' | 'observedInside'; time: string; previousTime: string | null; latitude: number; longitude: number }
 interface Result { pointCount: number; invalidPointCount: number; gapCount: number; zoneCount: number; skippedZoneIds: number[]; events: ZoneEvent[] }
-@Component({ imports:[ButtonDirective, Select, TabsModule, DateInput, FormsModule], selector: 'app-geozone-history', templateUrl: './geozone-history.html', styleUrl: './geozone-history.scss' })
+@Component({ imports:[ButtonDirective, Select, TabsModule, DateInput, FormsModule], selector: 'app-geozone-history', templateUrl: './geozone-history.html', styleUrl: './geozone-history.scss',host:{'[style.width.px]':'width()'} })
 export class GeozoneHistoryPanel {
   selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:'',label:'Усі геозони'},...rows.map((zone:any)=>({value:zone.id,label:String(zone.name || '[Без назви]')}))];}
+
+  private readonly widthStorageKey = 'tracknet.monitoring.geozoneHistoryWidth';
+  readonly width = signal(this.restoreWidth());
+  private restoreWidth():number {
+    try {
+      const stored=localStorage.getItem(this.widthStorageKey);
+      const width=stored===null?NaN:Number(stored);
+      return Number.isFinite(width)&&width>=300?width:430;
+    } catch {return 430;}
+  }
+  private saveWidth():void {
+    try {localStorage.setItem(this.widthStorageKey,String(this.width()));} catch { /* Resizing works even when storage is unavailable. */ }
+  }
+  private resizeStart?:{x:number;width:number;target:HTMLElement};
+  resize(event:PointerEvent):void {
+    if(event.button!==0)return;event.preventDefault();
+    const target=event.currentTarget as HTMLElement;target.setPointerCapture(event.pointerId);
+    this.resizeStart={x:event.clientX,width:Math.min(this.width(),innerWidth),target};
+  }
+  resizeMove(event:PointerEvent):void {if(this.resizeStart)this.setWidth(this.resizeStart.width+this.resizeStart.x-event.clientX);}
+  resizeEnd():void {if(this.resizeStart)this.saveWidth();this.resizeStart=undefined;}
+  resizeKey(event:KeyboardEvent):void {
+    if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;event.preventDefault();
+    this.setWidth(event.key==='Home'?300:event.key==='End'?innerWidth:this.width()+(event.key==='ArrowLeft'?20:-20));this.saveWidth();
+  }
+  private setWidth(width:number):void {this.width.set(Math.max(Math.min(300,innerWidth),Math.min(innerWidth,width)));}
 
   readonly map = input.required<L.Map>();
   readonly vehicle = input.required<{ id: number; name: string; latestPosTime: string | null }>();

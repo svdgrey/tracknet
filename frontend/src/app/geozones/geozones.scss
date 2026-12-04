@@ -25,9 +25,9 @@ small { color: #757575; font-size: 11px; padding: 6px; }
 @media(max-width:640px){.tree-splitter{display:none;}}
 .map-area{position:relative;}
 
-.contour-color{position:absolute;left:52px;top:82px;z-index:600;}.contour-color>button{padding:6px;background:white;border:2px solid #bbb;}.color-swatch{display:block;width:22px;height:22px;border:1px solid #555;}.color-popup{background:white;padding:10px;box-shadow:0 2px 8px #0004;max-width:240px;}.color-popup button{margin:5px 4px 0 0;}.color-popup input{max-width:100%;}
+.contour-color{position:absolute;left:56px;top:54px;z-index:600;}.contour-color>button{padding:6px;background:white;border:2px solid #bbb;}.color-swatch{display:block;width:22px;height:22px;border:1px solid #555;}.color-popup{background:white;padding:10px;box-shadow:0 2px 8px #0004;max-width:240px;}.color-popup button{margin:5px 4px 0 0;}.color-popup input{max-width:100%;}
 
-.edit-actions{position:absolute;right:10px;top:10px;z-index:550;display:flex;flex-direction:column;gap:1px;padding:3px;background:#fff;box-shadow:0 1px 5px #0005;border-radius:4px;}
+.edit-actions{position:absolute;right:10px;top:10px;z-index:550;display:flex;flex-direction:column;gap:5px;}
 .edit-actions button{width:100%;justify-content:center;margin:0;}
 
 .zone-toolbar{flex-shrink:0;gap:4px;padding:4px;border-bottom:1px solid #ddd;}

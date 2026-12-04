@@ -23,18 +23,18 @@ export class AddressSearchControl extends L.Control {
     this.currentMap=map;this.root=L.DomUtil.create('div','leaflet-control-layers tracknet-address-search');
     L.DomEvent.disableClickPropagation(this.root);L.DomEvent.disableScrollPropagation(this.root);
     this.collapsed=L.DomUtil.create('div','searchbox-collapsed');this.expanded=L.DomUtil.create('div','searchbox');
-    for(const parent of [this.collapsed,this.expanded]) {
+    for(const parent of [this.collapsed]) {
       const box=L.DomUtil.create('div','searchbox-menu-container',parent);
       const button=L.DomUtil.create('button','searchbox-menubutton',box);button.type='button';button.setAttribute('aria-label',parent===this.collapsed?'Пошук адреси на карті':'Згорнути пошук адреси');button.title=button.getAttribute('aria-label')!;
       button.onclick=()=>this.toggle();
     }
-    const inputBox=L.DomUtil.create('div','',this.expanded);this.input=L.DomUtil.create('input','',inputBox);this.input.id='searchboxinput';this.input.type='text';this.input.maxLength=200;this.input.setAttribute('aria-label','Адреса на карті');this.input.autocomplete='off';
+    const inputBox=L.DomUtil.create('div','',this.expanded);const label=L.DomUtil.create('label','',inputBox);label.htmlFor='searchboxinput';label.textContent='Адреса';this.input=L.DomUtil.create('input','',inputBox);this.input.id='searchboxinput';this.input.type='text';this.input.maxLength=200;this.input.setAttribute('aria-label','Адреса на карті');this.input.autocomplete='off';this.input.placeholder='Вулиця, номер будинку, місто';
     this.input.oninput=()=>{this.cancel();this.hideList();this.timer=setTimeout(()=>this.search(),300);};
     this.input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();this.search();}};
     const searchBox=L.DomUtil.create('div','searchbox-searchbutton-container',this.expanded);
-    const search=L.DomUtil.create('button','searchbox-searchbutton',searchBox);search.type='button';search.setAttribute('aria-label','Знайти адресу');search.onclick=()=>this.search();
+    const search=L.DomUtil.create('button','searchbox-searchbutton',searchBox);search.type='button';search.setAttribute('aria-label','Знайти адресу');search.textContent='Знайти адресу';search.onclick=()=>this.search();
     this.list=L.DomUtil.create('div','searchbox-address-list');this.hideList();this.root.append(this.collapsed);
-    this.resize=new ResizeObserver(()=>this.root?.style.setProperty('--address-search-width',`${Math.min(360,map.getContainer().clientWidth-20)}px`));this.resize.observe(map.getContainer());
+    this.resize=new ResizeObserver(()=>this.root?.style.setProperty('--address-search-width',`${Math.min(360,Math.max(160,map.getContainer().clientWidth-76))}px`));this.resize.observe(map.getContainer());
     document.addEventListener('keydown',this.key);
     return this.root;
   }
@@ -50,7 +50,8 @@ export class AddressSearchControl extends L.Control {
   private toggle():void {
     this.cancel();this.hideList();this.open=!this.open;
     if(!this.root || !this.expanded || !this.collapsed || !this.list)return;
-    this.root.replaceChildren(...(this.open?[this.expanded,this.list]:[this.collapsed]));
+    this.root.replaceChildren(...(this.open?[this.collapsed,this.expanded,this.list]:[this.collapsed]));
+    const toggle=this.collapsed.querySelector('button')!;toggle.setAttribute('aria-pressed',String(this.open));toggle.setAttribute('aria-label',this.open?'Згорнути пошук адреси':'Пошук адреси на карті');toggle.title=toggle.getAttribute('aria-label')!;
     if(this.open)this.input?.focus();else{this.polygon?.remove();this.polygon=undefined;}
   }
   private message(message:string,error=false):void {

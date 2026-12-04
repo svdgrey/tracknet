@@ -31,27 +31,12 @@ public sealed class TripSummaryTests
     [Fact]
     public void SummaryRetainsVehiclesWithoutTripsAndExportsTypedCells()
     {
-        var vehicle = new ReportVehicle(1, "=name", "00123", null, null, "A", "08:00-08:00+1", "B");
-        var empty = TripSummary.Analyze(vehicle, HistoryReader.Analyze([]), Day, Day.AddDays(1));
-        Assert.Null(empty.Begin); Assert.Null(empty.End); Assert.Equal(0, empty.DistanceMeters);
-        PositionPoint P(int seconds) => new(Day.AddSeconds(seconds), 1, 0, 0, 0, 20, 0, 5, 100);
-        var data = HistoryReader.Analyze([P(0), P(60), P(120)]);
-        var row = TripSummary.Analyze(vehicle, data, Day, Day.AddDays(1));
-        Assert.Equal(Day, row.Begin); Assert.Equal(Day.AddMinutes(2), row.End); Assert.Equal(200, row.DistanceMeters); Assert.Equal("0, 0", row.BeginLocation);
-        foreach (var view in new[] { "daily", "summary", "stops" })
-        {
-            var report = new TripReportData("2001-12-15", "2001-12-15", [], [new(vehicle, 1, 0, 120, 0, 200, 3, 0, 0)], view, [row, empty]);
-            var bytes = TripReport.Excel(report);
-            using var document = SpreadsheetDocument.Open(new MemoryStream(bytes), false);
-            Assert.Empty(new OpenXmlValidator().Validate(document));
-            using var book = new XLWorkbook(new MemoryStream(bytes));
-            Assert.False(book.Worksheets.Contains("Поїздки"));
-            if (view == "stops") { Assert.True(book.Worksheets.Contains("Стоянки")); continue; }
-            var sheet = book.Worksheet("Зведення");
-            Assert.Equal("=name", sheet.Cell(7, 1).GetString()); Assert.False(sheet.Cell(7, 1).HasFormula);
-            Assert.Equal("00123", sheet.Cell(7, 2).GetString()); Assert.Equal(Day, sheet.Cell(7, 7).GetDateTime());
-            Assert.Equal(.2, sheet.Cell(7, 11).GetDouble()); Assert.Equal("Невідомо", sheet.Cell(8, 7).GetString());
-            Assert.Equal(XLPageOrientation.Landscape, sheet.PageSetup.PageOrientation);
+        foreach(var kind in new[]{"daily","summary"}){
+            using var book=new XLWorkbook(new MemoryStream(LegacyReportTests.Example(kind,true)));
+            var sheet=Assert.Single(book.Worksheets);
+            Assert.Contains(sheet.CellsUsed(),c=>c.GetString()=="00123");
+            Assert.DoesNotContain(sheet.CellsUsed(),c=>c.HasFormula||c.HasHyperlink);
+            Assert.Equal(2,sheet.CellsUsed().Count(c=>c.GetString()=="Координати"));
         }
     }
 }

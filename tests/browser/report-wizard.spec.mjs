@@ -13,11 +13,11 @@ test('report overlay keeps choices across steps, validates period and sends exis
  await steps.getByRole('button',{name:'3 Період'}).click();
  await dialog.getByRole('button',{name:'Період',exact:true}).click();
  const from=dialog.getByRole('combobox',{name:'Початок',exact:true}),to=dialog.getByRole('combobox',{name:'Кінець',exact:true});
- await from.press('End');await from.fill('01.11.2026');await from.press('Escape');
- await to.press('End');await to.fill('30.12.2026');await to.press('Escape');
+ await from.press('End');await from.fill('01.11.2026');await from.press('Tab');
+ await to.press('End');await to.fill('30.12.2026');await to.press('Tab');
  await steps.getByRole('button',{name:'4 Перевірка'}).click();await expect(dialog).toContainText('Період має бути не більше 31 дня.');
- await steps.getByRole('button',{name:'3 Період'}).click();await to.press('End');await to.fill('02.11.2026');await to.press('Escape');
- await steps.getByRole('button',{name:'4 Перевірка'}).click();await expect(dialog).toContainText('Авто 1');
+ await steps.getByRole('button',{name:'3 Період'}).click();await to.press('End');await to.fill('02.11.2026');await to.press('Tab');
+ await steps.getByRole('button',{name:'4 Перевірка'}).click();await expect(dialog).toContainText('Авто 1');await expect(dialog.locator('dl')).toContainText('2026-11-01 00:00 — 2026-11-02 23:59');
  await page.screenshot({path:'.local/screenshots/report-wizard-review.png'});
  let params;await page.route('**/api/report-jobs',r=>{params=r.request().postDataJSON().request;return r.fulfill({status:403,json:{message:'Недостатньо прав для звіту.'}});});
  await dialog.getByRole('button',{name:'Запустити звіт'}).click();await expect.poll(()=>params).toMatchObject({kind:'combined',from:'2026-11-01',to:'2026-11-02',vehicles:[1]});
@@ -32,3 +32,13 @@ test('report overlay fits mobile and denies creation without map rights',async({
  await dialog.getByRole('button',{name:'Закрити',exact:true}).click();await expect(dialog).toHaveCount(0);
  await setup(page,false);await expect(page.getByRole('dialog')).toHaveCount(0);await expect(page.getByRole('button',{name:'Створити звіт'})).toHaveCount(0);
 });
+
+ test('review shows full day bounds and exact tracker snapshot time',async({page})=>{
+ await setup(page);const dialog=page.getByRole('dialog',{name:'Створити звіт'}),steps=dialog.getByRole('navigation');
+ await steps.getByRole('button',{name:'3 Період'}).click();
+ const date=dialog.getByRole('combobox',{name:'Дата',exact:true});await date.press('End');await date.fill('20.11.2026');await date.press('Tab');
+ await steps.getByRole('button',{name:'4 Перевірка'}).click();await expect(dialog.locator('dl')).toContainText('2026-11-20 00:00 — 2026-11-20 23:59');
+ await steps.getByRole('button',{name:'1 Тип звіту'}).click();await dialog.getByRole('button',{name:'За станом трекерів',exact:true}).click();
+ await steps.getByRole('button',{name:'3 Період'}).click();await dialog.getByLabel('Час',{exact:true}).fill('15:45');
+ await steps.getByRole('button',{name:'4 Перевірка'}).click();await expect(dialog.locator('dl')).toContainText('Станом на');await expect(dialog.locator('dl')).toContainText('2026-11-20 15:45');await expect(dialog.locator('dl')).not.toContainText('23:59');
+ });

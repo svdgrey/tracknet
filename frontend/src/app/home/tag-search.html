@@ -1,5 +1,7 @@
 @if(search.geozoneMode()) {
   <input class="geozone-search" type="search" aria-label="Пошук геозон" placeholder="Пошук геозон" [value]="search.geozoneQuery()" (input)="search.geozoneQuery.set($any($event.target).value)" />
+} @else if(search.routeMode()) {
+ <input class="geozone-search" type="search" aria-label="Пошук маршрутів" placeholder="Пошук маршрутів" [value]="search.routeQuery()" (input)="search.routeQuery.set($any($event.target).value)" />
 } @else {
 <p-autocomplete  [multiple]="true" [formControl]="control" [suggestions]="suggestions()" [optionLabel]="label" dataKey="value" [unique]="true" [showEmptyMessage]="false" [forceSelection]="false" [autoOptionFocus]="false" [delay]="300" [maxlength]="200" ariaLabel="Пошук транспорту" [placeholder]="search.tags().length ? '+ Тэг' : 'Введіть тег для пошуку'" (completeMethod)="complete($event.query)" (input)="draft()" (onInputKeydown)="key($event)" (onHide)="cancel()" />
 @if(error()){<span class="search-error" role="status">{{error()}}</span>}

@@ -8,7 +8,7 @@ async function setup(page) {
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
   await page.route('**/api/monitoring',r=>r.fulfill(state.denied?{status:403,json:{}}:{json:{vehicles:state.rows,groups:[],memberships:[],geozones:[]}}));
   await page.route('**/api/monitoring/vehicles/*/sensors',r=>r.fulfill({json:{sensors:[]}}));
-  await page.goto('/monitoring');await expect(page.locator('app-transport-tree .vehicle')).toHaveCount(2);return state;
+  await page.goto('/monitoring');await page.getByRole('treeitem',{name:/Без групи/}).locator('.p-tree-node-toggle-button').click();await expect(page.locator('app-transport-tree .vehicle')).toHaveCount(2);return state;
 }
 const row=(page,id)=>page.locator('app-transport-tree .vehicle').filter({hasText:`Авто ${id}`});
 async function follow(page,id=1) {await row(page,id).click({button:'right'});await page.getByRole('menuitem',{name:'Спостерігати',exact:true}).click();await expect(page.getByRole('button',{name:'Оновити',exact:true,includeHidden:true})).toBeEnabled();}
@@ -71,4 +71,12 @@ test('mobile context menu fits the viewport',async({page})=>{
   await expect.poll(async()=>{const box=await menu.boundingBox();return box.x>=0 && box.y>=0 && box.x+box.width<=375 && box.y+box.height<=812;}).toBe(true);
   await page.screenshot({path:'.local/screenshots/follow-menu-mobile.png'});
   await expect(menu).toBeVisible();
+});
+
+test('toolbar duplicates selected vehicle actions and disables them without selection',async({page})=>{
+ await setup(page);const followButton=page.getByRole('button',{name:'Спостерігати',exact:true});await expect(followButton).toBeDisabled();
+ await row(page,1).click();await followButton.click();await expect(followButton).toHaveAttribute('aria-pressed','true');await expect.poll(()=>offset(page)).toBeLessThan(2);
+ await followButton.click();await expect(followButton).toHaveAttribute('aria-pressed','false');
+ await page.getByRole('button',{name:'Показати транспорт',exact:true}).click();await expect.poll(()=>offset(page)).toBeLessThan(2);
+ await page.getByRole('button',{name:'Пройдений шлях',exact:true}).click();await expect(page.locator('app-history')).toBeVisible();
 });

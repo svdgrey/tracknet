@@ -13,6 +13,7 @@
 .zone-vertex { background: white; border: 2px solid #315f9d; }
 .zone-midpoint { background: #aac3df; border: 1px solid #315f9d; border-radius: 50%; }
 .route-point { border: 2px solid #315f9d; background: white; border-radius: 50%; text-align: center; line-height: 20px; font-weight: bold; color: #315f9d; }
+.route-point.route-point-selected { background: #d33; border-color: #b91c1c; color: white; }
 .leaflet-control-measure {
 	font-size: 16px;
 	font-weight: bold;
@@ -60,6 +61,41 @@ app-monitoring .leaflet-control-scale-line{background:rgba(255,255,255,.6);}
 
 .geozone-color-icon{display:flex!important;align-items:center;justify-content:center;}
 .geozone-color-icon::after{content:"";display:block;box-sizing:border-box;width:18px;height:18px;margin:0;border:1px solid #555;background:var(--contour-color,#3388ff);}
+
+.route-edge-insert{border:2px solid #d36b16;border-radius:50%;background:white;color:#a44d00;text-align:center;line-height:20px;font-size:20px;cursor:grab;}
+
+/* Geoman keeps its native actions; match the route editor's map toolbar. */
+app-geozones .leaflet-top.leaflet-left{width:100%;}
+app-geozones .leaflet-pm-toolbar{position:absolute;left:56px;top:10px;margin:0;display:flex;flex-wrap:wrap;gap:4px;max-width:calc(100% - 190px);border:0;background:transparent;box-shadow:none;}
+app-geozones .leaflet-pm-toolbar .button-container>a.leaflet-buttons-control-button{width:34px;height:34px;border:1px solid #bfc5cb;border-radius:4px;background:white;color:#455568;box-shadow:0 1px 4px #0004;padding:7px;}
+app-geozones .leaflet-pm-toolbar .button-container.active>a.leaflet-buttons-control-button{background:#5180ce;}
+app-geozones .leaflet-pm-toolbar .button-container.active>a .control-icon:not(.geozone-color-icon){filter:brightness(0) invert(1);}
+app-geozones .leaflet-pm-toolbar .button-container .leaflet-pm-actions-container{top:calc(100% + 4px);left:0;right:auto;z-index:5;}
+@media(max-width:640px){app-geozones .leaflet-pm-toolbar{max-width:calc(100% - 155px);}}
+
+app-monitoring .native-map-tools>.leaflet-control{position:relative;float:none;clear:none;margin:0;border:0;box-shadow:none;background:none;pointer-events:auto;}
+app-monitoring .native-map-tools .leaflet-control-measure,app-monitoring .native-map-tools .leaflet-browser-print,app-monitoring .native-map-tools .searchbox-menubutton{box-sizing:border-box;width:34px;height:34px;padding:6px;display:grid;place-items:center;border:1px solid #bfc5cb;border-radius:4px;background-color:white;color:#455568;box-shadow:0 1px 4px #0004;cursor:pointer;}
+app-monitoring .native-map-tools .leaflet-control-measure[aria-pressed=true]{background:#5180ce;color:white;}
+app-monitoring .native-map-tools .leaflet-browser-print{background-position:center;}
+app-monitoring .native-map-tools .tracknet-address-search{width:34px;height:34px;}
+app-monitoring .native-map-tools .searchbox-collapsed{width:34px;height:34px;}
+app-monitoring .native-map-tools .searchbox-menubutton::before{width:18px;height:18px;background-image:url('/assets/map/ic_search_black_24dp_2x.png');}
+app-monitoring .native-map-tools .searchbox{position:absolute;left:0;top:42px;max-width:var(--address-search-width,calc(100vw - 140px));height:40px;padding:8px 45px;box-shadow:0 2px 8px #0004;}
+app-monitoring .native-map-tools .searchbox-searchbutton-container{top:6px;}
+app-monitoring .native-map-tools .searchbox-address-list{position:absolute;left:0;top:82px;max-width:var(--address-search-width,calc(100vw - 140px));max-height:260px;box-shadow:0 2px 8px #0004;}
+app-monitoring .native-map-tools .browser-print-holder{position:absolute;top:42px;left:0;flex-direction:column;background:white;padding:4px;border-radius:4px;box-shadow:0 2px 8px #0004;}
+app-monitoring .native-map-tools .browser-print-mode{background:white;color:#455568;font:inherit;text-align:left;padding:8px 12px;}
+app-monitoring .native-map-tools .browser-print-mode:hover{background:#eaf0f8;}
+
+app-monitoring .native-map-tools .searchbox{height:auto;min-height:124px;padding:12px;display:flex;flex-direction:column;gap:8px;width:360px;border-radius:4px;background:#fffffff5;}
+app-monitoring .native-map-tools .searchbox label{display:block;font:14px/20px Roboto,Arial,sans-serif;color:#455568;margin-bottom:4px;}
+app-monitoring .native-map-tools #searchboxinput{box-sizing:border-box;padding:8px 10px;border:1px solid #bfc5cb;border-radius:4px;background:white;font:14px/20px Roboto,Arial,sans-serif;height:36px;}
+app-monitoring .native-map-tools .searchbox-searchbutton-container{position:static;border:0;height:auto;}
+app-monitoring .native-map-tools .searchbox-searchbutton-container::after,app-monitoring .native-map-tools .searchbox-searchbutton::before{display:none;}
+app-monitoring .native-map-tools .searchbox-searchbutton{opacity:1;padding:7px 12px;background:#64748b;color:white;border-radius:4px;font:14px/20px Roboto,Arial,sans-serif;}
+app-monitoring .native-map-tools .searchbox-address-list{top:180px;padding:4px;border-radius:4px;}
+app-monitoring .native-map-tools .searchbox-menubutton[aria-pressed=true]{background:#5180ce;}
+app-monitoring .native-map-tools .searchbox-menubutton[aria-pressed=true]::before{filter:brightness(0) invert(1);opacity:1;}
 
 /* List pages share a content-sized table capped by the space below the shell. */
 .adaptive-table-page{height:calc(100dvh - 115px);min-height:320px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;}

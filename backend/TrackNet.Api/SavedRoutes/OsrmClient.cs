@@ -7,7 +7,7 @@ namespace TrackNet.Api.SavedRoutes;
 public sealed record RoadPoint(double? Lat, double? Lng);
 public sealed record RoadRequest(RoadPoint?[]? Points);
 public sealed record RoadStep(string Name, string Type, string? Modifier, int? Exit, double Distance, double Duration);
-public sealed record RoadResult(double[][] Coordinates, double Distance, double Duration, RoadStep[] Steps);
+public sealed record RoadResult(double[][] Coordinates, double Distance, double Duration, RoadStep[] Steps, double[][][]? Legs = null);
 
 public sealed class OsrmClient(HttpClient http, IConfiguration configuration)
 {
@@ -43,16 +43,28 @@ public sealed class OsrmClient(HttpClient http, IConfiguration configuration)
                 return new[] { lng, lat };
             }).ToArray();
             var steps = new List<RoadStep>();
+            var legs = new List<double[][]>();
             foreach (var leg in route.GetProperty("legs").EnumerateArray())
+            {
+                var legLine = new List<double[]>();
                 foreach (var step in leg.GetProperty("steps").EnumerateArray())
                 {
                     if (steps.Count >= 10000) throw Invalid();
+                    if(step.TryGetProperty("geometry",out var stepGeometry))
+                        foreach(var vertex in stepGeometry.GetProperty("coordinates").EnumerateArray()) {
+                            if(vertex.GetArrayLength()!=2||legLine.Count>=100000)throw Invalid();
+                            var x=vertex[0].GetDouble();var y=vertex[1].GetDouble();
+                            if(!double.IsFinite(x)||!double.IsFinite(y)||Math.Abs(x)>180||Math.Abs(y)>90)throw Invalid();
+                            if(legLine.Count==0||legLine[^1][0]!=x||legLine[^1][1]!=y)legLine.Add([x,y]);
+                        }
                     var maneuver = step.GetProperty("maneuver");
                     steps.Add(new RoadStep(step.GetProperty("name").GetString() ?? "", maneuver.GetProperty("type").GetString() ?? "",
                         maneuver.TryGetProperty("modifier", out var modifier) ? modifier.GetString() : null,
                         maneuver.TryGetProperty("exit", out var exit) ? exit.GetInt32() : null, Number(step, "distance"), Number(step, "duration")));
                 }
-            return new RoadResult(line, Number(route, "distance"), Number(route, "duration"), steps.ToArray());
+                            legs.Add(legLine.ToArray());
+            }
+            return new RoadResult(line, Number(route, "distance"), Number(route, "duration"), steps.ToArray(),legs.Count==points.Length-1&&legs.All(l=>l.Length>=2)?legs.ToArray():null);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new ManagementException(504, "Сервіс розрахунку не відповів вчасно. Спробуйте ще раз."); }
         catch (HttpRequestException) { throw new ManagementException(502, "Сервіс розрахунку тимчасово недоступний."); }

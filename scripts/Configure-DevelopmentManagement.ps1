@@ -1,7 +1,7 @@
-param([Parameter(Mandatory)][string] $IdentityContainer)
+param([Parameter(Mandatory)][string] $IdentityContainer, [string] $IdentityVolume = 'tracknet-identity-data')
 $ErrorActionPreference = 'Stop'
 $identity = docker inspect $IdentityContainer | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not ($identity[0].Mounts | Where-Object { $_.Name -eq 'tracknet-identity-data' })) { throw 'Not the TrackNet local identity provider.' }
+if ($LASTEXITCODE -ne 0 -or -not ($identity[0].Mounts | Where-Object { $_.Name -eq $IdentityVolume })) { throw 'Not the TrackNet local identity provider.' }
 $adminPassword = ($identity[0].Config.Env | Where-Object { $_.StartsWith('KC_BOOTSTRAP_ADMIN_PASSWORD=') }).Substring('KC_BOOTSTRAP_ADMIN_PASSWORD='.Length)
 $secretEntry = $identity[0].Config.Env | Where-Object { $_.StartsWith('TRACKNET_MANAGEMENT_SECRET=') }
 if (-not $secretEntry) { throw 'Restart the updated Aspire AppHost first.' }

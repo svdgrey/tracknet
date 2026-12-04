@@ -1,3 +1,4 @@
+import {reportPeriod} from './report-period';
 import {Component,computed,input,model,output,signal} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {Dialog} from '@openng/optimus-ui/dialog';
@@ -24,6 +25,7 @@ export class ReportWizard {
   readonly selectedItems=computed(()=>this.items().filter(v=>this.selected().includes(v.id)));
   readonly singleDay=computed(()=>this.mode()==='day'||this.kind()==='daily'||this.kind()==='module-state');
   readonly until=computed(()=>this.mode()==='day'||this.kind()==='daily'||this.kind()==='module-state'?this.from():this.to());
+  readonly periodText=computed(()=>reportPeriod({kind:this.kind(),from:this.from(),to:this.until(),at:this.from()+'T'+this.time()}));
   readonly validation=computed(()=>{
     if(!this.selectedItems().length)return 'Оберіть хоча б один автомобіль.';
     if(this.selectedItems().length>50)return 'Оберіть не більше 50 автомобілів.';

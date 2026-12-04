@@ -33,7 +33,7 @@ public static class SavedRouteEndpoints
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
         });
-        api.MapGet("", async (SavedRouteManagement service, CancellationToken ct) => Results.Ok(await service.List(ct)));
+        api.MapGet("", async (SavedRouteManagement service, HttpContext http, CancellationToken ct) => Results.Ok(await service.List(Actor(http),ct)));
         api.MapGet("/{id:int}", async (int id, SavedRouteManagement service, HttpContext http, CancellationToken ct) => Results.Ok(await service.Read(Actor(http), id, ct)));
         api.MapPut("/{id:int}", async (int id, SavedRouteUpdate input, SavedRouteManagement service, HttpContext http, CancellationToken ct) => Results.Ok(new { id = await service.Save(Actor(http), id, input, ct) })).RequireAuthorization("map.edit");
         api.MapDelete("/{id:int}", async (int id, SavedRouteManagement service, HttpContext http, CancellationToken ct) => { await service.Delete(Actor(http), id, http.Request.Headers["If-Match"].ToString(), ct); return Results.NoContent(); }).RequireAuthorization("map.delete");

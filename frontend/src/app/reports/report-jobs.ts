@@ -1,3 +1,4 @@
+import {reportPeriod} from './report-period';
 import {Component,DestroyRef,computed,inject,signal} from '@angular/core';
 import {HttpClient,HttpErrorResponse} from '@angular/common/http';
 import {ActivatedRoute} from '@angular/router';
@@ -22,6 +23,7 @@ export class ReportJobsPage {
  readonly open=signal(inject(ActivatedRoute).snapshot.data['create']===true);readonly offset=signal(0);readonly hasNext=signal(false);
  readonly vehicles=signal<ReportItem[]>([]);readonly groups=signal<ReportItem[]>([]);readonly memberships=signal<ReportMembership[]>([]);readonly zones=signal<ReportItem[]>([]);
  private listVersion=0;private disposed=false;private timer?:ReturnType<typeof setTimeout>;private pending?:{id:string;request:ReportRequest};
+ readonly periodText=reportPeriod;
  constructor(){this.destroy.onDestroy(()=>{this.disposed=true;clearTimeout(this.timer);});void this.refresh();if(this.allowed())void this.options();}
  readonly vehicleNames=computed(()=>new Map(this.vehicles().map(v=>[v.id,v.displayName||v.name||'[Без назви]'])));
  vehicleList(job:Job):string{return (job.request.vehicles??[]).map(id=>this.vehicleNames().get(id)??(this.optionsLoading()?'Завантаження…':'Недоступний автомобіль')).join(', ')||'—';}

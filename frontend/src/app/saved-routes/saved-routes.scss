@@ -10,7 +10,7 @@
 .route-instructions { padding: 6px; background: #f8f8f8; max-height: 160px; overflow: auto; flex-shrink: 0; }
 .route-instructions li { margin: 6px 0; overflow-wrap: anywhere; }
 .route-instructions li span { white-space: nowrap; margin-left: 8px; }
-.split-box { height: auto; min-height: max(500px, calc(100vh - 230px)); }
+
 .address-search { padding: 6px; background: #f8f8f8; margin-bottom: 5px; }
 .address-search form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .address-search label { width: auto; }
@@ -18,3 +18,33 @@
 .address-results { max-height: 180px; overflow: auto; padding: 0; margin: 8px 0; list-style: none; }
 .address-results li { border-top: 1px solid #ddd; padding: 8px 0; overflow-wrap: anywhere; }
 .address-results button { border: 1px solid #bbb; background: white; margin: 5px 6px 0 0; padding: 6px; cursor: pointer; }
+
+.map-area{overflow:auto;min-height:0;}.zone-map{flex:1 0 300px;}
+.route-map-frame{position:relative;display:flex;flex-direction:column;flex:1 0 300px;min-width:0;}
+@media(max-width:640px){.split-box{min-height:500px;}.map-area{overflow:visible;}}
+
+.point-toolbar{display:flex;gap:6px;flex-wrap:wrap;padding:6px;}.point-toolbar [aria-pressed="true"]{background:#5180ce;color:white;}.track-summary{display:flex;flex-direction:column;gap:6px;padding:8px;}.track-summary input[type="checkbox"]{display:inline-block;width:auto;}select{width:100%;padding:6px;font:inherit;}
+
+.matching-tools{display:flex;align-items:end;gap:8px;flex-wrap:wrap;}.matching-tools label{width:auto;}.matching-tools input{max-width:140px;}.track-comparison{display:flex;flex-direction:column;gap:6px;border-top:1px solid #ddd;padding-top:8px;}
+
+.import-route-form{display:grid;gap:16px;}.import-route-form h2,.import-route-form p{margin:0;}.import-route-form>label,.import-field{display:flex;flex-direction:column;gap:6px;min-width:0;}.import-route-form .dialog-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0;}
+.route-name-form{display:grid;gap:16px;}
+.route-name-form h2{margin:0;}
+.point-order-actions{display:flex;gap:8px;}
+.original-track-toggle{display:flex;align-items:center;gap:8px;cursor:pointer;}
+.original-track-toggle input{display:inline-block;width:auto;flex:none;margin:0;}
+.route-name-field{display:flex;flex-direction:column;gap:6px;min-width:0;}
+.route-name-form .dialog-actions{display:flex;gap:8px;flex-wrap:wrap;margin:0;}
+.map-area{overflow:hidden;display:flex;flex-direction:column;}.route-map-frame{flex:1 1 0;min-height:300px;}.zone-map{flex:1 1 0;min-height:300px;}
+.map-route-tools{position:absolute;z-index:600;top:10px;left:56px;display:flex;gap:4px;flex-wrap:wrap;max-width:calc(100% - 190px);}
+.map-route-tools button{width:34px;height:34px;padding:0;display:grid;place-items:center;background:white;color:#455568;box-shadow:0 1px 4px #0004;border:1px solid #bfc5cb;}
+.map-route-tools button[aria-pressed=true]{background:#5180ce;color:white;}
+.map-route-hint{position:absolute;z-index:600;top:52px;left:56px;max-width:calc(100% - 190px);background:#fffffff2;padding:6px;display:flex;gap:8px;align-items:center;}
+.route-float-panel{position:absolute;z-index:610;top:94px;left:56px;width:min(420px,calc(100% - 170px));max-height:calc(100% - 150px);overflow:auto;background:#fffffff5;padding:12px;border-radius:4px;box-shadow:0 2px 8px #0004;display:flex;flex-direction:column;gap:8px;}
+.map-route-status{position:absolute;z-index:600;bottom:24px;left:10px;max-width:calc(100% - 30px);display:flex;gap:12px;flex-wrap:wrap;background:#ffffffdc;padding:4px 8px;font-size:12px;pointer-events:none;}
+.edit-actions{position:absolute;z-index:620;right:10px;top:10px;display:flex;flex-direction:column;gap:5px;}
+@media(max-width:640px){.map-route-tools{max-width:calc(100% - 155px);}.route-float-panel{left:10px;width:calc(100% - 115px);}.map-route-hint{left:10px;top:90px;max-width:calc(100% - 115px);}}
+
+.map-route-tools .point-name-input{width:200px;max-width:100%;height:34px;background:white;}
+
+.route-edge-mode{position:absolute;z-index:620;bottom:65px;left:56px;display:flex;align-items:center;gap:8px;background:#fffffff5;padding:8px;border-radius:4px;box-shadow:0 2px 8px #0004;flex-wrap:wrap;max-width:calc(100% - 170px);}.route-edge-mode button[aria-pressed=true]{background:#315f9d;color:white;}

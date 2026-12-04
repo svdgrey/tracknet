@@ -1,0 +1,290 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Created with Jaspersoft Studio version 6.6.0.final using JasperReports Library version 6.6.0  -->
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="vehicles-period-trip" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="4a9f41af-3577-4bee-97a9-9cedafe474d7">
+	<parameter name="since_time" class="java.util.Date"/>
+	<parameter name="till_time" class="java.util.Date"/>
+	<field name="license_no" class="java.lang.String">
+		<fieldDescription><![CDATA[]]></fieldDescription>
+	</field>
+	<field name="brand" class="java.lang.String"/>
+	<field name="type" class="java.lang.String"/>
+	<field name="motorcade" class="java.lang.String"/>
+	<field name="shift" class="java.lang.String">
+		<fieldDescription><![CDATA[]]></fieldDescription>
+	</field>
+	<field name="begin_trip_time" class="java.util.Date"/>
+	<field name="begin_trip_address" class="java.lang.String"/>
+	<field name="end_trip_time" class="java.util.Date"/>
+	<field name="end_trip_address" class="java.lang.String">
+		<fieldDescription><![CDATA[]]></fieldDescription>
+	</field>
+	<field name="milage" class="java.lang.Float"/>
+	<title>
+		<band height="51" splitType="Stretch">
+			<staticText>
+				<reportElement key="" x="0" y="10" width="800" height="17" uuid="53d366bd-bb22-4a1c-a249-1bb4d0fd931c"/>
+				<textElement textAlignment="Center" verticalAlignment="Top">
+					<font fontName="Arial" size="12" isBold="true"/>
+				</textElement>
+				<text><![CDATA[Звіт пройденого рейсу]]></text>
+			</staticText>
+			<textField pattern="за dd.MM.yyyy">
+				<reportElement x="0" y="27" width="800" height="13" uuid="1dd0e4fa-d409-43e8-a340-7a7066b01eec"/>
+				<textElement textAlignment="Center">
+					<font fontName="Arial"/>
+				</textElement>
+				<textFieldExpression><![CDATA["з " + new SimpleDateFormat("HH:mm dd.MM.yyyy").format($P{since_time}) +
+" по  " + new SimpleDateFormat("HH:mm dd.MM.yyyy").format($P{till_time})]]></textFieldExpression>
+			</textField>
+		</band>
+	</title>
+	<columnHeader>
+		<band height="30" splitType="Stretch">
+			<printWhenExpression><![CDATA[$V{PAGE_NUMBER}==1]]></printWhenExpression>
+			<staticText>
+				<reportElement x="90" y="0" width="90" height="30" uuid="64d7e61d-c3d3-4099-bb3b-8b18de5f209e"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8" pdfEncoding="Cp1251"/>
+				</textElement>
+				<text><![CDATA[Держ. номер]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="730" y="0" width="70" height="30" uuid="c773a7d1-ec01-4c44-ba91-c5953da95630"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+				</textElement>
+				<text><![CDATA[Пройдений шлях (км)]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="0" y="0" width="90" height="30" uuid="706392d7-83f4-4912-94ff-236fbe08db2d"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8" pdfEncoding="Cp1251"/>
+				</textElement>
+				<text><![CDATA[Марка]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="180" y="0" width="80" height="30" uuid="b01e9cbd-1420-4f4f-96ac-01340c7f90f7"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8" pdfEncoding="Cp1251"/>
+				</textElement>
+				<text><![CDATA[Тип]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="260" y="0" width="70" height="30" uuid="2b59d98b-d17a-4a85-ab2b-dc240efd5f9d"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8" pdfEncoding="Cp1251"/>
+				</textElement>
+				<text><![CDATA[Автоколона]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="330" y="0" width="60" height="30" uuid="2f91378e-e8c4-4db8-8cd3-fa2b7d9619b8"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8" pdfEncoding="Cp1251"/>
+				</textElement>
+				<text><![CDATA[Зміна]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="390" y="0" width="170" height="15" uuid="66e71c8b-b8e0-4205-9e07-3a48313f6f17"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+				</textElement>
+				<text><![CDATA[Початок рейсу]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="390" y="15" width="55" height="15" uuid="476f5236-2cee-4bcc-8552-50b30c74fbb6"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+				</textElement>
+				<text><![CDATA[Час]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="445" y="15" width="115" height="15" uuid="6445bf1e-8275-4ad9-a3e5-a2f1c57b13f0"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+				</textElement>
+				<text><![CDATA[Адреса]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="560" y="0" width="170" height="15" uuid="76024601-d2e1-49fa-a2bf-53cc718a45df"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+				</textElement>
+				<text><![CDATA[Кінець рейсу]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="560" y="15" width="55" height="15" uuid="30d0ff4f-7320-47cc-90fd-e6d81e3ec8b7"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+				</textElement>
+				<text><![CDATA[Час]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="615" y="15" width="115" height="15" uuid="dd419ff8-3892-4721-b023-1536c90d5405"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+				</textElement>
+				<text><![CDATA[Адреса]]></text>
+			</staticText>
+		</band>
+	</columnHeader>
+	<detail>
+		<band height="25" splitType="Stretch">
+			<textField isBlankWhenNull="true">
+				<reportElement x="90" y="0" width="90" height="20" uuid="4d17eda7-8896-42b0-a9bf-d875f9862a28"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+					<paragraph leftIndent="3"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{license_no}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="390" y="0" width="55" height="20" uuid="13ee8c54-1d4e-4606-9db3-3547368c197c"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+					<paragraph leftIndent="3"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{begin_trip_time}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="560" y="0" width="55" height="20" uuid="0a2aad77-6e2f-4f21-8a28-82bf2f2fcfb2"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+					<paragraph leftIndent="3"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{end_trip_time}]]></textFieldExpression>
+			</textField>
+			<textField pattern="0.#" isBlankWhenNull="true">
+				<reportElement x="730" y="0" width="70" height="20" uuid="9c527385-2c9f-4f30-a777-68080392a479"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{milage}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="330" y="0" width="60" height="20" uuid="6a8bf5d3-97dd-4cf7-adfc-4d26d237c2d6"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+					<paragraph leftIndent="3"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{shift}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="260" y="0" width="70" height="20" uuid="8061955e-d997-49b7-bdf9-80cda738eaf5"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+					<paragraph leftIndent="3"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{motorcade}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="180" y="0" width="80" height="20" uuid="092c7d89-b97a-460a-a75a-144810cc1750"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+					<paragraph leftIndent="3"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{type}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="0" y="0" width="90" height="20" uuid="bb5d8f77-5340-42cb-89a2-e2c86e084f78"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+					<paragraph leftIndent="3"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{brand}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="445" y="0" width="115" height="20" uuid="516c4d55-51fd-4dbd-bf9f-f6639915fb1e"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+					<paragraph leftIndent="3"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{begin_trip_address}]]></textFieldExpression>
+			</textField>
+			<textField isBlankWhenNull="true">
+				<reportElement x="615" y="0" width="115" height="20" uuid="78d23be3-77ab-4a08-a97a-7e8153891e7b"/>
+				<box>
+					<pen lineWidth="0.5" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="Arial" size="8"/>
+					<paragraph leftIndent="3"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$F{end_trip_address}]]></textFieldExpression>
+			</textField>
+		</band>
+	</detail>
+	<summary>
+		<band height="30">
+			<textField pattern="">
+				<reportElement positionType="Float" x="0" y="10" width="800" height="20" uuid="5219f220-f006-423f-ba52-20291ec05d07"/>
+				<textElement>
+					<font fontName="Arial"/>
+				</textElement>
+				<textFieldExpression><![CDATA["Звіт сформований: " + (new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(new java.util.Date()))]]></textFieldExpression>
+			</textField>
+		</band>
+	</summary>
+</jasperReport>

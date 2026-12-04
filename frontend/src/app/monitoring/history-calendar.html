@@ -9,6 +9,7 @@
   </div>}
  </ng-template>
 </p-datepicker>
-<button type="button" class="time-toggle" aria-label="Ураховувати час" title="Ураховувати час" [attr.aria-pressed]="timeEnabled()" (click)="timeEnabledChange.emit(!timeEnabled())"><i class="pi pi-clock" aria-hidden="true"></i></button>
+@if(showTimeToggle()){<button type="button" class="time-toggle" aria-label="Ураховувати час" title="Ураховувати час" [attr.aria-pressed]="timeEnabled()" (click)="timeEnabledChange.emit(!timeEnabled())"><i class="pi pi-clock" aria-hidden="true"></i></button>}
+<ng-content select="[calendarAction]" />
 </div>
 @if(timeEnabled()){<small class="time-summary">{{startTime()||'—'}} — {{endTime()||'—'}}</small>}

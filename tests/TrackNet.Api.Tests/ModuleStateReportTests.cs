@@ -17,17 +17,17 @@ public sealed class ModuleStateReportTests
     [Fact]
     public void AgeAndThresholdsAreRelativeToSelectedTime()
     {
-        Assert.Equal("Рух (останні дані)",Row(Point(900)).Status); Assert.Equal("Застарілі GPS-дані",Row(Point(901)).Status);
-        Assert.Equal("Стоїть (останні дані)",Row(Point(36000,5)).Status); Assert.Equal("Застарілі GPS-дані",Row(Point(36001,5)).Status);
-        Assert.Equal(900,Row(Point(900)).AgeSeconds); Assert.Equal(0,Row(Point(0)).Latitude);
+        Assert.Equal("20 км/ч",Row(Point(959)).Status);Assert.Equal("нет связи",Row(Point(960)).Status);
+        Assert.Equal("стоит",Row(Point(36059,5)).Status);Assert.Equal("нет связи",Row(Point(36060,5)).Status);
+        Assert.Equal(900,Row(Point(900)).AgeSeconds);
     }
     [Fact]
     public void MissingAmbiguousAndInvalidMessagesAreExplicit()
     {
-        Assert.Equal("Немає GPS-даних",Row(null).Status); Assert.Null(Row(null).AgeSeconds);
-        var duplicate=Row(Point(0),true); Assert.Equal("Неоднозначні GPS-дані",duplicate.Status); Assert.Null(duplicate.Latitude); Assert.Null(duplicate.Battery); Assert.Null(duplicate.Speed);
-        Assert.Equal("Некоректні координати",Row(Point(0) with { Latitude=91 }).Status);
-        Assert.Equal("Швидкість невідома",Row(Point(0,null)).Status); Assert.Equal("Некоректний час",Row(Point(-1)).Status);
+        Assert.Equal("Нет данных",Row(null).Status);Assert.Null(Row(null).AgeSeconds);
+        Assert.Equal("Нет данных",Row(Point(0,null)).Status);
+        // Java status is determined by speed and age; coordinates only govern the address.
+        Assert.Equal("20 км/ч",Row(Point(0) with {Latitude=91}).Status);
     }
     [Theory]
     [InlineData("2001-12-15T12:00Z")][InlineData("2001-02-30T12:00")][InlineData("2001-12-15")]
@@ -35,13 +35,11 @@ public sealed class ModuleStateReportTests
     [Fact]
     public void ExcelHasTypedAgeSafeIdentifiersAndPrintSettings()
     {
-        Assert.Equal(DateTimeKind.Unspecified,ModuleStateReport.ParseTime("2001-12-15T12:00").Kind);
-        var bytes=ModuleStateReport.Excel(new(At,[Row(Point(97200)),Row(null) with { Vehicle=Vehicle with { Id=3 } }],[]));
-        using var book=new XLWorkbook(new MemoryStream(bytes)); var sheet=book.Worksheet(1);
-        Assert.False(sheet.Cell("A7").HasFormula); Assert.Contains("00123",sheet.Cell("A7").GetString()); Assert.Contains("001234567890123",sheet.Cell("B7").GetString());
-        Assert.Equal(TimeSpan.FromHours(27),sheet.Cell("D7").GetTimeSpan()); Assert.Equal(12000,sheet.Cell("J7").GetDouble()); Assert.Equal(4200,sheet.Cell("K7").GetDouble());
-        Assert.Equal("Немає даних",sheet.Cell("D8").GetString()); Assert.Equal(At.AddSeconds(-97200),sheet.Cell("C7").GetDateTime());
-        Assert.True(sheet.AutoFilter.IsEnabled); Assert.Equal(6,sheet.SheetView.SplitRow); Assert.Equal(6,sheet.PageSetup.LastRowToRepeatAtTop); Assert.Single(sheet.PageSetup.PrintAreas); Assert.Equal(1,sheet.PageSetup.PagesWide);
-        using var package=SpreadsheetDocument.Open(new MemoryStream(bytes),false); Assert.Empty(new OpenXmlValidator().Validate(package));
+        using var book=new XLWorkbook(new MemoryStream(LegacyReportTests.Example("module-state")));
+        var sheet=Assert.Single(book.Worksheets);
+        Assert.Contains(sheet.CellsUsed(),c=>c.GetString()=="1.03:00");
+        Assert.Contains(sheet.CellsUsed(),c=>c.DataType==XLDataType.Number&&Math.Abs(c.GetDouble()-4.2)<0.0001);
+        Assert.Contains(sheet.CellsUsed(),c=>c.DataType==XLDataType.Number&&c.GetDouble()==12);
+        Assert.Contains(sheet.CellsUsed(),c=>c.GetString()=="Район");
     }
 }

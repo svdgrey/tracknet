@@ -10,6 +10,9 @@
 .dates { display:flex;gap:8px;border:0;padding:1px;background:none; }
 .dates label { flex:1;min-width:0;font-size:12px; }.dates input { width:100%;min-width:0; }
 .mileage { padding:4px; }
+.history-create-route{flex:0 0 34px;margin-left:8px;padding:0;border:1px solid #cbd5e1;border-radius:4px;background:#f8fafc;color:#64748b;cursor:pointer;}
+.history-create-route:hover:not(:disabled){background:#e2e8f0;}
+.history-create-route:disabled{opacity:.45;cursor:default;}
 .right-panel-legend-container { flex:1;min-height:0;margin-left:4px;overflow:auto; }
 .timeline { box-sizing:border-box;width:100%;padding-right:4px; }
 summary { display:flex;gap:8px;align-items:center;cursor:pointer;padding:8px 0;border-bottom:1px solid #757575; }

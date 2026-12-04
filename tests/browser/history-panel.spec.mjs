@@ -2,9 +2,9 @@ import { monitoringAction } from './monitoring-action.mjs';
 import {test,expect} from '@playwright/test';
 const points=[{time:'2026-11-28T10:00:00',latitude:50.45,longitude:30.52,speed:20},{time:'2026-11-28T10:10:00',latitude:50.46,longitude:30.53,speed:0}];
 const result={pointCount:2,invalidPointCount:0,gapCount:0,distanceMeters:1000,tracks:[points],trips:[{id:1,begin:points[0].time,end:points[1].time,endedWithStop:true,stopBeforeSeconds:120,durationSeconds:600,distanceMeters:1000,points}]};
-async function setup(page) {
+async function setup(page,edit=false) {
   const state={calls:[],denied:false};
-  await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{view:true},vehicles:{},users:{}}}}));
+  await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{view:true,edit},vehicles:{},users:{}}}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
   await page.route('**/api/monitoring',r=>r.fulfill(state.denied?{status:403,json:{}}:{json:{vehicles:[{id:1,name:'Авто',latitude:50.45,longitude:30.52,speed:0,latestPosTime:'2026-11-28T10:00:00'}],groups:[],memberships:[],geozones:[]}}));
   await page.route('**/api/monitoring/vehicles/1/sensors',r=>r.fulfill({json:{sensors:[]}}));
@@ -151,3 +151,21 @@ test('clock toggle displays hours and minutes inside date and period fields',asy
  await panel.getByRole('button',{name:'Відкрити календар'}).click();await page.getByLabel('Час кінця',{exact:true}).fill('18:45');await page.keyboard.press('Escape');await expect(panel.getByRole('combobox',{name:'Період',exact:true})).toHaveValue('21.11.2026 00:00 - 28.11.2026 18:45');
  await toggle.click();await expect(panel.getByRole('combobox',{name:'Період',exact:true})).toHaveValue('21.11.2026 - 28.11.2026');
 });
+
+for(const selectedOnly of [false,true])test('create route from '+(selectedOnly?'selected trips':'full displayed history'),async({page})=>{
+ await setup(page,true);const second=points.map(p=>({...p,time:p.time.replace('10:','11:'),latitude:p.latitude+0.01}));
+ const history={...result,pointCount:4,tracks:[points,second],trips:[...result.trips,{...result.trips[0],id:2,begin:second[0].time,end:second[1].time,points:second}]};
+ await page.route('**/api/monitoring/vehicles/1/history?*',r=>r.fulfill({json:history}));
+ let stored=null;
+ await page.route('**/api/auth/csrf',r=>r.fulfill({json:{}}));
+ await page.route('**/api/saved-routes',r=>r.fulfill({json:stored?[{id:12,name:stored.name}]:[]}));
+ await page.route('**/api/saved-routes/0',r=>{if(r.request().method()==='PUT'){stored={...r.request().postDataJSON(),id:12,version:'1'};return r.fulfill({json:{id:12}});}return r.fulfill({json:{id:0,name:'Новий маршрут',data:'[]',version:''}});});
+ await page.route('**/api/saved-routes/12',r=>r.fulfill({json:stored}));
+ const panel=page.locator('app-history');await panel.getByRole('tab',{name:'Период',exact:true}).click();await expect(panel.locator('.trip')).toHaveCount(2);
+ if(selectedOnly)await panel.getByRole('checkbox',{name:'Поїздка 1',exact:true}).uncheck();
+ await panel.getByRole('button',{name:'Створити маршрут',exact:true}).click();await expect(page).toHaveURL(/saved-routes/);
+ await expect(page.locator('.gps-route-track')).toHaveCount(selectedOnly?1:2);await expect(page.getByText('Є незбережені зміни',{exact:true})).toBeVisible();expect(stored).toBeNull();
+ await page.getByRole('button',{name:'Зберегти маршрут',exact:true}).click();await expect.poll(()=>stored!==null).toBe(true);
+ const track=JSON.parse(stored.data).sources[0];expect(track.tracks).toEqual(selectedOnly?[second]:[points,second]);expect(track.source).toMatchObject({vehicleId:1,from:'2026-11-21',to:'2026-11-28',fromTime:'00:00',toTime:'23:59'});
+});
+test('read only history cannot create routes',async({page})=>{await setup(page);await expect(page.getByRole('button',{name:'Створити маршрут',exact:true})).toHaveCount(0);});

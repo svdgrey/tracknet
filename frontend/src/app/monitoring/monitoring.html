@@ -1,26 +1,43 @@
 <div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card monitoring">
-    <details class="map-actions"><summary aria-label="Дії карти">⋮</summary>    <div class="map-toolbar" (click)="closeActions($event)"><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="loading()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!located().length" (click)="fit()"><span class="ui-button-text">Показати всі</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!selected()" (click)="stopFollowing(); zoneHistoryOpen.set(false); historyOpen.set(true)"><span class="ui-button-text">Історія поїздок</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="!selected()" (click)="historyOpen.set(false); zoneHistoryOpen.set(true)"><span class="ui-button-text">Історія геозон</span></button></div></details>
     @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
     @if (tileError()) { <p class="tile-message" role="status">Підкладка карти недоступна. Координати транспорту залишаються у списку.</p> }
-    <div class="split-box" [style.--tree-width]="treeWidth()+'%'" [class.history-open]="zoneHistoryOpen() && selected()">
+    <div class="split-box" [style.--tree-width]="treeWidth()+'%'">
       <aside class="enterprise-tree" aria-label="Транспорт і групи">
         <app-transport-tree [vehicles]="snapshot().vehicles" [groups]="snapshot().groups" [memberships]="snapshot().memberships" [matching]="matchingIds()" [selectedId]="selectedId()" (selected)="selectTreeVehicle($event)" (context)="treeContext($event)" />
         @if (!filtered().length) { <p role="status">{{ loading() ? 'Завантаження…' : 'Немає доступного транспорту за цим запитом.' }}</p> }
       </aside>
       <div class="tree-splitter" role="separator" tabindex="0" aria-label="Ширина панелі транспорту" aria-orientation="vertical" aria-valuemin="10" aria-valuemax="60" [attr.aria-valuenow]="treeWidth()" (pointerdown)="startTreeResize($event)" (pointermove)="moveTreeResize($event)" (pointerup)="endTreeResize()" (pointercancel)="endTreeResize()" (lostpointercapture)="endTreeResize()" (keydown)="keyTreeResize($event)"></div>
-      <div class="map-container"><details class="geozone-controls"><summary>Геозони ({{ geozones().length }})</summary>
-          <label><p-checkbox [binary]="true" [ngModel]="showGeozones()" (onChange)="showGeozones.set($event.checked)" [ngModelOptions]="{standalone:true}" />Показувати геозони</label>
-          @for (zone of geozones(); track zone.id) {
-            <div class="geozone-row"><label><p-checkbox [binary]="true" [ariaLabel]="'Геозона: ' + (zone.name || '[Без назви]')" [ngModel]="!hiddenGeozones().has(zone.id)" [disabled]="invalidGeozones().has(zone.id) || emptyGeozones().has(zone.id)" (onChange)="toggleGeozone(zone.id)" [ngModelOptions]="{standalone:true}" />{{ zone.name || '[Без назви]' }}</label>
-              <button pButton type="button" [attr.aria-label]="'Показати геозону ' + (zone.name || '[Без назви]')" [disabled]="invalidGeozones().has(zone.id) || emptyGeozones().has(zone.id)" (click)="focusGeozone(zone.id)">Показати</button>
-              @if (invalidGeozones().has(zone.id)) { <small>Некоректні межі геозони.</small> }
-              @else if (emptyGeozones().has(zone.id)) { <small>Межі не задані.</small> }
-            </div>
-          } @empty { <small>Геозон немає.</small> }
-        </details>        <div #map class="leaflet-map" role="region" aria-label="Карта транспорту"></div></div>@if (historyOpen() && selected() && historyMap()) { <app-history [vehicle]="selected()!" [map]="historyMap()!" (closed)="historyOpen.set(false)" (loadingStarted)="stopFollowing()" (accessLost)="refresh()" /> }@if (zoneHistoryOpen() && selected() && historyMap()) { <app-geozone-history [vehicle]="selected()!" [map]="historyMap()!" [zones]="geozones()" (closed)="zoneHistoryOpen.set(false)" (accessLost)="refresh()" /> }
+      <div class="map-container">
+        <div class="map-monitoring-tools" role="toolbar" aria-label="Інструменти карти">
+          <div #mapTools class="native-map-tools"></div>
+          <button pButton aria-label="Оновити" title="Оновити позиції транспорту" [disabled]="loading()" (click)="refresh()"><i class="pi pi-refresh"></i></button>
+          <button pButton aria-label="Показати всі" title="Показати весь доступний транспорт" [disabled]="!located().length" (click)="fit()"><i class="pi pi-expand"></i></button>
+          <button pButton aria-label="Показати транспорт" title="Показати вибраний транспорт" [disabled]="loading() || !selected() || !hasPosition(selected()!)" (click)="vehicleToolbarAction('show')"><i class="pi pi-map-marker"></i></button>
+          <button pButton aria-label="Спостерігати" title="Увімкнути або вимкнути стеження за вибраним транспортом" [disabled]="loading() || !selected()" [attr.aria-pressed]="selectedId()!==null && followingId()===selectedId()" (click)="vehicleToolbarAction('follow')"><i class="pi pi-eye"></i></button>
+          <button pButton aria-label="Пройдений шлях" title="Історія поїздок вибраного транспорту" [disabled]="loading() || !selected()" (click)="vehicleToolbarAction('history')"><i class="pi pi-history"></i></button>
+          <button pButton aria-label="Історія геозон" title="Історія геозон вибраного транспорту" [disabled]="loading() || !selected()" (click)="historyOpen.set(false); zoneHistoryOpen.set(true)"><i class="pi pi-calendar"></i></button>
+          <button pButton aria-label="Геозони" title="Список геозон" [attr.aria-pressed]="zonesOpen()" (click)="toggleZonesPanel()"><i class="pi pi-map"></i></button>
+</div>        <div #map class="leaflet-map" role="region" aria-label="Карта транспорту"></div></div>@if (historyOpen() && selected() && historyMap()) { <app-history [vehicle]="selected()!" [map]="historyMap()!" (closed)="historyOpen.set(false)" (loadingStarted)="stopFollowing()" (accessLost)="refresh()" /> }@if (zoneHistoryOpen() && selected() && historyMap()) { <app-geozone-history [vehicle]="selected()!" [map]="historyMap()!" [zones]="geozones()" (closed)="zoneHistoryOpen.set(false)" (accessLost)="refresh()" /> }
     </div>
     @if (selected(); as vehicle) { <details class="position-details"><summary>Дані транспорту</summary><section class="position-card" aria-label="Остання позиція"><button pButton class="close" aria-label="Закрити картку" (click)="selectedId.set(null)">×</button><h2>{{ vehicle.name }}</h2><p>Останній стан: <span [class]="color(vehicle)">{{ status(vehicle) }}</span> · Швидкість: {{ vehicle.speed ?? '—' }} км/год</p><p>Позиція: {{ timestamp(vehicle.latestPosTime) }}</p><p>Оновлення модуля: {{ timestamp(vehicle.moduleUpdateTime) }}</p><p>Координати: {{ hasPosition(vehicle) ? vehicle.latitude + ', ' + vehicle.longitude : 'відсутні або некоректні' }} · Напрямок: {{ vehicle.direction ?? '—' }}°</p><app-sensors [vehicleId]="vehicle.id" /></section></details> }
   </section></div></div></div>
 @if (vehicleMenu(); as menu) {
   <p-menu id="vehicle-context-menu" class="vehicle-context-menu" [model]="vehicleMenuItems" ariaLabel="Дії з транспортом" [style.left.px]="menu.x" [style.top.px]="menu.y" (contextmenu)="$event.preventDefault()" />
+}
+
+@if(zonesOpen()){
+ <section class="zones-panel" aria-label="Список геозон" [style.width.px]="zonesWidth()">
+  <div class="zones-resizer" role="separator" tabindex="0" aria-label="Ширина списку геозон" aria-orientation="vertical" [attr.aria-valuenow]="zonesWidth()" aria-valuemin="300" (pointerdown)="zonesResize($event)" (pointermove)="zonesResizeMove($event)" (pointerup)="zonesResizeEnd()" (pointercancel)="zonesResizeEnd()" (lostpointercapture)="zonesResizeEnd()" (keydown)="zonesResizeKey($event)"></div>
+  <header><h2>Геозони ({{geozones().length}})</h2><button pButton aria-label="Закрити список геозон" title="Закрити список геозон" (click)="zonesOpen.set(false)">×</button></header>
+  <div class="zones-panel-content">
+          <label><p-checkbox [binary]="true" [ngModel]="showGeozones()" (onChange)="showGeozones.set($event.checked)" [ngModelOptions]="{standalone:true}" />Показувати геозони</label>
+          @for (zone of geozones(); track zone.id) {
+            <div class="geozone-row"><label><p-checkbox [binary]="true" [ariaLabel]="'Геозона: ' + (zone.name || '[Без назви]')" [ngModel]="!hiddenGeozones().has(zone.id)" [disabled]="invalidGeozones().has(zone.id) || emptyGeozones().has(zone.id)" (onChange)="toggleGeozone(zone.id)" [ngModelOptions]="{standalone:true}" /><span class="geozone-name">{{ zone.name || '[Без назви]' }}</span></label>
+              <button pButton type="button" class="geozone-focus" title="Показати на карті" [attr.aria-label]="'Показати геозону ' + (zone.name || '[Без назви]')" [disabled]="invalidGeozones().has(zone.id) || emptyGeozones().has(zone.id)" (click)="focusGeozone(zone.id)"><i class="pi pi-map-marker" aria-hidden="true"></i></button>
+              @if (invalidGeozones().has(zone.id)) { <small>Некоректні межі геозони.</small> }
+              @else if (emptyGeozones().has(zone.id)) { <small>Межі не задані.</small> }
+            </div>
+          } @empty { <small>Геозон немає.</small> }
+  </div>
+ </section>
 }

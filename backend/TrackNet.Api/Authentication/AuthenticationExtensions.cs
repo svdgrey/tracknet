@@ -29,7 +29,7 @@ public static class AuthenticationExtensions
         });
         var auth = builder.Services.AddAuthentication(CookieScheme).AddCookie(CookieScheme, options =>
         {
-            options.Cookie.Name = "tracknet-session";
+            options.Cookie.Name = builder.Configuration["Authentication:CookieName"] ?? "tracknet-session";
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
             options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;

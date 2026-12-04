@@ -308,7 +308,7 @@ export class GeozonesPage {
     this.cancelDrawing();this.map.pm.removeControls();this.layer.clearLayers();
     L.geoJSON(this.shapes(),{style:feature=>({color:geozoneColor(feature?.properties),fillColor:geozoneColor(feature?.properties),fillOpacity:0.2,weight:3}),onEachFeature:(_,layer)=>{this.watchLayer(layer);this.layer!.addLayer(layer);}});
     if(this.card()&&this.canEdit()&&!this.busy()){this.map.pm.addControls({
-      position:'topleft',drawMarker:false,drawCircleMarker:false,drawPolyline:false,drawCircle:false,
+      position:'topleft',oneBlock:true,drawMarker:false,drawCircleMarker:false,drawPolyline:false,drawCircle:false,
       drawRectangle:true,drawPolygon:true,drawText:false,editMode:true,removalMode:true,dragMode:false,cutPolygon:false,rotateMode:false
     });
     for(const control of ['editMode','removalMode'])this.map.pm.Toolbar.changeActionsOfControl(control,[]);

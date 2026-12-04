@@ -7,7 +7,7 @@ test('jobs survive reload, show progress/errors, cancel and download; navigation
  await page.route('**/api/report-jobs?*',r=>r.fulfill({json:jobs}));
  await page.route('**/api/report-jobs/1/cancel',r=>{jobs=jobs.map(j=>j.id==='1'?{...j,status:'cancelled'}:j);return r.fulfill({status:204});});
  await page.route('**/api/report-jobs/2/file',r=>r.fulfill({contentType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',body:'test-file'}));
- await page.goto('/reports');await expect(page.locator('.job')).toHaveCount(3);await expect(page.locator('.pagination')).toHaveCount(0);await expect(page.getByRole('progressbar')).toHaveAttribute('value','45');
+ await page.goto('/reports');await expect(page.locator('.job')).toHaveCount(3);await expect(page.locator('.job').first()).toContainText('2026-11-01 00:00 — 2026-11-02 23:59');await expect(page.locator('.pagination')).toHaveCount(0);await expect(page.getByRole('progressbar')).toHaveAttribute('value','45');
  await expect(page.getByText('Транспорт більше недоступний.')).toBeVisible();
  await page.getByRole('button',{name:'Скасувати',exact:true}).click();await expect(page.getByText('Скасований',{exact:true})).toBeVisible();
  await page.reload();await expect(page.getByText('Скасований',{exact:true})).toBeVisible();

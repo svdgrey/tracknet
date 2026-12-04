@@ -22,7 +22,7 @@ export const routes: Routes = [
     { path: 'reports/geozone-stops', canActivate: [authGuard], loadComponent: () => import('./reports/geozone-stop-report').then(m => m.GeozoneStopReportPage) },
     { path: 'reports/trips', canActivate: [authGuard], loadComponent: () => import('./reports/trip-report').then(m => m.TripReportPage) },
     { path: 'reports/geozones', canActivate: [authGuard], loadComponent: () => import('./reports/geozone-report').then(m => m.GeozoneReportPage) },
-    { path: 'saved-routes', canActivate: [authGuard], canDeactivate: [(component: { confirmLeave(): boolean }) => component.confirmLeave()], loadComponent: () => import('./saved-routes/saved-routes').then(m => m.SavedRoutesPage) },
+    { path: 'saved-routes', canActivate: [authGuard], canDeactivate: [(component: { confirmLeave(): boolean | Promise<boolean> }) => component.confirmLeave()], loadComponent: () => import('./saved-routes/saved-routes').then(m => m.SavedRoutesPage) },
     { path: 'vehicles', canActivate: [authGuard], loadComponent: () => import('./vehicles/vehicles').then(m => m.VehiclesPage) },
     { path: 'modules', canActivate: [authGuard], loadComponent: () => import('./modules/modules').then(m => m.ModulesPage) },
     { path: 'monitoring', canActivate: [authGuard], loadComponent: () => import('./monitoring/monitoring').then(m => m.MonitoringPage) },

@@ -4,7 +4,8 @@ using Aspire.Hosting.ApplicationModel;
 
 var builder = DistributedApplication.CreateBuilder(args);
 var api = builder.AddDotnetProject("api", "../TrackNet.Api/TrackNet.Api.csproj", options => options.LaunchProfileName = "http")
-    .WithHttpHealthCheck("/alive");
+    .WithHttpHealthCheck("/alive")
+    .WithEnvironment("Authentication__CookieName", builder.Configuration["Database:Name"] is string databaseName ? "tracknet-session-" + databaseName : "tracknet-session");
 
 if (builder.Configuration.GetValue<bool>("Routing:UseContainer"))
 {
@@ -60,7 +61,7 @@ if (builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Ident
         .WithEnvironment("TRACKNET_CLIENT_SECRET", clientSecret)
         .WithEnvironment("TRACKNET_MANAGEMENT_SECRET", managementSecret)
         .WithEnvironment("KC_HOSTNAME", "http://localhost:18080")
-        .WithVolume("tracknet-identity-data", "/opt/keycloak/data")
+        .WithVolume(builder.Configuration["Identity:VolumeName"] ?? "tracknet-identity-data", "/opt/keycloak/data")
         .WithBindMount("../../identity/realm", "/opt/keycloak/data/import", isReadOnly: true)
         .WithBindMount("../../identity/themes/tracknet", "/opt/keycloak/themes/tracknet", isReadOnly: true)
         .WithHttpEndpoint(port: 18080, targetPort: 8080)
@@ -101,7 +102,7 @@ var teltonika = teltonikaEnabled ? builder.AddDotnetProject("teltonika", "../Tra
 if (builder.Configuration.GetValue<bool>("Database:UseContainer"))
 {
     var database = builder.AddPostgres("postgres").WithImageTag("17")
-        .WithDataVolume().AddDatabase("tracknet");
+        .WithDataVolume().AddDatabase("tracknet", builder.Configuration["Database:Name"] ?? "tracknet");
     api.WithReference(database).WaitFor(database);
     vitex?.WithReference(database).WaitFor(database);
     teltonika?.WithReference(database).WaitFor(database);

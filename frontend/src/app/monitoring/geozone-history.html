@@ -1,3 +1,4 @@
+<div class="resize-handle" role="separator" aria-label="Ширина історії геозон" aria-orientation="vertical" tabindex="0" [attr.aria-valuenow]="width()" aria-valuemin="300" (pointerdown)="resize($event)" (pointermove)="resizeMove($event)" (pointerup)="resizeEnd()" (pointercancel)="resizeEnd()" (lostpointercapture)="resizeEnd()" (keydown)="resizeKey($event)"></div>
 <section class="right-panel" aria-label="Історія геозон">
   <header><button pButton type="button" class="close" aria-label="Закрити історію геозон" (click)="closed.emit()">×</button><h2>{{ vehicle().name }}</h2></header>
   <form (submit)="load($event)">

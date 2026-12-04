@@ -8,6 +8,18 @@ namespace TrackNet.Api.Tests;
 
 public sealed class NominatimTests
 {
+    [Fact]
+    public async Task LegacyStopAddressUsesSeparateFieldsAndOriginalQueryParameters()
+    {
+        var client=Client(request=>{
+            Assert.Contains("format=json&",request.RequestUri!.OriginalString);
+            Assert.Contains("accept-language=ua&zoom=18&addressdetails=1",request.RequestUri.OriginalString);
+            return new(HttpStatusCode.OK){Content=new StringContent("""{"address":{"city":"Київ","road":"Хрещатик","house_number":"001","town":"Ignored"}}""")};
+        });
+        Assert.Equal(new StopAddress("Київ","Хрещатик","001"),await client.ReverseStop(50,30,default));
+        Assert.Equal(new StopAddress("","",""),await Client(_=>new(HttpStatusCode.OK){Content=new StringContent("""{"address":{"town":"No city fallback in legacy report"}}""")}).ReverseStop(50,30,default));
+        Assert.Null(await client.ReverseStop(91,30,default));
+    }
     public const string Response = """[{"display_name":"Хрещатик, Київ","lat":"50.45","lon":"30.52"}]""";
     [Fact]
     public async Task ReportLocationsCacheAddressesAndFallBackWithoutCallingPublicService()

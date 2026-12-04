@@ -4,7 +4,9 @@ using TrackNet.Api.Users;
 namespace TrackNet.Api.Monitoring;
 
 public sealed record TripSummaryRow(ReportVehicle Vehicle, DateTime WindowFrom, DateTime WindowUntil,
-    DateTime? Begin, DateTime? End, string BeginLocation, string EndLocation, long DistanceMeters);
+    DateTime? Begin, DateTime? End, string BeginLocation, string EndLocation, long DistanceMeters,
+    decimal? BeginLatitude=null,decimal? BeginLongitude=null,decimal? EndLatitude=null,decimal? EndLongitude=null,
+    string? BeginCity=null,string? BeginRoad=null,string? BeginHouse=null,string? EndCity=null,string? EndRoad=null,string? EndHouse=null);
 
 public static class TripSummary
 {

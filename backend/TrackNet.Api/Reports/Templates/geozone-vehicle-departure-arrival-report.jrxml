@@ -1,0 +1,282 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Created with Jaspersoft Studio version 6.6.0.final using JasperReports Library version 6.6.0  -->
+<jasperReport xmlns="http://jasperreports.sourceforge.net/jasperreports" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://jasperreports.sourceforge.net/jasperreports http://jasperreports.sourceforge.net/xsd/jasperreport.xsd" name="vehicles-period-trip-stops" pageWidth="842" pageHeight="595" orientation="Landscape" whenNoDataType="AllSectionsNoDetail" columnWidth="802" leftMargin="20" rightMargin="20" topMargin="20" bottomMargin="20" uuid="4a9f41af-3577-4bee-97a9-9cedafe474d7">
+	<property name="com.jaspersoft.studio.data.defaultdataadapter" value="One Empty Record"/>
+	<parameter name="since_time" class="java.util.Date"/>
+	<parameter name="till_time" class="java.util.Date"/>
+	<field name="event_time" class="java.util.Date"/>
+	<field name="brand" class="java.lang.String"/>
+	<field name="license_no" class="java.lang.String"/>
+	<field name="type" class="java.lang.String"/>
+	<field name="motorcade" class="java.lang.String"/>
+	<field name="shift" class="java.lang.String"/>
+	<field name="event_type" class="java.lang.String"/>
+	<field name="geozone" class="java.lang.String"/>
+	<title>
+		<band height="40" splitType="Stretch">
+			<staticText>
+				<reportElement key="" x="0" y="10" width="800" height="17" uuid="53d366bd-bb22-4a1c-a249-1bb4d0fd931c"/>
+				<textElement textAlignment="Center" verticalAlignment="Top">
+					<font fontName="Arial" size="12" isBold="true"/>
+				</textElement>
+				<text><![CDATA[Звіт по контрольним зонам]]></text>
+			</staticText>
+			<textField pattern="за dd.MM.yyyy">
+				<reportElement x="0" y="27" width="800" height="13" uuid="1dd0e4fa-d409-43e8-a340-7a7066b01eec"/>
+				<textElement textAlignment="Center">
+					<font fontName="Arial"/>
+				</textElement>
+				<textFieldExpression><![CDATA["с " + new SimpleDateFormat("HH:mm dd.MM.yyyy").format($P{since_time}) +
+" по  " + new SimpleDateFormat("HH:mm dd.MM.yyyy").format($P{till_time})]]></textFieldExpression>
+			</textField>
+		</band>
+	</title>
+	<columnHeader>
+		<band height="40" splitType="Stretch">
+			<printWhenExpression><![CDATA[$V{PAGE_NUMBER}==1]]></printWhenExpression>
+			<staticText>
+				<reportElement x="0" y="10" width="20" height="30" uuid="2156abf9-2ead-4cc7-a17b-ff7483b99505"/>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle">
+					<font fontName="Arial" size="8" pdfEncoding="Cp1251"/>
+				</textElement>
+				<text><![CDATA[№]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="300" y="10" width="100" height="30" uuid="98893ac4-2204-4b8d-9968-b5da535f791a">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="7387ec3f-94fa-4730-a02b-edc61a1c362c"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Марка]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="400" y="10" width="100" height="30" uuid="aed1100b-c2f0-4c6d-a08a-1f840e3f1ecf">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="f88a147a-170d-4d1e-82bb-d94087af9304"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Держ. номер]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="500" y="10" width="100" height="30" uuid="4f73d542-a0de-48fc-a483-cf3644045ff6">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="8b23592a-b61d-4f37-b6b2-c31a77243a82"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Тип]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="600" y="10" width="100" height="30" uuid="a650fe1e-77ed-4d7e-a086-df8c6aded272">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="fe414f23-abd2-4aee-aaa0-77a5299a50c8"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Автоколона]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="700" y="10" width="100" height="30" uuid="8907858d-01a5-45bc-a448-bc874d4c3a42">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="16852634-82d4-4dc1-9918-83047ac4530b"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Зміна]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="230" y="10" width="70" height="30" uuid="988be773-05cd-47c3-83a6-298420712e18">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="cf17c389-ab5e-404f-bf21-0a7ee8e53981"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Подія]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="120" y="10" width="110" height="30" uuid="075c8a7e-a5aa-4ea6-a4c2-18e20799be7e">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="b4e5690e-da99-43ab-8576-2ab8970ee7fa"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Час події]]></text>
+			</staticText>
+			<staticText>
+				<reportElement x="20" y="10" width="100" height="30" uuid="c645fc68-9a03-48d0-ade2-eb298fc83e21">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="2d557351-5a55-4b68-a919-14a0b1a57cac"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5"/>
+				</box>
+				<textElement textAlignment="Center" verticalAlignment="Middle"/>
+				<text><![CDATA[Геозона]]></text>
+			</staticText>
+		</band>
+	</columnHeader>
+	<detail>
+		<band height="20" splitType="Stretch">
+			<textField>
+				<reportElement x="0" y="0" width="20" height="20" uuid="c32e416c-6f08-40e8-a4cd-9782e605eb2d"/>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textElement textAlignment="Left" verticalAlignment="Middle">
+					<font fontName="Arial"/>
+				</textElement>
+				<textFieldExpression><![CDATA[$V{REPORT_COUNT}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="300" y="0" width="100" height="20" uuid="2b9674dd-770a-4f80-8d79-2fb83f30bb77">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="7387ec3f-94fa-4730-a02b-edc61a1c362c"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textFieldExpression><![CDATA[$F{brand}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="400" y="0" width="100" height="20" uuid="2b190f60-7fc3-4d17-ae61-554b30ec2ae0">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="f88a147a-170d-4d1e-82bb-d94087af9304"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textFieldExpression><![CDATA[$F{license_no}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="500" y="0" width="100" height="20" uuid="7880091f-f9ae-43ac-9cf3-38042a51bf7e">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="8b23592a-b61d-4f37-b6b2-c31a77243a82"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textFieldExpression><![CDATA[$F{type}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="600" y="0" width="100" height="20" uuid="4156fdcd-8fe3-4bea-8db2-a6f89acc9f7c">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="fe414f23-abd2-4aee-aaa0-77a5299a50c8"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textFieldExpression><![CDATA[$F{motorcade}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="700" y="0" width="100" height="20" uuid="aa02ffbc-100d-49e3-add9-ffba343eb859">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="16852634-82d4-4dc1-9918-83047ac4530b"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textFieldExpression><![CDATA[$F{shift}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="230" y="0" width="70" height="20" uuid="a3e2f657-02b2-45ee-a176-6cc2457b18ea">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="cf17c389-ab5e-404f-bf21-0a7ee8e53981"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5" lineStyle="Solid"/>
+					<topPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<leftPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<bottomPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+					<rightPen lineWidth="0.5" lineStyle="Solid" lineColor="#808080"/>
+				</box>
+				<textFieldExpression><![CDATA[$F{event_type}]]></textFieldExpression>
+			</textField>
+			<textField pattern="dd.MM.yyyy HH:mm">
+				<reportElement x="120" y="0" width="110" height="20" uuid="b05db93d-8948-4b7a-97b4-102208f785d8">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="b4e5690e-da99-43ab-8576-2ab8970ee7fa"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5"/>
+				</box>
+				<textFieldExpression><![CDATA[$F{event_time}]]></textFieldExpression>
+			</textField>
+			<textField>
+				<reportElement x="20" y="0" width="100" height="20" uuid="4af3a552-a0eb-4a6b-9a83-5be25d9ed5da">
+					<property name="com.jaspersoft.studio.spreadsheet.connectionID" value="2d557351-5a55-4b68-a919-14a0b1a57cac"/>
+				</reportElement>
+				<box>
+					<pen lineWidth="0.5"/>
+				</box>
+				<textFieldExpression><![CDATA[$F{geozone}]]></textFieldExpression>
+			</textField>
+		</band>
+	</detail>
+	<summary>
+		<band height="50">
+			<textField pattern="">
+				<reportElement positionType="Float" x="1" y="10" width="800" height="20" uuid="97529750-300a-47b2-bc72-7cb9269af082"/>
+				<textElement>
+					<font fontName="Arial"/>
+				</textElement>
+				<textFieldExpression><![CDATA["Звіт сформований: " + (new java.text.SimpleDateFormat("dd.MM.yyyy HH:mm").format(new java.util.Date()))]]></textFieldExpression>
+			</textField>
+		</band>
+	</summary>
+</jasperReport>

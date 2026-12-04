@@ -31,19 +31,31 @@ public sealed class ReportJobEngine(TrackNetDbContext db,IUserDirectory director
         var user=await directory.FindEnabledAsync(actor,ct);
         if(user==null || user.Username=="guest" || !UserRights.Parse(user.Rights.GetRawText()).Map.View)throw new ManagementException(403,"Недостатньо прав для звіту.");
     }
-    public async Task<string> Fingerprint(int actor,ReportRequest request,CancellationToken ct)
+    public Task<string> Fingerprint(int actor,ReportRequest request,CancellationToken ct)=>Fingerprint(actor,request,ct,3);
+    private async Task<string> Fingerprint(int actor,ReportRequest request,CancellationToken ct,int version)
     {
         await Authorize(actor,ct);
         var vehicles=await zones.Vehicles(actor,request.Vehicles).ToArrayAsync(ct);
         if(vehicles.Length!=request.Vehicles.Length)throw new ManagementException(404,"Транспорт більше недоступний.");
-        var selectedZones=await db.Geozones.AsNoTracking().Where(z=>request.Kind=="module-state" || request.Zones!.Contains(z.Id)).OrderBy(z=>z.Id).Select(z=>new {z.Id,z.Name,z.Shapes}).ToArrayAsync(ct);
-        if(request.Kind!="module-state" && selectedZones.Length!=request.Zones!.Length)throw new ManagementException(404,"Геозону більше не знайдено.");
+        var allZones=request.Kind=="module-state" || (version>=3&&request.Kind=="summary");
+        var selectedZones=await db.Geozones.AsNoTracking().Where(z=>allZones || request.Zones!.Contains(z.Id)).OrderBy(z=>z.Id).Select(z=>new {z.Id,z.Name,z.Shapes}).ToArrayAsync(ct);
+        if(!allZones && selectedZones.Length!=request.Zones!.Length)throw new ManagementException(404,"Геозону більше не знайдено.");
         var currentModules=request.Kind=="module-state"?await db.Vehicles.AsNoTracking().Where(v=>request.Vehicles.Contains(v.Id)).OrderBy(v=>v.Id).Select(v=>new CurrentModule(v.Id,v.ModuleId,v.Module==null?null:v.Module.SerialNo,v.Module==null?null:v.Module.Imei)).ToArrayAsync(ct):null;
-        var data=JsonSerializer.Serialize(new {Version=1,vehicles,selectedZones,currentModules},ReportJobStore.Json);
+        // Completed files retain their original layout. Revalidate old files against their
+        // original metadata schema, never resume an old calculation with the new algorithm.
+        object vehicleSnapshot=version>=3?vehicles:vehicles.Select(v=>new {v.Id,v.Name,v.LicenseNo,v.Brand,v.Type,v.Motorcade,v.WorkTime,v.Dept}).ToArray();
+        var data=JsonSerializer.Serialize(new {Version=version,vehicles=vehicleSnapshot,selectedZones,currentModules},ReportJobStore.Json);
         return Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(data)));
     }
     public async Task Verify(ReportJob job,CancellationToken ct)
-    {if(await Fingerprint(job.OwnerId,job.Request,ct)!=job.Fingerprint)throw new ManagementException(409,"Дані транспорту або геозон змінилися. Створіть новий звіт.");}
+    {
+        if(await Fingerprint(job.OwnerId,job.Request,ct)==job.Fingerprint)return;
+        if(job.Status=="ready"){
+            var legacyVersion=job.Request.Kind=="stops"?2:1;
+            if(await Fingerprint(job.OwnerId,job.Request,ct,legacyVersion)==job.Fingerprint)return;
+        }
+        throw new ManagementException(409,"Дані транспорту або геозон змінилися. Створіть новий звіт.");
+    }
     public async Task<string> Calculate(ReportJob job,int vehicle,CancellationToken ct)
     {
         var r=job.Request;object result=r.Kind switch {

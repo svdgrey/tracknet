@@ -5,11 +5,37 @@ using TrackNet.Api.Users;
 
 namespace TrackNet.Api.SavedRoutes;
 
+public sealed record StopAddress(string City,string Road,string HouseNumber,string Suburb="",string Postcode="")
+{
+    public string LegacyAddress {
+        get {
+            var address=string.Join(", ",new[]{Suburb,Road}.Where(s=>!string.IsNullOrEmpty(s)));
+            if(!string.IsNullOrEmpty(HouseNumber))address+=(address.Length>0?" ":"")+HouseNumber;
+            if(!string.IsNullOrEmpty(Postcode))address+=(address.Length>0?", ":"")+Postcode;
+            return address;
+        }
+    }
+}
 public sealed record AddressQuery(string? Query, bool IncludeGeometry = false);
 public sealed record AddressResult(string Name, double Lat, double Lng, JsonElement? Geometry = null);
 
 public sealed class NominatimClient(HttpClient http, IConfiguration configuration)
 {
+    public async Task<StopAddress?> ReverseStop(decimal latitude,decimal longitude,CancellationToken ct)
+    {
+        if(latitude is < -90 or > 90 || longitude is < -180 or > 180)return null;
+        if(!Uri.TryCreate(configuration["Geocoding:BaseUrl"],UriKind.Absolute,out var endpoint)||endpoint.Scheme is not ("http" or "https")||!string.IsNullOrEmpty(endpoint.UserInfo)||!string.IsNullOrEmpty(endpoint.Query)||!string.IsNullOrEmpty(endpoint.Fragment)||endpoint.Host.Equals("nominatim.openstreetmap.org",StringComparison.OrdinalIgnoreCase))return null;
+        var url=endpoint.AbsoluteUri.TrimEnd('/')+FormattableString.Invariant($"/reverse?format=json&lat={latitude}&lon={longitude}&accept-language=ua&zoom=18&addressdetails=1");
+        using var deadline=CancellationTokenSource.CreateLinkedTokenSource(ct);deadline.CancelAfter(TimeSpan.FromSeconds(2));
+        try{
+            using var response=await http.GetAsync(url,deadline.Token);if(!response.IsSuccessStatusCode)return null;
+            using var json=JsonDocument.Parse(await response.Content.ReadAsStringAsync(deadline.Token));
+            if(!json.RootElement.TryGetProperty("address",out var address)||address.ValueKind!=JsonValueKind.Object)return null;
+            string Field(string key)=>address.TryGetProperty(key,out var value)&&value.ValueKind==JsonValueKind.String?value.GetString()??"":"";
+            return new(Field("city"),Field("road"),Field("house_number"),Field("suburb"),Field("postcode"));
+        }catch(OperationCanceledException)when(!ct.IsCancellationRequested){return null;}
+        catch(Exception ex)when(ex is HttpRequestException or JsonException){return null;}
+    }
     public async Task<string?> Reverse(decimal latitude, decimal longitude, CancellationToken ct)
     {
         if (!Uri.TryCreate(configuration["Geocoding:BaseUrl"], UriKind.Absolute, out var endpoint) || endpoint.Scheme is not ("http" or "https") ||

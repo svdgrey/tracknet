@@ -8,7 +8,7 @@
   <ng-template #body let-job><tr class="job" [attr.aria-label]="title(job.request.kind)">
    <td><div class="report-name">{{title(job.request.kind)}}</div>@if(job.error){<p class="error" role="status">{{job.error}}</p>}</td>
    <td class="vehicle-list" [attr.title]="vehicleList(job)">{{shortVehicleList(job)}}</td>
-   <td>{{job.request.kind==='module-state'?job.request.at:job.request.from+' — '+job.request.to}}</td>
+   <td>{{periodText(job.request)}}</td>
    <td>{{job.createdAt|date:'dd.MM.yyyy HH:mm'}}</td>
    <td><div class="job-status"><span class="status" [class]="'status '+job.status">{{status(job)}}</span>@if(job.status==='running'){<progress [value]="job.progress" max="100" aria-label="Прогрес формування"></progress><small>{{job.completed}} / {{job.total}} автомобілів · {{job.progress}}%</small>}</div></td>
    <td class="file-size">@if(job.status==='ready'){ {{(job.fileSize/1024).toFixed(0)}} КБ }@else{—}</td>
@@ -23,7 +23,7 @@
 </section></div>
 
 <p-dialog header="Видалити звіт?" [visible]="deleting()!==null" (visibleChange)="closeDelete()" [modal]="true" [draggable]="false" [resizable]="false" [closable]="acting()===null" [closeOnEscape]="acting()===null" [style]="{width:'min(460px, 94vw)'}" appendTo="body">
- @if(deleting();as job){<p>Видалити «{{title(job.request.kind)}}» за {{job.request.from}} — {{job.request.to}}?</p><p>Завдання, проміжні дані та готовий файл буде видалено без можливості відновлення. Якщо звіт ще формується, обробку буде припинено.</p>}
+ @if(deleting();as job){<p>Видалити «{{title(job.request.kind)}}» за {{periodText(job.request)}}?</p><p>Завдання, проміжні дані та готовий файл буде видалено без можливості відновлення. Якщо звіт ще формується, обробку буде припинено.</p>}
  @if(deleteError()){<p class="error" role="alert">{{deleteError()}}</p>}
  <ng-template #footer><button pButton [disabled]="acting()!==null" (click)="closeDelete()">Скасувати</button><button pButton class="delete-report" [disabled]="acting()!==null" (click)="deleteReport()">Видалити звіт</button></ng-template>
 </p-dialog>

@@ -1,5 +1,6 @@
 param(
     [Parameter(Mandatory)][string] $Container,
+    [ValidatePattern('^[a-z][a-z0-9_]*$')][string] $Database = 'tracknet',
     [string] $Backup = (Join-Path $PSScriptRoot '../db-backup/tracknet-2024-06-24.dmp')
 )
 $ErrorActionPreference = 'Stop'
@@ -17,7 +18,12 @@ $mounts = $mountJson | ConvertFrom-Json
 if (-not ($mounts | Where-Object { $_.Type -eq 'volume' -and $_.Name -like 'tracknet.apphost-*-postgres-data' })) {
     throw 'Refusing restore: container does not use the TrackNet AppHost PostgreSQL volume.'
 }
-$count = Invoke-Postgres -Arguments @('psql', '-X', '-w', '-U', 'postgres', '-d', 'tracknet', '-Atc',
+if ($Database -ne 'tracknet') {
+    $exists = Invoke-Postgres -Arguments @('psql','-X','-w','-U','postgres','-d','postgres','-Atc',"SELECT 1 FROM pg_database WHERE datname='$Database';")
+    if ($exists) { throw 'Target database already exists; refusing to overwrite it.' }
+    Invoke-Postgres -Arguments @('createdb','-w','-U','postgres','-T','template0',$Database)
+}
+$count = Invoke-Postgres -Arguments @('psql', '-X', '-w', '-U', 'postgres', '-d', $Database, '-Atc',
     "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public';")
 if ([int]$count -ne 0) { throw 'Refusing restore: public schema is not empty. Existing data will not be overwritten.' }
 
@@ -32,10 +38,10 @@ try {
         Set-Content -LiteralPath $listPath -Encoding utf8
     & docker cp $listPath "${Container}:/tmp/tracknet-restore.list"
     if ($LASTEXITCODE -ne 0) { throw 'Could not copy restore list.' }
-    Invoke-Postgres -Arguments @('pg_restore', '-w', '-U', 'postgres', '-d', 'tracknet',
+    Invoke-Postgres -Arguments @('pg_restore', '-w', '-U', 'postgres', '-d', $Database,
         '--no-owner', '--no-privileges', '--exit-on-error', '--single-transaction',
         '--use-list=/tmp/tracknet-restore.list', '/tmp/tracknet-restore.dmp')
-    Invoke-Postgres -Arguments @('psql', '-X', '-w', '-U', 'postgres', '-d', 'tracknet',
+    Invoke-Postgres -Arguments @('psql', '-X', '-w', '-U', 'postgres', '-d', $Database,
         '-v', 'ON_ERROR_STOP=1', '-c', 'ANALYZE;')
     Write-Host 'Restore completed. Existing databases outside this container were not modified.'
 }

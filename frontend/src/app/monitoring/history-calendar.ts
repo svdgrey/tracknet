@@ -5,6 +5,7 @@ import {localDate,dateText} from '../ui/date-input';
 @Component({selector:'app-history-calendar',imports:[FormsModule,DatePicker],templateUrl:'./history-calendar.html',styleUrl:'./history-calendar.scss'})
 export class HistoryCalendar {
  readonly timeEnabled=input(true);readonly timeEnabledChange=output<boolean>();
+ readonly showTimeToggle=input(true);
  readonly startTime=input('00:00');readonly endTime=input('23:59');readonly timeChanged=output<{start:string;end:string}>();
  readonly range=input(false);readonly from=input('');readonly to=input('');readonly changed=output<{from:string;to:string}>();
  private withTime(value:string,time:string):Date|null {

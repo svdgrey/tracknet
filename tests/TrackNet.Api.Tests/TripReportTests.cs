@@ -43,17 +43,10 @@ public sealed class TripReportTests
     [Fact]
     public void ExcelPreservesLongDurationsDatesTextAndPrintConfiguration()
     {
-        var row = new TripReportRow(Vehicle,"stop",Start,Start.AddHours(27),97200,0,50,30,true,true);
-        var report = new TripReportData("2001-12-15","2001-12-16",[row],[new(Vehicle,0,1,0,97200,0,100,0,0)]);
-        var bytes = TripReport.Excel(report);
-        using var book = new XLWorkbook(new MemoryStream(bytes));
-        Assert.Equal(3,book.Worksheets.Count); var sheet = book.Worksheet("Стоянки");
-        Assert.False(sheet.Cell("A7").HasFormula); Assert.Equal("=1+1",sheet.Cell("A7").GetString()); Assert.Equal("00123",sheet.Cell("B7").GetString());
-        Assert.Equal(Start,sheet.Cell("E7").GetDateTime()); Assert.Equal(TimeSpan.FromHours(27),sheet.Cell("G7").GetTimeSpan()); Assert.Equal("[h]:mm:ss",sheet.Cell("G7").Style.NumberFormat.Format);
-        Assert.Equal(TimeSpan.FromHours(27),book.Worksheet("Підсумки").Cell("F8").GetTimeSpan());
-        Assert.True(sheet.AutoFilter.IsEnabled); Assert.Equal(6,sheet.SheetView.SplitRow); Assert.Equal(6,sheet.PageSetup.LastRowToRepeatAtTop);
-        Assert.Equal(XLPageOrientation.Landscape,sheet.PageSetup.PageOrientation); Assert.Equal(1,sheet.PageSetup.PagesWide); Assert.Single(sheet.PageSetup.PrintAreas);
-        Assert.Equal("Подій за цей період немає.",book.Worksheet("Поїздки").Cell("A7").GetString());
-        using var package = SpreadsheetDocument.Open(new MemoryStream(bytes),false); Assert.Empty(new OpenXmlValidator().Validate(package));
+        using var book=new XLWorkbook(new MemoryStream(LegacyReportTests.Example("combined")));
+        var sheet=Assert.Single(book.Worksheets);
+        Assert.Contains(sheet.CellsUsed(),c=>c.GetString()=="27 ч");
+        Assert.Contains(sheet.CellsUsed(),c=>c.GetString()=="Список подій");
+        Assert.Contains(sheet.CellsUsed(),c=>c.DataType==XLDataType.DateTime&&c.GetDateTime()==new DateTime(2026,11,28));
     }
 }

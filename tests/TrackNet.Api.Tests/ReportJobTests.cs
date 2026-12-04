@@ -30,13 +30,14 @@ public sealed class ReportJobTests
  }
  [Fact]
  public void CheckpointAssemblyKeepsBothVehiclesAndAggregateLimits(){
-  var a=new ReportVehicle(1,"First",null,null,null,null);var b=a with {Id=2,Name="Second"};
+  var a=new ReportVehicle(1,"First",null,"First",null,null);var b=a with {Id=2,Name="Second",Brand="Second"};
   TripReportData Part(ReportVehicle vehicle,int points)=>new("2026-11-01","2026-11-01",[],[new(vehicle,0,0,0,0,0,points,0,0)]);
   string Json(TripReportData data)=>JsonSerializer.Serialize(data,ReportJobStore.Json);
   var request=new ReportRequest("combined",[1,2],"2026-11-01","2026-11-01",[]);
   var file=ReportJobEngine.Assemble(request,[Json(Part(a,100)),Json(Part(b,200))],default);
-  using var book=new XLWorkbook(new MemoryStream(file));var sheet=book.Worksheet("Підсумки");
-  Assert.Equal("First",sheet.Cell("A7").GetString());Assert.Equal("Second",sheet.Cell("A8").GetString());Assert.Equal(300,sheet.Cell("H9").GetDouble());
+  using var book=new XLWorkbook(new MemoryStream(file));Assert.Equal(2,book.Worksheets.Count);
+  Assert.Contains(book.Worksheet("Події 1").CellsUsed(),c=>c.GetString()=="First");
+  Assert.Contains(book.Worksheet("Події 2").CellsUsed(),c=>c.GetString()=="Second");
   Assert.Throws<ManagementException>(()=>ReportJobEngine.Assemble(request,[Json(Part(a,200000)),Json(Part(b,200000))],default));
  }
  [RestoredDatabaseFact]

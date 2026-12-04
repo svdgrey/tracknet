@@ -1,22 +1,56 @@
 <div class="layout-content"><div class="ui-g"><div class="ui-g-12"><section class="card">
-    <div class="zone-toolbar"><h1>Маршрути</h1>
-      @if (canEdit()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(0)"><span class="ui-button-text">Новий маршрут</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="save()"><span class="ui-button-text">Зберегти маршрут</span></button> }
-      @if (canDelete()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><span class="ui-button-text">Видалити маршрут</span></button> }
-      <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="refresh()"><span class="ui-button-text">Оновити</span></button>
-      @if (dirty()) { <span role="status">Є незбережені зміни</span> }
-    </div>
+    @if(dirty()){<span role="status">Є незбережені зміни</span>}
     @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
     @if (busy()) { <p role="status">Зачекайте…</p> }
     @if (tileError()) { <p role="status">Підкладка карти недоступна.</p> }
-    <div class="split-box">
-      <aside aria-label="Список маршрутів"><label>Пошук<input pInputText type="search" class="ui-inputtext ui-widget" [value]="search()" (input)="search.set($any($event.target).value)"></label>
-        <div class="zone-list" role="list">@for (row of filtered(); track row.id) { <div role="listitem"><button pButton [class.active]="card()?.id === row.id" [disabled]="busy()" (click)="select(row.id)">↝ {{ row.name || '[Без назви]' }}</button></div> } @empty { <p>Маршрутів не знайдено.</p> }</div>
-        @if (card()) { <div class="zone-fields"><label for="zone-name">Найменування</label><input pInputText id="zone-name" class="ui-inputtext ui-widget" maxlength="200" [disabled]="!canEdit() || busy()" [value]="name()" (input)="rename($any($event.target).value)"><p>Точки: {{ points().length }}</p><button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all" (click)="fit()"><span class="ui-button-text">Показати маршрут</span></button>
-        @if (canEdit()) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="select(card()!.id)"><span class="ui-button-text">Скасувати зміни</span></button> }</div> }
+    <div class="split-box" [style.--tree-width]="treeWidth()+'%'">
+      <aside aria-label="Список маршрутів">
+        <div class="zone-toolbar" role="toolbar" aria-label="Маршрути">
+          @if(canEdit()){
+            <button pButton aria-label="Новий маршрут" title="Новий маршрут" [disabled]="busy()" (click)="select(0)"><i class="pi pi-plus" aria-hidden="true"></i></button>
+            <button pButton aria-label="Маршрут із транспорту" title="Маршрут із транспорту за період" [disabled]="busy()" (click)="openImport()"><i class="pi pi-car" aria-hidden="true"></i></button>
+            <button pButton aria-label="Редагувати маршрут" title="Редагувати назву маршруту" [disabled]="busy() || !card()" (click)="openRename()"><i class="pi pi-pencil" aria-hidden="true"></i></button>
+          }
+          @if(canDelete()){<button pButton aria-label="Видалити маршрут" title="Видалити маршрут" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><i class="pi pi-trash" aria-hidden="true"></i></button>}
+          <button pButton aria-label="Показати маршрут" title="Показати маршрут" [disabled]="busy() || !card() || (!points().length && !trackPointCount())" (click)="fit()"><i class="pi pi-expand" aria-hidden="true"></i></button>
+        </div>
+        <p-tree #routeTree class="zone-list" [value]="treeNodes()" selectionMode="single" [selection]="treeSelection()" (onNodeSelect)="selectNode($event.node)" (onNodeUnselect)="selectNode($event.node); routeTree.selection.set(treeSelection() ?? null)" (onNodeExpand)="expandNode($event.node,true)" (onNodeCollapse)="expandNode($event.node,false)" ariaLabel="Маршрути">
+          <ng-template pTemplate="default" let-node><span [class.editing-zone]="node.key === treeSelection()?.key">{{node.label}}</span></ng-template>
+        </p-tree>
       </aside>
+      <div class="tree-splitter" role="separator" tabindex="0" aria-label="Ширина панелі маршрутів" aria-orientation="vertical" aria-valuemin="10" aria-valuemax="60" [attr.aria-valuenow]="treeWidth()" (pointerdown)="startTreeResize($event)" (pointermove)="moveTreeResize($event)" (pointerup)="endTreeResize()" (pointercancel)="endTreeResize()" (lostpointercapture)="endTreeResize()" (keydown)="keyTreeResize($event)"></div>
       <div class="map-area">
-        @if (card()) {
-          <section class="address-search" aria-label="Пошук адреси">
+        <div class="route-map-frame">
+          @if(card()){
+            <div class="map-route-tools" role="toolbar" aria-label="Редактор маршруту">
+              @if(canEdit()){
+                <button pButton title="Додати точку перед вибраною частиною" aria-label="Додати точку перед" [disabled]="busy() || matching()" (click)="addBefore()"><i class="pi pi-angle-left"></i></button>
+                <button pButton title="Додати точку після вибраної частини" aria-label="Додати точку після" [disabled]="busy() || matching()" [attr.aria-pressed]="!!pointMode()" (click)="addAfter()"><i class="pi pi-plus"></i></button>
+                <button pButton title="Додати GPS-трек після вибраної частини" aria-label="Додати трек після" [disabled]="busy() || matching()" (click)="openImport()"><i class="pi pi-car"></i></button>
+                <button pButton title="Видалити вибрану точку або частину" aria-label="Видалити вибрану частину" [disabled]="busy() || matching() || selectedPoint()===null" (click)="removeSelected()"><i class="pi pi-trash"></i></button>
+                <button pButton aria-label="Перемістити частину раніше" title="Перемістити на одну позицію раніше в порядку маршруту" [disabled]="busy() || matching() || selectedPoint()===null || selectedPoint()===0" (click)="movePoint(selectedPoint()!,-1)"><i class="pi pi-arrow-up"></i></button>
+                <button pButton aria-label="Перемістити частину пізніше" title="Перемістити на одну позицію пізніше в порядку маршруту" [disabled]="busy() || matching() || selectedPoint()===null || selectedPoint()===points().length-1" (click)="movePoint(selectedPoint()!,1)"><i class="pi pi-arrow-down"></i></button>
+                <button pButton aria-label="Змінити назву точки" title="Змінити назву вибраної точки" [disabled]="busy() || matching() || selectedPoint()===null || !!track()" [attr.aria-pressed]="pointNameOpen()" (click)="pointNameOpen.update(toggle)"><i class="pi pi-pencil"></i></button>
+                @if(pointNameOpen() && selectedPoint()!==null && !track()){
+                  <input pInputText class="point-name-input" aria-label="Назва точки" placeholder="Назва точки" maxlength="1000" [disabled]="busy() || matching()" [value]="points()[selectedPoint()!].name || ''" (change)="setPointName(selectedPoint()!, $any($event.target).value)" (keydown.enter)="$any($event.target).blur();pointNameOpen.set(false)" (keydown.escape)="pointNameOpen.set(false)" />
+                }
+                <button pButton title="Прив’язати вибрану точку до найближчого місця на лінії OSRM" aria-label="Прив’язати точку до OSRM" [disabled]="busy() || matching() || routing() || !snapTarget()" (click)="snapSelected()"><i class="pi pi-map-marker"></i></button>
+                <button pButton [title]="track()?'Перетворити GPS-трек на опорні точки':'Прибрати зайві опорні точки без зміни шляху'" aria-label="Оптимізувати маршрут" [disabled]="busy() || matching() || (points().length<3 && !track())" (click)="track() ? convertTrack() : optimize()"><i class="pi pi-filter"></i></button>
+              }
+              <button pButton title="Пошук адреси" aria-label="Пошук адреси" [attr.aria-pressed]="searchOpen()" (click)="toggleSearch()"><i class="pi pi-search"></i></button>
+              @if(track()){<button pButton title="Обробка GPS-треку та порівняння з OSRM" aria-label="Обробка GPS-треку" [attr.aria-pressed]="toolsOpen()" (click)="toggleTools()"><i class="pi pi-cog"></i></button>}
+              <button pButton title="Показати маршрут" aria-label="Вписати маршрут у карту" (click)="fit()"><i class="pi pi-expand"></i></button>
+            </div>
+            @if(selectedEdge()!==null && edgeEnds(selectedEdge()!)){
+              <div class="route-edge-mode" role="group" aria-label="Режим ділянки">
+                <span>Ділянка {{selectedEdge()!+1}} → {{selectedEdge()!+2}}</span>
+                <button pButton [disabled]="!canEdit() || busy() || matching()" [attr.aria-pressed]="!points()[selectedEdge()!].manualToNext" (click)="setEdgeMode(false)">По дорогах</button>
+                <button pButton [disabled]="!canEdit() || busy() || matching()" [attr.aria-pressed]="!!points()[selectedEdge()!].manualToNext" (click)="setEdgeMode(true)">Вручну</button>
+                <button pButton aria-label="Закрити вибір ділянки" (click)="closeEdge()">×</button>
+              </div>
+            }
+            @if(pointMode()){<div class="map-route-hint" role="status">Shift + клік — ручна ділянка. Натисніть на карту — нова точка з’явиться {{insertBefore()?"перед":"після"}} вибраної.<button pButton (click)="pointMode.set(null)">Завершити</button></div>}
+            @if(searchOpen()){<div class="route-float-panel">          <section class="address-search" aria-label="Пошук адреси">
             <form (submit)="$event.preventDefault(); findAddresses()">
               <label for="address-query">Адреса</label><input pInputText id="address-query" class="ui-inputtext ui-widget" type="search" maxlength="200" placeholder="Вулиця, номер будинку, місто" [value]="addressQuery()" [disabled]="busy()" (input)="updateAddressQuery($any($event.target).value)">
               <button pButton type="submit" class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || addressSearching() || addressQuery().trim().length < 2"><span class="ui-button-text">Знайти адресу</span></button>
@@ -26,42 +60,89 @@
             @if (addressSearched() && addresses().length === 0) { <p role="status">Адрес не знайдено. Уточніть запит або перевірте покриття карти.</p> }
             @if (addresses().length) { <ul class="address-results" aria-label="Знайдені адреси">@for (address of addresses(); track $index) {
               <li><span>{{ address.name }}</span><div><button pButton type="button" [disabled]="busy()" (click)="showAddress(address)">Показати на карті</button>
-              @if (canEdit()) { <button pButton type="button" [disabled]="busy() || points().length >= 500" (click)="addAddress(address)">Додати точку</button> }</div></li>
+              @if (canEdit()) { <button pButton type="button" [disabled]="busy() || points().length >= 100" (click)="addAddress(address)">Додати точку</button> }</div></li>
             }</ul><small>Пошук: Nominatim · © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a></small> }
           </section>
-          <div class="waypoints" aria-label="Точки маршруту">
-            @for (point of points(); track $index; let i = $index) {
-              <div class="waypoint" [class.selected]="selectedPoint() === i">
-                <span>{{ i + 1 }}.</span>
-                <input pInputText class="ui-inputtext ui-widget point-name" [attr.aria-label]="'Назва точки ' + (i + 1)" maxlength="1000" [value]="point.name ?? ''" [disabled]="busy() || !canEdit()" (input)="setPointName(i, $any($event.target).value)">
-                <input pInputText type="number" step="any" min="-90" max="90" [attr.aria-label]="'Широта точки ' + (i + 1)" [value]="point.latLng?.lat ?? ''" [disabled]="busy() || !canEdit()" (change)="setCoordinate(i, 'lat', $any($event.target))">
-                <input pInputText type="number" step="any" min="-180" max="180" [attr.aria-label]="'Довгота точки ' + (i + 1)" [value]="point.latLng?.lng ?? ''" [disabled]="busy() || !canEdit()" (change)="setCoordinate(i, 'lng', $any($event.target))">
-                @if (canEdit()) {
-                  <button pButton [attr.aria-label]="'Перемістити точку ' + (i + 1) + ' вгору'" [disabled]="busy() || i === 0" (click)="movePoint(i, -1)">↑</button>
-                  <button pButton [attr.aria-label]="'Перемістити точку ' + (i + 1) + ' вниз'" [disabled]="busy() || i === points().length - 1" (click)="movePoint(i, 1)">↓</button>
-                  <button pButton [attr.aria-label]="'Видалити точку ' + (i + 1)" [disabled]="busy()" (click)="removePoint(i)">×</button>
-                }
+</div>}
+            @if(toolsOpen() && track()){
+              <section class="route-float-panel" aria-label="Обробка GPS-треку">
+                        @if(track();as gps){
+          <div class="track-summary"><strong>GPS-трек: {{gps.source.vehicleName}}</strong><span>{{gps.source.from}} {{gps.source.fromTime}} — {{gps.source.to}} {{gps.source.toTime}}</span><span>Точки: {{trackPointCount()}} · Розриви: {{gps.gapCount}} · Відкинуті некоректні позиції: {{gps.invalidPointCount}}</span><label><input type="checkbox" [checked]="showStops()" (change)="toggleStops()" />Показувати стоянки (від 5 хв)</label><small>Оригінальні GPS-точки збережені без змін. Розриви даних не з’єднуються.</small>
+            @if(canEdit()){
+              <button pButton [disabled]="matching() || busy()" (click)="convertTrack()">Перетворити на опорні точки</button>
+              <small>Збіг із GPS перевіряється з допуском 20 м; на невідповідних ділянках усі GPS-точки залишаються редагованими. Після перетворення окрема копія GPS-треку видаляється.</small>
+              <div class="matching-tools"><label>Точність проріджування, м<input pInputText type="number" min="0" max="100" [disabled]="matching() || busy()" [ngModel]="toleranceMeters()" (ngModelChange)="toleranceMeters.set($event)" /></label>
+                <button pButton [disabled]="matching() || busy()" (click)="matchTrack()">Зіставити з дорогами й прорідити</button>
+                @if(matching()){<span role="status">Зіставляємо GPS-трек із дорогами…</span><button pButton (click)="cancelMatching()">Скасувати обробку</button>}
               </div>
-            } @empty { <p>Маршрут не містить точок.</p> }
+            }
+            @if(matchingError()){<p role="alert">{{matchingError()}}</p>}
+            @if(gps.processed;as result){
+              <div class="track-comparison" role="group" aria-label="Порівняння треків">
+                <span>Оригінальний GPS-трек — синій, завжди відображається</span>
+                <label><input type="checkbox" [checked]="showProcessed()" (change)="toggleProcessed()" />OSRM — помаранчевий пунктир</label>
+                <span>Зіставлено GPS-точок: {{result.matchedPointCount}} / {{result.inputPointCount}}. Не зіставлено: {{result.unmatchedPointCount}}.</span>
+                <span>Вершини шляху: {{result.geometryPointCount}} → {{result.simplifiedPointCount}}. Точність: {{result.toleranceMeters}} м. Мінімальна впевненість OSRM: {{matchConfidence()}}%.</span>
+                @if(result.unmatchedPointCount || matchConfidence()<50){<strong>Перевірте результат: є пропущені точки або невпевнено визначені ділянки.</strong>}
+                @if(canEdit()){<button pButton [disabled]="busy() || matching()" (click)="removeProcessed()">Прибрати результат обробки</button>}
+                <small>Зіставлення з дорогами — припущення OSRM. Збережіть маршрут, щоб зберегти результат разом з оригіналом.</small>
+              </div>
+            }
           </div>
-          @if (canEdit()) { <small>Натисніть на карту, щоб додати точку. Перетягуйте маркери або змінюйте координати та порядок у списку.</small> }
         }
-        @if (card()) {
-          <div class="routing-toolbar"><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || routing() || points().length < 2" (click)="calculate()"><span class="ui-button-text">Розрахувати маршрут</span></button>
-          @if (routing()) { <span role="status">Розраховуємо шлях дорогами…</span> }
-          @if (road(); as route) { <strong role="status">{{ distance(route.distance) }} · {{ duration(route.duration) }}</strong> }
-          </div>
-        }
-        @if (routingError()) { <p class="message" role="alert">{{ routingError() }}</p> }
-        @if (road(); as route) {
-          <details class="route-instructions"><summary>Інструкції руху ({{ route.steps.length }})</summary><ol>@for (step of route.steps; track $index) { <li>{{ instruction(step) }} <span>{{ distance(step.distance) }}</span></li> }</ol></details>
-          <small>Орієнтовний час без урахування поточних заторів. © OpenStreetMap contributors</small>
-        } @else { <small>Пунктир показує лише порядок точок. Шлях дорогами ще не розраховано.</small> }
-        <div #map class="zone-map" role="region" aria-label="Карта маршрутів"></div>
+
+                @if(displayRoad();as route){<details class="route-instructions"><summary>Інструкції руху ({{route.steps.length}})</summary><ol>@for(step of route.steps;track $index){<li>{{instruction(step)}}</li>}</ol></details>}
+              </section>
+            }
+            <div class="map-route-status" role="status">
+              <span>{{selectedLabel()}}</span>
+              @if(routing()){<span>Розрахунок з’єднувальних ділянок…</span>}
+              @if(routingError()){<span role="alert">{{routingError()}}</span>}
+              @if(optimizationMessage()){<span>{{optimizationMessage()}}</span>}
+              @if(displayRoad();as route){<span>Шлях дорогами: {{distance(route.distance)}}</span>}
+            </div>
+          }
+
+          @if(card() && canEdit() && showEditActions()){
+            <div class="edit-actions" role="group" aria-label="Дії редактора маршрутів">
+              <button pButton [disabled]="busy() || matching() || !undoStack().length" (click)="undo()" title="Скасувати останню зміну">Undo</button>
+              <button pButton [disabled]="busy() || matching() || !redoStack().length" (click)="redo()" title="Повторити скасовану зміну">Redo</button>
+              <button pButton aria-label="Скасувати зміни" [disabled]="busy() || matching() || !dirty()" (click)="cancelEdits()" title="Скасувати всі незбережені зміни">Скасувати</button>
+              <button pButton aria-label="Зберегти маршрут" [disabled]="busy() || matching() || !dirty()" (click)="save()">Зберегти</button>
+            </div>
+          }
+          <div #map class="zone-map" role="region" aria-label="Карта маршрутів"></div>
+        </div>
       </div>
     </div>
   </section></div></div></div>
 <app-dialog #deleteDialog class="delete-dialog card" labelledBy="delete-title" (cancel)="closeDelete($event)"><h2 id="delete-title">Підтвердження</h2><p>Ви впевнені, що хочете назавжди видалити маршрут «{{ card()?.name }}»?</p>
   @if (error()) { <p class="message" role="alert">{{ error() }}</p> }
   <div class="dialog-actions"><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy() || !card()" (click)="remove()"><span class="ui-button-text">Так</span></button><button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="busy()" (click)="closeDelete()"><span class="ui-button-text">Ні</span></button></div>
+</app-dialog>
+
+<app-dialog #nameDialog labelledBy="route-name-title" (cancel)="closeName()">
+ <form class="route-name-form" (ngSubmit)="applyName()"><h2 id="route-name-title">Редагувати маршрут</h2>
+ <div class="route-name-field"><label for="route-name">Найменування</label><input pInputText id="route-name" name="routeName" maxlength="200" required [ngModel]="draftName()" (ngModelChange)="draftName.set($event)" /></div>
+ <div class="dialog-actions"><button pButton type="submit" [disabled]="busy() || !draftName().trim()">Зберегти</button><button pButton type="button" (click)="closeName()">Скасувати</button></div></form>
+</app-dialog>
+
+<app-dialog #importDialog labelledBy="import-route-title" (cancel)="closeImport($event)">
+ <form class="import-route-form" (ngSubmit)="importTrack()"><h2 id="import-route-title">Маршрут із транспорту</h2>
+ <div class="import-field"><label for="import-vehicle">Транспорт</label>
+ <p-treeselect inputId="import-vehicle" ariaLabel="Транспорт" name="importVehicle" [options]="importNodes()" [ngModel]="importSelection()" (onNodeSelect)="chooseImportNode($event.node)" selectionMode="single" [disabled]="importBusy()" [fluid]="true" [filter]="true" filterBy="label,searchText" filterPlaceholder="Назва, номер або група" [filterInputAutoFocus]="true" [resetFilterOnHide]="true" placeholder="Оберіть транспорт" emptyMessage="Транспорт не знайдено" scrollHeight="260px" appendTo="body" />
+ </div>
+ <label>Найменування<input pInputText name="importName" maxlength="200" required [disabled]="importBusy()" [ngModel]="importName()" (ngModelChange)="importName.set($event)" /></label>
+ <div class="import-field"><span>Період</span><app-history-calendar [range]="true" [from]="importFrom()" [to]="importTo()" [timeEnabled]="true" [showTimeToggle]="false" [startTime]="importTimes().start" [endTime]="importTimes().end" (changed)="importFrom.set($event.from);importTo.set($event.to)" (timeChanged)="importTimes.set($event)" /></div>
+ <p>Усі придатні GPS-точки за період до 31 дня, включно з точками на стоянках. Без проріджування.</p>
+ @if(importBusy()){<p role="status">Завантаження…</p>}
+ @if(importError()){<p role="alert">{{importError()}}</p>}
+ <div class="dialog-actions"><button pButton type="submit" [disabled]="importBusy() || importVehicle()===null || !importName().trim()">Додати трек</button><button pButton type="button" [disabled]="importBusy()" (click)="closeImport()">Скасувати</button></div>
+ </form>
+</app-dialog>
+
+<app-dialog #leaveDialog labelledBy="leave-route-title" (cancel)="resolveLeave(false,$event)">
+ <h2 id="leave-route-title">Незбережені зміни маршруту</h2><p>Зберегти зміни перед переходом?</p>
+ @if(error()){<p role="alert">{{error()}}</p>}
+ <div class="dialog-actions"><button pButton [disabled]="busy()" (click)="saveAndLeave()">Зберегти та перейти</button><button pButton [disabled]="busy()" (click)="discardAndLeave()">Відкинути зміни</button><button pButton [disabled]="busy()" (click)="resolveLeave(false)">Залишитися</button></div>
 </app-dialog>

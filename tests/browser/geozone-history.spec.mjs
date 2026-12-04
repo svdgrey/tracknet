@@ -62,3 +62,21 @@ test('geozone history counts day and period transitions, preserves refresh and c
     }
   }
 });
+
+test('geozone history closes and resizes with persistent width',async({page})=>{
+ await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{view:true}}}}));
+ await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
+ await page.route('**/api/monitoring',r=>r.fulfill({json:{vehicles:[{id:1,name:'Авто',latitude:50.45,longitude:30.52,imageId:1,moduleState:true,speed:0,latestPosTime:'2026-11-28T10:00:00'}],groups:[],memberships:[],geozones:[]}}));
+ await page.route('**/api/monitoring/vehicles/1/address',r=>r.fulfill({json:{address:null}}));await page.route('**/api/monitoring/vehicles/1/sensors',r=>r.fulfill({json:{sensors:[]}}));
+ async function open(){await page.getByRole('treeitem',{name:/Без групи/}).locator('.p-tree-node-toggle-button').click();await page.locator('app-transport-tree .vehicle').click();await page.getByRole('button',{name:'Історія геозон',exact:true}).click();}
+ await page.goto('/monitoring');await open();const panel=page.locator('app-geozone-history'),handle=page.getByRole('separator',{name:'Ширина історії геозон'});
+ const before=await panel.boundingBox(),bar=await handle.boundingBox();await page.mouse.move(bar.x+3,bar.y+150);await page.mouse.down();await page.mouse.move(bar.x-100,bar.y+150,{steps:8});await page.mouse.up();
+ await expect.poll(async()=>(await panel.boundingBox()).width).toBeGreaterThan(before.width+90);
+ const width=await handle.getAttribute('aria-valuenow');expect(await page.evaluate(()=>localStorage.getItem('tracknet.monitoring.geozoneHistoryWidth'))).toBe(width);
+ await page.getByRole('button',{name:'Закрити історію геозон'}).click();await expect(panel).toHaveCount(0);
+ await page.getByRole('button',{name:'Історія геозон',exact:true}).click();await expect(handle).toHaveAttribute('aria-valuenow',width);
+ await handle.focus();await handle.press('ArrowLeft');await expect(handle).toHaveAttribute('aria-valuenow',String(Number(width)+20));
+ await page.reload();await open();await expect(handle).toHaveAttribute('aria-valuenow',String(Number(width)+20));
+ await page.setViewportSize({width:375,height:812});await expect(page.getByRole('button',{name:'Закрити історію геозон'})).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+ await page.getByRole('button',{name:'Закрити історію геозон'}).click();await expect(panel).toHaveCount(0);
+});

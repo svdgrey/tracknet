@@ -7,6 +7,9 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { Subject, firstValueFrom, takeUntil, timeout } from 'rxjs';
 import { HistoryCalendar } from './history-calendar';
+import { Router } from '@angular/router';
+import { AuthService } from '../auth/auth.service';
+import { RouteHistoryDraft } from '../saved-routes/route-history-draft';
 import * as L from 'leaflet/dist/leaflet-src.esm.js';
 
 interface Coordinate { time: string; latitude: number; longitude: number; speed: number | null }
@@ -15,8 +18,25 @@ interface Result { pointCount: number; invalidPointCount: number; gapCount: numb
 
 @Component({ selector: 'app-history', imports:[ButtonDirective, Checkbox, TabsModule, FormsModule, HistoryCalendar], templateUrl: './history.html', styleUrl: './history.scss',host:{'[style.width.px]':'width()'} })
 export class HistoryPanel {
+  private readonly auth=inject(AuthService);
+  private readonly router=inject(Router);
+  private readonly routeDraft=inject(RouteHistoryDraft);
+  readonly canCreateRoute=computed(()=>(this.auth.user()?.rights['map'] as {edit?:boolean})?.edit===true);
+  readonly openingRoute=signal(false);
+  async createRoute():Promise<void>{
+    const result=this.result(),tracks=this.paths().filter(part=>part.length);
+    if(!this.canCreateRoute()||this.loading()||this.openingRoute()||!result||!tracks.length)return;
+    if(tracks.reduce((count,part)=>count+part.length,0)>100000){this.error.set('Для маршруту оберіть не більше 100 000 GPS-точок. Скоротіть період або виберіть окремі поїздки.');return;}
+    const from=this.mode()==='day'?this.day():this.from(),to=this.mode()==='day'?from:this.to();
+    const times=this.timeEnabled()?(this.mode()==='day'?this.dayTimes():this.periodTimes()):{start:'00:00',end:'23:59'};
+    this.routeDraft.track={kind:'gps-track',tracks:structuredClone(tracks),source:{vehicleId:this.vehicle().id,vehicleName:this.vehicle().displayName?.trim()||this.vehicle().name,from,to,fromTime:times.start,toTime:times.end},invalidPointCount:this.full()?result.invalidPointCount:0,gapCount:this.full()?result.gapCount:0};
+    this.openingRoute.set(true);
+    try{if(!await this.router.navigate(['/saved-routes']))this.routeDraft.track=null;}
+    catch{this.routeDraft.track=null;this.error.set('Не вдалося відкрити редактор маршруту.');}
+    finally{this.openingRoute.set(false);}
+  }
   readonly map = input.required<L.Map>();
-  readonly vehicle = input.required<{ id: number; name: string; latestPosTime: string | null }>();
+  readonly vehicle = input.required<{ id: number; name: string; displayName?:string; latestPosTime: string | null }>();
   readonly closed = output<void>();
   readonly accessLost = output<void>();
   readonly loadingStarted = output<void>();

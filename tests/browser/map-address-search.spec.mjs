@@ -15,7 +15,7 @@ test('legacy address control searches, selects polygon and point, retains text a
   await page.route('**/api/geocoding/search',r=>{requests.push(r.request().postDataJSON());return r.fulfill({json:[{name:'Хрещатик, Київ',lat:50.45,lng:30.52,geometry:polygon},{name:'<img src=x onerror=alert(1)>',lat:50.45,lng:30.52}]});});
   await page.goto('/map/monitoring');
   const open=page.getByRole('button',{name:'Пошук адреси на карті',exact:true});
-  await expect(page.locator('.searchbox-collapsed')).toHaveCSS('width','48px');await open.click();
+  await expect(page.locator('.searchbox-collapsed')).toHaveCSS('width','34px');await open.click();
   const input=page.getByRole('textbox',{name:'Адреса на карті'});
   await expect(input).toBeFocused();await expect(page.locator('.searchbox')).toHaveCSS('width','360px');
   await input.fill('Київ');await expect(page.getByRole('button',{name:'Хрещатик, Київ',exact:true})).toBeVisible();
