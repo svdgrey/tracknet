@@ -32,6 +32,7 @@ test('manage users and groups through TrackNet, enforce permissions and revoke s
     await page.getByRole('tab', { name: 'Групи користувачів' }).click();
     await page.getByRole('button', { name: 'Додати', exact: true }).click();
     await page.locator('#group-name').fill(name);
+    await page.getByRole('button', { name: 'Права доступу' }).click();
     await page.getByRole('switch', { name: 'Мапа view', exact: true }).check();
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
     await expect(page).toHaveURL(/\/users\?tab=groups/);
@@ -49,9 +50,12 @@ test('manage users and groups through TrackNet, enforce permissions and revoke s
     await page.screenshot({ path: '.local/screenshots/user-editor.png', fullPage: true });
     await page.locator('#username').fill(name);
     await page.locator('#password').fill(password);
+    await page.getByRole('button', { name: 'Особисті дані' }).click();
     await page.locator('#firstname').fill('Тест');
     await page.locator('#lastname').fill('Користувач');
-    await page.locator('#group').selectOption({ label: name });
+    await page.getByRole('button', { name: 'Доступ', exact: false }).click();
+    await page.locator('p-select').click();
+    await page.getByRole('option', { name, exact: true }).click();
     await page.getByRole('button', { name: 'Зберегти', exact: true }).click();
     await expect(page).toHaveURL(/\/users\?tab=users/);
     const users = await (await context.request.get('/api/management/users')).json();

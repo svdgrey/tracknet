@@ -1,4 +1,4 @@
-import { RowsViewport } from '../ui/rows-viewport';
+
 import { FormsModule } from '@angular/forms';
 import { TableModule } from '@openng/optimus-ui/table';
 import { Select } from '@openng/optimus-ui/select';
@@ -17,7 +17,7 @@ interface Row { id: number; serialNo: string | null; imei: string | null; state:
 interface Fields { serialNo: string | null; imei: string | null; vehicleId: number | null }
 interface Card { data: Fields; version: string; state: boolean; firmware: string | null; type: number | null; updateTime: string | null; switchTime: string | null; assignmentConflict: boolean; vehicles: Option[] }
 
-@Component({ selector: 'app-modules', imports: [RowsViewport, ButtonDirective, InputText, Select, TableModule, AppDialog, FormsModule], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './modules.scss'] })
+@Component({ selector: 'app-modules', imports: [ButtonDirective, InputText, Select, TableModule, AppDialog, FormsModule], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './modules.scss'] })
 export class ModulesPage {
   selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:'',label:'[Не призначено]'},...rows.map((vehicle:any)=>({value:vehicle.id,label:String(vehicle.name)}))];}
 

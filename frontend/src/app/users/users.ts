@@ -1,5 +1,5 @@
 import { MultiSelect } from '@openng/optimus-ui/multiselect';
-import { RowsViewport } from '../ui/rows-viewport';
+
 import { Dialog } from '@openng/optimus-ui/dialog';
 import { TableModule } from '@openng/optimus-ui/table';
 import { TabsModule } from '@openng/optimus-ui/tabs';
@@ -23,7 +23,7 @@ interface Group { id: number; name: string; system: boolean; vehiclePattern: str
 interface Options { groups: Group[]; vehicleGroups: { id: number; name: string }[] }
 const emptyRights = (): Rights => ({ map: { view: false, edit: false, delete: false }, vehicles: { view: false, edit: false, delete: false }, users: { view: false, edit: false, delete: false } });
 
-@Component({ selector: 'app-users', imports: [MultiSelect, RowsViewport, ButtonDirective, InputText, Checkbox, ToggleSwitch, Select, TabsModule, TableModule, Dialog, FormsModule], templateUrl: './users.html', styleUrl: './users.scss' })
+@Component({ selector: 'app-users', imports: [MultiSelect, ButtonDirective, InputText, Checkbox, ToggleSwitch, Select, TabsModule, TableModule, Dialog, FormsModule], templateUrl: './users.html', styleUrls: ['../reports/report-wizard.scss','./users.scss'] })
 export class UsersPage {
   formDisabled():boolean{return this.busy() || !this.can('edit') || (this.editor === 'user' ? this.user.id === this.auth.user()?.id : this.group.system || this.group.id === this.auth.user()?.groupId);}
   selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:null,label:'Не вибрано'},...rows.map((g:any)=>({value:g.id,label:String(g.name)}))];}
@@ -39,6 +39,9 @@ export class UsersPage {
   readonly options = signal<Options>({ groups: [], vehicleGroups: [] });
   readonly editor = this.route.snapshot.data['editor'] as 'user' | 'group' | undefined;
 
+  readonly editorSection=signal(0);
+  editorSections():string[]{return this.editor==='user'?['Обліковий запис','Особисті дані','Доступ']:['Основні дані','Права доступу'];}
+  closeEditor(visible:boolean):void{if(!visible&&!this.busy())this.cancel();}
   readonly modules = [{ key: 'map', label: 'Мапа' }, { key: 'vehicles', label: 'Транспорт' }, { key: 'users', label: 'Користувачі' }] as const;
   readonly actions = ['view', 'edit', 'delete'] as const;
   tab: 'users' | 'groups' = this.route.snapshot.queryParamMap.get('tab') === 'groups' ? 'groups' : 'users';
@@ -90,7 +93,7 @@ export class UsersPage {
   cancel(): void { void this.router.navigate(['/users'], { queryParams: { tab: this.editor === 'group' ? 'groups' : this.tab } }); }
   private async csrf(): Promise<void> { await firstValueFrom(this.http.get('/api/auth/csrf').pipe(timeout(10000))); }
   async save(): Promise<void> {
-    if (this.busy()) return;
+    if (this.formDisabled()) return;
     this.busy.set(true); this.error.set('');
     try {
       await this.csrf();

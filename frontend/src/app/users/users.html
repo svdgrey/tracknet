@@ -1,5 +1,5 @@
-<div class="layout-content">
-    @if (error()) { <div class="message" role="alert">{{ error() }}</div> }
+<div class="layout-content" [class.users-list-page]="!editor">
+    @if (error() && (!editor || !loaded())) { <div class="message" role="alert">{{ error() }}</div> }
     @if (!loaded() && !error()) { <p role="status">Завантаження…</p> }
     @if (loaded()) {
       @if (!editor) {
@@ -12,7 +12,7 @@
             </p-tablist></p-tabs>
             <div class="ui-tabview-panels"><div class="ui-tabview-panel ui-widget-content" role="tabpanel">
               <div class="ui-datatable ui-widget"><div class="table-scroll">
-                <p-table appRowsViewport ariaLabel="Користувачі та групи" [value]="$any(tab === 'users' ? sortedUsers() : options().groups)" [scrollable]="true" scrollHeight="calc(400px + var(--table-header-height, 40px))" [pt]="{tableContainer:{tabindex:0}}"><ng-template #header><tr>
+                <p-table ariaLabel="Користувачі та групи" [value]="$any(tab === 'users' ? sortedUsers() : options().groups)" [scrollable]="true" scrollHeight="flex" [pt]="{tableContainer:{tabindex:0}}"><ng-template #header><tr>
                     @if (tab === 'users') {
                       <th><button pButton (click)="sort('username')">Ім'я користувача</button></th><th><button pButton (click)="sort('lastname')">ПІБ</button></th><th><button pButton (click)="sort('email')">email</button></th><th>Група</th>
                     } @else { <th>Найменування групи</th><th>Шаблон для назви транспорту</th> }
@@ -31,32 +31,50 @@
           </div>
         </section></div></div>
       } @else {
-        <div class="ui-g ui-fluid"><div class="ui-g-12 ui-g-nopad"><div class="ui-g-12 ui-lg-6" style="padding-top:0"><section class="card card-w-title">
-          <h1>{{ editor === 'user' ? 'Редагування користувача' : 'Редагування групи користувачів' }}</h1>
-          <form (ngSubmit)="save()" #form="ngForm">
-            <fieldset [disabled]="formDisabled()">
-              <div class="ui-g form-group">
-                @if (editor === 'user') {
-                  <div class="ui-g-12"><span class="md-inputfield"><input pInputText id="username" name="username" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="user.username" required maxlength="100" pattern="[a-zA-Z0-9_.@\-]+" autocomplete="off"><label for="username">Ім'я користувача</label></span></div>
-                  <div class="ui-g-12"><span class="md-inputfield"><input pInputText id="password" name="password" type="password" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="password" [required]="user.id === 0" minlength="12" maxlength="128" autocomplete="new-password"><label for="password">Пароль</label></span><small>{{ user.id ? 'Залиште порожнім, щоб не змінювати пароль.' : 'Щонайменше 12 символів.' }}</small></div>
-                  <div class="ui-g-12 ui-md-6"><span class="md-inputfield"><input pInputText id="lastname" name="lastname" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="user.lastname" maxlength="100"><label for="lastname">Прізвище</label></span></div>
-                  <div class="ui-g-12 ui-md-6"><span class="md-inputfield"><input pInputText id="firstname" name="firstname" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="user.firstname" maxlength="100"><label for="firstname">Ім'я</label></span></div>
-                  <div class="ui-g-12 ui-md-4"><span class="md-inputfield"><input pInputText id="email" name="email" type="email" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="user.email" maxlength="254"><label for="email">Поштова скринька</label></span></div>
-                  <div class="ui-g-12"><label class="ui-g-12 ui-md-2" for="group">Группа</label><div class="ui-g-12 ui-md-8"><p-select [disabled]="formDisabled()" inputId="group" name="groupId" class="ui-inputtext ui-widget" [(ngModel)]="user.groupId" [options]="selectChoices0(options().groups)" optionLabel="label" optionValue="value" appendTo="body" /></div></div>
-                  <div class="ui-g-12"><span class="ui-g-12 ui-md-2" id="visibility-label">Видимість груп ТС</span><div class="ui-g-12 ui-md-8"><p-multiselect [options]="options().vehicleGroups" optionLabel="name" optionValue="id" [(ngModel)]="vehicleGroupIds" [ngModelOptions]="{standalone:true}" ariaLabelledBy="visibility-label" [filter]="true" display="chip" placeholder="Не вибрано" appendTo="body" [disabled]="busy() || !can('edit') || user.id === auth.user()?.id" /></div></div>
-                  <div class="ui-g-12"><label><p-checkbox [disabled]="formDisabled()" [binary]="true" name="enabled" [(ngModel)]="user.enabled" /> Обліковий запис увімкнено</label></div>
-                } @else {
-                  <div class="ui-g-12"><span class="md-inputfield"><input pInputText id="group-name" name="name" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="group.name" required maxlength="100"><label for="group-name">Найменування групи</label></span></div>
-                  <div class="ui-g-12"><span class="md-inputfield"><input pInputText id="pattern" name="pattern" class="ui-inputtext ui-widget ui-state-default ui-corner-all ui-state-filled" [(ngModel)]="group.vehiclePattern" maxlength="200"><label for="pattern">Шаблон для назви транспорту</label></span></div>
-                  <div class="ui-g-12 rights-row"><div>Права на модулі</div><div>Перегляд</div><div>Редагування</div><div>Видалення</div></div>
-                  @for (module of modules; track module.key) { <div class="ui-g-12 rights-row"><div>{{ module.label }}</div>@for (action of actions; track action) { <div><label><p-toggleswitch [disabled]="formDisabled()" [ariaLabel]="module.label + ' ' + action" [name]="module.key + action" [(ngModel)]="group.rights[module.key][action]" /></label></div> }</div> }
-                }
-              </div>
-              <button pButton type="submit" class="ui-button ui-widget ui-state-default ui-corner-all save" [disabled]="form.invalid || busy()"><span class="ui-button-text">Зберегти</span></button>
-            </fieldset>
-            <button pButton type="button" class="ui-button ui-widget ui-state-default ui-corner-all cancel" [disabled]="busy()" (click)="cancel()"><span class="ui-button-text">Скасувати</span></button>
+        <p-dialog [header]="editor === 'user' ? (user.id ? 'Редагування користувача' : 'Новий користувач') : (group.id ? 'Редагування групи користувачів' : 'Нова група користувачів')" [visible]="true" (visibleChange)="closeEditor($event)" [modal]="true" [closable]="!busy()" [closeOnEscape]="!busy()" [draggable]="false" [resizable]="false" [dismissableMask]="false" [style]="{width:'min(920px, 96vw)'}" appendTo="body">
+          <form (ngSubmit)="form.valid && save()" #form="ngForm" class="user-editor-form">
+            <div class="wizard">
+              <nav class="steps" aria-label="Розділи редактора">
+                @for(label of editorSections();track $index){<button type="button" [class.active]="editorSection()===$index" [attr.aria-current]="editorSection()===$index?'step':null" (click)="editorSection.set($index)"><span class="step-number">{{$index+1}}</span><span>{{label}}</span></button>}
+              </nav>
+              <section class="step-content" [attr.aria-label]="editorSections()[editorSection()]">
+                <h2>{{editorSections()[editorSection()]}}</h2>
+                <fieldset [disabled]="formDisabled()" class="editor-fields">
+                  @if(editor === 'user'){
+                    <div [hidden]="editorSection()!==0" class="editor-fields">
+                      <label for="username">Ім'я користувача<input pInputText id="username" name="username" [(ngModel)]="user.username" required maxlength="100" pattern="[a-zA-Z0-9_.@\-]+" autocomplete="off" /></label>
+                      <label for="password">Пароль<input pInputText id="password" name="password" type="password" [(ngModel)]="password" [required]="user.id===0" minlength="12" maxlength="128" autocomplete="new-password" /></label>
+                      <small>{{user.id ? 'Залиште порожнім, щоб не змінювати пароль.' : 'Щонайменше 12 символів.'}}</small>
+                      <label class="editor-checkbox"><p-checkbox [disabled]="formDisabled()" [binary]="true" name="enabled" [(ngModel)]="user.enabled" />Обліковий запис увімкнено</label>
+                    </div>
+                    <div [hidden]="editorSection()!==1" class="editor-fields">
+                      <label for="lastname">Прізвище<input pInputText id="lastname" name="lastname" [(ngModel)]="user.lastname" maxlength="100" /></label>
+                      <label for="firstname">Ім'я<input pInputText id="firstname" name="firstname" [(ngModel)]="user.firstname" maxlength="100" /></label>
+                      <label for="email">Поштова скринька<input pInputText id="email" name="email" type="email" email [(ngModel)]="user.email" maxlength="254" /></label>
+                    </div>
+                    <div [hidden]="editorSection()!==2" class="editor-fields">
+                      <label for="group">Група</label><p-select [disabled]="formDisabled()" inputId="group" name="groupId" [(ngModel)]="user.groupId" [options]="selectChoices0(options().groups)" optionLabel="label" optionValue="value" appendTo="body" />
+                      <label id="visibility-label">Видимість груп ТС</label><p-multiselect [options]="options().vehicleGroups" optionLabel="name" optionValue="id" [(ngModel)]="vehicleGroupIds" [ngModelOptions]="{standalone:true}" ariaLabelledBy="visibility-label" [filter]="true" display="chip" placeholder="Не вибрано" appendTo="body" [disabled]="formDisabled()" />
+                    </div>
+                  }@else{
+                    <div [hidden]="editorSection()!==0" class="editor-fields">
+                      <label for="group-name">Найменування групи<input pInputText id="group-name" name="name" [(ngModel)]="group.name" required maxlength="100" /></label>
+                      <label for="pattern">Шаблон для назви транспорту<input pInputText id="pattern" name="pattern" [(ngModel)]="group.vehiclePattern" maxlength="200" /></label>
+                    </div>
+                    <div [hidden]="editorSection()!==1" class="editor-fields">
+                      <div class="rights-row"><div>Права на модулі</div><div>Перегляд</div><div>Редагування</div><div>Видалення</div></div>
+                      @for(module of modules;track module.key){<div class="rights-row"><div>{{module.label}}</div>@for(action of actions;track action){<p-toggleswitch [disabled]="formDisabled()" [ariaLabel]="module.label+' '+action" [name]="module.key+action" [(ngModel)]="group.rights[module.key][action]" />}</div>}
+                    </div>
+                  }
+                </fieldset>
+                @if(error()){<p class="validation" role="alert">{{error()}}</p>}
+                @if(form.invalid){<p class="validation" role="status">Перевірте обов’язкові поля, формат імені, пошти та довжину пароля.</p>}
+                @if(busy()){<p role="status">Збереження…</p>}
+              </section>
+            </div>
+            <div class="wizard-footer"><button pButton type="button" [disabled]="busy()" (click)="cancel()">Скасувати</button><div class="footer-actions"><button pButton type="submit" [disabled]="form.invalid || formDisabled()">Зберегти</button></div></div>
           </form>
-        </section></div></div></div>
+        </p-dialog>
       }
     }
   </div>

@@ -1,9 +1,9 @@
-<div class="layout-content"><section class="card reports-page">
+<div class="layout-content adaptive-table-page"><section class="card reports-page">
  <header class="reports-header"><div><h1>Звіти</h1><p>Ваші звіти та стан їх формування</p></div>@if(allowed()){<button pButton (click)="create()"><i class="pi pi-plus" aria-hidden="true"></i> Створити звіт</button>}</header>
  @if(!allowed()){<p role="alert">Недостатньо прав для звітів.</p>}@else{
  @if(error()){<p role="alert" class="error">{{error()}}</p>}
  @if(loading()){<p role="status">Завантаження звітів…</p>}
- <p-table [value]="jobs()" [scrollable]="true" [tableStyle]="{minWidth:'850px'}" ariaLabel="Звіти" styleClass="reports-table">
+ <p-table [value]="jobs()" [scrollable]="true" scrollHeight="flex" [tableStyle]="{minWidth:'850px'}" ariaLabel="Звіти" styleClass="reports-table">
   <ng-template #header><tr><th>Звіт</th><th>Транспорт</th><th>Період / станом на</th><th>Створено</th><th>Статус</th><th class="file-size">Розмір</th><th class="actions-column">Дії</th></tr></ng-template>
   <ng-template #body let-job><tr class="job" [attr.aria-label]="title(job.request.kind)">
    <td><div class="report-name">{{title(job.request.kind)}}</div>@if(job.error){<p class="error" role="status">{{job.error}}</p>}</td>

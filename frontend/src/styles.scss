@@ -60,3 +60,10 @@ app-monitoring .leaflet-control-scale-line{background:rgba(255,255,255,.6);}
 
 .geozone-color-icon{display:flex!important;align-items:center;justify-content:center;}
 .geozone-color-icon::after{content:"";display:block;box-sizing:border-box;width:18px;height:18px;margin:0;border:1px solid #555;background:var(--contour-color,#3388ff);}
+
+/* List pages share a content-sized table capped by the space below the shell. */
+.adaptive-table-page{height:calc(100dvh - 115px);min-height:320px;box-sizing:border-box;display:flex;flex-direction:column;overflow:hidden;}
+.adaptive-table-page :is(.ui-g,.ui-g-12,.card,.ui-tabview,.ui-tabview-panels,.ui-tabview-panel,.ui-datatable,.table-scroll,.catalog-content,.catalog-grid,.catalog-column,.catalog-list){display:flex;flex-direction:column;flex:0 1 auto;min-height:0;}
+.adaptive-table-page .ui-g{margin:0;}.adaptive-table-page .card{margin-bottom:0;}.adaptive-table-page .table-scroll{max-height:none;overflow:hidden;}.adaptive-table-page p-table{flex:0 1 auto;min-height:0;}
+.adaptive-table-page :is(h1,p-tabs,.toolbar,.ui-datatable-footer,.count,small,.reports-header,.pagination,.note,[role=alert],[role=status]){flex-shrink:0;}
+.adaptive-table-page .catalog-layout{flex:0 1 auto;min-height:0;}.adaptive-table-page .catalog-sections{min-height:0;overflow:auto;}.adaptive-table-page .catalog-list{align-self:flex-start;}

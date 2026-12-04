@@ -1,4 +1,4 @@
-import { RowsViewport } from '../ui/rows-viewport';
+
 import { FormsModule } from '@angular/forms';
 import { TableModule } from '@openng/optimus-ui/table';
 import { InputText } from '@openng/optimus-ui/inputtext';
@@ -13,7 +13,7 @@ import { AuthService } from '../auth/auth.service';
 
 interface Catalog { id: number; name: string; locale: string; localizedName: string | null }
 interface Item { id: number; value: string; version: string }
-@Component({ selector: 'app-catalogs', imports: [RouterLink, RowsViewport, ButtonDirective, InputText, TableModule, AppDialog, FormsModule], templateUrl: './catalogs.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './catalogs.scss'] })
+@Component({ selector: 'app-catalogs', imports: [RouterLink, ButtonDirective, InputText, TableModule, AppDialog, FormsModule], templateUrl: './catalogs.html', styleUrls: ['../vehicles/vehicles.scss', '../vehicles/vehicle-editor.scss', './catalogs.scss'] })
 export class CatalogsPage {
   hasLanguages(name:string):boolean{return this.catalogs().filter(c=>c.name===name).length>1;}
   private readonly route = inject(ActivatedRoute);
