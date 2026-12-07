@@ -1,0 +1,6 @@
+*
+!Dockerfile
+!realm/
+!realm/**
+!themes/
+!themes/**

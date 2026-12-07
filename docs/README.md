@@ -11,6 +11,8 @@
 ## Начать здесь
 
 - [Контекст проекта для следующей сессии](project-context.md)
+- [Сборка контейнеров и Docker Compose](docker-compose.md)
+- [Настройки нескольких установок и обновления](../deployments/README.md)
 - [Текущий интерфейс карт и управления](current-ui.md)
 - [План переноса TrackNet](migration.md)
 - [Сверка старого интерфейса — 2026-11-28](legacy-ui-audit.md)

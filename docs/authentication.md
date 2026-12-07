@@ -13,6 +13,13 @@ Keycloak 26.8.2 запускается Aspire в Development на `http://localh
 `tracknet-identity-data` (локальный start-dev/H2, не production-конфигурация).
 Приложение открывается по `http://localhost:4200`.
 
+В Docker Compose по умолчанию включён production Keycloak с отдельной PostgreSQL
+и volume, по адресу `<public-origin>/identity`. Realm, тема, OIDC-клиент, служебный
+клиент управления и профиль импортируются из образа при первом старте. Секреты
+генерируются Aspire. Это отдельное хранилище от development H2: пользователи из
+него или legacy-БД не переносятся автоматически. Инструкции и проверка:
+[docker-compose.md](docker-compose.md).
+
 У .NET — шифрованная/подписанная HttpOnly cookie-сессия на 8 часов без sliding expiration.
 Токены провайдера находятся внутри защищённого authentication ticket и никогда не выдаются
 Angular; id_token используется для выхода из Keycloak. В production cookies Secure и

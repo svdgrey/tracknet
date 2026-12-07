@@ -1,0 +1,20 @@
+{
+  "Name": "nav",
+  "Settings": {
+    "Parameters": { "public-origin": "https://nav.in.ua" },
+    "Identity": { "VolumeName": "tracknet.apphost-c17646313d-identity-db-data" },
+    "Collectors": {
+      "LegacyTimeZone": "UTC",
+      "VitexLegacy": { "Enabled": true, "Port": 10485 },
+      "VitexProto2": { "Enabled": true, "Port": 10486 }
+    },
+    "Routing": {
+      "DataDirectory": "./osm", "DatasetName": "ukraine-latest",
+      "ImageSha256": "855614a38f464b0558a2ad6eaa7cb8c139f39887da9b38b485ce453c6e6e6124"
+    },
+    "Geocoding": {
+      "ImageTag": "4.4", "ExternalVolumeName": "tracknet_nominatim-data",
+      "ImportDirectory": "./osm", "PbfFileName": "ukraine-latest.osm.pbf"
+    }
+  }
+}

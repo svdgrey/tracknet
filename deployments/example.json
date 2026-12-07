@@ -1,0 +1,13 @@
+{
+  "Name": "example",
+  "Settings": {
+    "Parameters": { "public-origin": "https://tracknet.example.com" },
+    "Frontend": { "Port": 4300 },
+    "Collectors": {
+      "LegacyTimeZone": "UTC",
+      "Teltonika": { "Enabled": true, "Port": 15027 }
+    },
+    "Routing": { "UseContainer": false, "BaseUrl": "http://routing-server:5000" },
+    "Geocoding": { "UseContainer": false, "BaseUrl": "http://geocoding-server:8080" }
+  }
+}

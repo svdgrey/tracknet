@@ -9,7 +9,7 @@
   "rememberMe": false,
   "loginWithEmailAllowed": false,
   "duplicateEmailsAllowed": true,
-  "editUsernameAllowed": false,
+  "editUsernameAllowed": true,
   "bruteForceProtected": true,
   "failureFactor": 5,
   "waitIncrementSeconds": 60,
@@ -29,14 +29,14 @@
       "directAccessGrantsEnabled": false,
       "serviceAccountsEnabled": false,
       "redirectUris": [
-        "http://localhost:4200/signin-oidc"
+        "${TRACKNET_PUBLIC_ORIGIN}/signin-oidc"
       ],
       "webOrigins": [
-        "http://localhost:4200"
+        "${TRACKNET_PUBLIC_ORIGIN}"
       ],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "http://localhost:4200/signout-callback-oidc"
+        "post.logout.redirect.uris": "${TRACKNET_PUBLIC_ORIGIN}/signout-callback-oidc"
       },
       "protocolMappers": [
         {
@@ -53,6 +53,47 @@
           }
         }
       ]
+    },
+    {
+      "clientId": "tracknet-management",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "secret": "${TRACKNET_MANAGEMENT_SECRET}",
+      "standardFlowEnabled": false,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": true,
+      "fullScopeAllowed": false,
+      "defaultClientScopes": ["kc-admin-api"]
     }
-  ]
+  ],
+  "users": [
+    {
+      "username": "service-account-tracknet-management",
+      "enabled": true,
+      "serviceAccountClientId": "tracknet-management",
+      "clientRoles": {
+        "realm-management": ["manage-users", "view-users", "query-users"]
+      }
+    }
+  ],
+  "clientScopeMappings": {
+    "realm-management": [
+      {
+        "client": "tracknet-management",
+        "roles": ["manage-users", "view-users", "query-users"]
+      }
+    ]
+  },
+  "components": {
+    "org.keycloak.userprofile.UserProfileProvider": [
+      {
+        "providerId": "declarative-user-profile",
+        "config": {
+          "kc.user.profile.config": ["{\"attributes\":[{\"name\":\"username\",\"required\":{\"roles\":[\"user\",\"admin\"]},\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]}},{\"name\":\"firstName\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]}},{\"name\":\"lastName\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]}},{\"name\":\"email\",\"permissions\":{\"view\":[\"admin\",\"user\"],\"edit\":[\"admin\"]}},{\"name\":\"tracknet_user_id\",\"permissions\":{\"view\":[\"admin\"],\"edit\":[\"admin\"]}}]}"]
+        }
+      }
+    ]
+  }
 }
