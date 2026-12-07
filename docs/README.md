@@ -12,6 +12,7 @@
 
 - [Контекст проекта для следующей сессии](project-context.md)
 - [Сборка контейнеров и Docker Compose](docker-compose.md)
+- [GitHub Actions: образы в GHCR и обновления установок](container-images.md)
 - [Настройки нескольких установок и обновления](../deployments/README.md)
 - [Текущий интерфейс карт и управления](current-ui.md)
 - [План переноса TrackNet](migration.md)

@@ -1,0 +1,223 @@
+name: Build and publish container images
+
+on:
+  push:
+    branches: [main]
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: container-images-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      repository: ${{ steps.metadata.outputs.repository }}
+      tag: ${{ steps.metadata.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - name: Identify this build
+        id: metadata
+        shell: bash
+        run: |
+          echo "repository=${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=build-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+      - name: Backend tests
+        shell: pwsh
+        env:
+          SDK_TOKEN: ${{ secrets.VITEX_PACKAGES_TOKEN || github.token }}
+          SDK_USERNAME: ${{ vars.VITEX_PACKAGES_USERNAME || github.repository_owner }}
+        run: |
+          $env:NuGetPackageSourceCredentials_vitexSdk = "Username=$env:SDK_USERNAME;Password=$env:SDK_TOKEN;ValidAuthenticationTypes=Basic"
+          dotnet test tests/TrackNet.Api.Tests/TrackNet.Api.Tests.csproj -c Release --logger 'trx;LogFileName=backend.trx' --results-directory outputs/test-results
+          if ($LASTEXITCODE -ne 0) { throw 'Backend tests or private SDK package restore failed. See docs/container-images.md for SDK access setup.' }
+      - name: Release manifest tests
+        shell: pwsh
+        run: ./scripts/Test-ImageRelease.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: backend-test-results
+          path: outputs/test-results/*.trx
+          if-no-files-found: ignore
+
+  backend:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: api
+            project: TrackNet.Api
+          - service: vitex-proto2
+            project: TrackNet.Collectors.VitexProto2
+          - service: vitex-legacy
+            project: TrackNet.Collectors.VitexLegacy
+          - service: teltonika
+            project: TrackNet.Collectors.Teltonika
+          - service: gl200
+            project: TrackNet.Collectors.Gl200
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          global-json-file: global.json
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Publish .NET image
+        shell: pwsh
+        env:
+          SDK_TOKEN: ${{ secrets.VITEX_PACKAGES_TOKEN || github.token }}
+          SDK_USERNAME: ${{ vars.VITEX_PACKAGES_USERNAME || github.repository_owner }}
+          IMAGE_REPOSITORY: ${{ needs.verify.outputs.repository }}/${{ matrix.service }}
+          IMAGE_TAG: ${{ needs.verify.outputs.tag }}
+          PROJECT_NAME: ${{ matrix.project }}
+        run: |
+          $env:NuGetPackageSourceCredentials_vitexSdk = "Username=$env:SDK_USERNAME;Password=$env:SDK_TOKEN;ValidAuthenticationTypes=Basic"
+          dotnet publish "backend/$env:PROJECT_NAME/$env:PROJECT_NAME.csproj" -c Release -r linux-x64 /t:PublishContainer `
+            /p:ContainerRegistry=ghcr.io "/p:ContainerRepository=$env:IMAGE_REPOSITORY" "/p:ContainerImageTag=$env:IMAGE_TAG" `
+            "/p:RepositoryUrl=https://github.com/$env:GITHUB_REPOSITORY" "/p:SourceRevisionId=$env:GITHUB_SHA"
+          if ($LASTEXITCODE -ne 0) { throw 'Container publication failed.' }
+      - name: Record published digest
+        shell: pwsh
+        env:
+          IMAGE: ghcr.io/${{ needs.verify.outputs.repository }}/${{ matrix.service }}
+          IMAGE_TAG: ${{ needs.verify.outputs.tag }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          $digest = docker buildx imagetools inspect "${env:IMAGE}:$env:IMAGE_TAG" --format '{{.Manifest.Digest}}'
+          if ($LASTEXITCODE -ne 0 -or $digest -notmatch '^sha256:[a-f0-9]{64}$') { throw 'Unable to resolve published image digest.' }
+          New-Item -ItemType Directory -Force outputs/image-parts | Out-Null
+          @{ service=$env:SERVICE; image=$env:IMAGE; digest=$digest; commit=$env:GITHUB_SHA; platform='linux/amd64' } |
+            ConvertTo-Json | Set-Content "outputs/image-parts/$env:SERVICE.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.service }}
+          path: outputs/image-parts/*.json
+          if-no-files-found: error
+
+  dockerfiles:
+    needs: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [frontend, identity]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        id: build
+        with:
+          context: ./${{ matrix.service }}
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/${{ needs.verify.outputs.repository }}/${{ matrix.service }}:${{ needs.verify.outputs.tag }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+      - name: Record published digest
+        shell: pwsh
+        env:
+          IMAGE: ghcr.io/${{ needs.verify.outputs.repository }}/${{ matrix.service }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          SERVICE: ${{ matrix.service }}
+        run: |
+          New-Item -ItemType Directory -Force outputs/image-parts | Out-Null
+          @{ service=$env:SERVICE; image=$env:IMAGE; digest=$env:DIGEST; commit=$env:GITHUB_SHA; platform='linux/amd64' } |
+            ConvertTo-Json | Set-Content "outputs/image-parts/$env:SERVICE.json" -Encoding utf8NoBOM
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-${{ matrix.service }}
+          path: outputs/image-parts/*.json
+          if-no-files-found: error
+
+  manifest:
+    needs: [verify, backend, dockerfiles]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: image-*
+          path: outputs/image-parts
+          merge-multiple: true
+      - name: Create complete release manifest
+        shell: pwsh
+        env:
+          BUILD_TAG: ${{ needs.verify.outputs.tag }}
+        run: |
+          ./scripts/New-ImageRelease.ps1 -InputDirectory outputs/image-parts -OutputDirectory outputs/image-release `
+            -Commit $env:GITHUB_SHA -Version $env:BUILD_TAG `
+            -RunUrl "https://github.com/$env:GITHUB_REPOSITORY/actions/runs/$env:GITHUB_RUN_ID"
+          "### Container release: $env:BUILD_TAG" >> $env:GITHUB_STEP_SUMMARY
+          'Download the image-release artifact. Use images.env with Prepare-Compose.ps1 -ReuseImagesFrom; installation secrets remain local.' >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: image-release
+          path: outputs/image-release/*
+          if-no-files-found: error
+          retention-days: 90
+
+  release-assets:
+    if: github.event_name == 'release'
+    needs: manifest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: image-release
+          path: image-release
+      - name: Attach manifest to published GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: gh release upload "$RELEASE_TAG" image-release/* --clobber

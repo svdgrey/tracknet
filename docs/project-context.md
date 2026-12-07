@@ -32,6 +32,14 @@
 
 ## Состояние основных функций
 
+GitHub Actions `.github/workflows/container-images.yml` собирает семь образов
+Linux amd64 (API/frontend/identity/четыре коллектора) при push main, вручную и при
+публикации Release. После полного успеха `image-release/images.env` фиксирует
+digest всех образов; использовать его с `Prepare-Compose.ps1 -ReuseImagesFrom`
+для каждой установки. Секреты остаются локальными, автоматического деплоя нет.
+Для приватного SDK нужен Actions Read access к его packages либо secret
+VITEX_PACKAGES_TOKEN. Подробности: [container-images](container-images.md).
+
 | Область | Текущее состояние / где продолжать |
 |---|---|
 | Вход и пользователи | OIDC Code + PKCE, HttpOnly cookie; права из PostgreSQL; управление через Keycloak service account. [Авторизация](authentication.md), [пользователи](user-management.md) |
