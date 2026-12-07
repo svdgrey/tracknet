@@ -1,11 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk.Web">
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
-    <VitexDeviceSdkRoot Condition="'$(VitexDeviceSdkRoot)' == ''">$(MSBuildThisFileDirectory)../../../libraries/vitex-device-sdk</VitexDeviceSdkRoot>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../TrackNet.Gps/TrackNet.Gps.csproj" />
     <ProjectReference Include="../TrackNet.ServiceDefaults/TrackNet.ServiceDefaults.csproj" />
-    <ProjectReference Include="$(VitexDeviceSdkRoot)/src/Vitex.Transport/Vitex.Transport.csproj" />
+    <PackageReference Include="Vitex.Transport" Version="0.1.0-alpha.1" />
   </ItemGroup>
 </Project>

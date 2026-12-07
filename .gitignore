@@ -13,3 +13,4 @@ TestResults/
 db-backup/
 test-results/
 playwright-report/
+/outputs/

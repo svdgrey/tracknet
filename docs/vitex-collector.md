@@ -2,7 +2,8 @@
 
 `TrackNet.Collectors.VitexProto2` — отдельный процесс .NET 11 в Aspire, ресурс
 `vitex-proto2`. Использует независимые `Vitex.Protocol` / `Vitex.Transport`
-через локальные ProjectReference; после публикации NuGet можно заменить ссылки.
+через опубликованный NuGet-пакет `Vitex.Transport` (Protocol — транзитивно).
+Источник и доступ к пакетам описаны в [device-sdk.md](device-sdk.md).
 Логика PostgreSQL находится в общей `TrackNet.Gps`, вне протокольных библиотек.
 Старый Java-сервер в обмене не участвует. Новая интеграция не использует старую
 `VitexProto2Service`; авторегистрация реализована через общую `TrackNet.Gps`.
@@ -119,7 +120,7 @@ Vitex.Transport. В журнал не выводятся пакеты, коор�
 dotnet build TrackNet.slnx
 # Aspire должен быть запущен с включённым приёмником и UTC для теста:
 ./scripts/Test-Database.ps1 -Container POSTGRES_CONTAINER -ManagementWrites -VitexPort 5028
-dotnet test ../libraries/vitex-device-sdk/Vitex.DeviceSdk.slnx
+dotnet test tests/TrackNet.Api.Tests/TrackNet.Api.Tests.csproj --filter FullyQualifiedName~Vitex
 ```
 
 Без `-VitexPort` тест поднимает локальную TCP-сессию непосредственно в процессе
