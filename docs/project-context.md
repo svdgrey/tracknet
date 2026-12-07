@@ -33,10 +33,14 @@
 ## Состояние основных функций
 
 GitHub Actions `.github/workflows/container-images.yml` собирает семь образов
-Linux amd64 (API/frontend/identity/четыре коллектора) при push main, вручную и при
-публикации Release. После полного успеха `image-release/images.env` фиксирует
+Linux amd64 (API/frontend/identity/четыре коллектора) при публикации GitHub Release
+или вручную. Обычный push кода/тега не публикует образы. После полного успеха `image-release/images.env` фиксирует
 digest всех образов; использовать его с `Prepare-Compose.ps1 -ReuseImagesFrom`
 для каждой установки. Секреты остаются локальными, автоматического деплоя нет.
+Образы также имеют версию (тег Release, ручной ввод/выбранный тег, иначе `VERSION-ci.run.attempt`)
+и плавающий тег `last`; эти теги публикуются после сборки всех семи образов.
+Для согласованного обновления предпочтителен digest-манифест, поскольку смена
+нескольких registry-тегов не атомарна. Локальный Debug этим workflow не меняется.
 Для приватного SDK нужен Actions Read access к его packages либо secret
 VITEX_PACKAGES_TOKEN. Подробности: [container-images](container-images.md).
 

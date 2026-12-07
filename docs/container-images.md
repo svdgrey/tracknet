@@ -1,7 +1,8 @@
 # Образы TrackNet в GitHub Container Registry
 
-Workflow `.github/workflows/container-images.yml` запускается при push в `main`,
-публикации GitHub Release и вручную через Actions → Run workflow.
+Workflow `.github/workflows/container-images.yml` запускается при публикации
+GitHub Release и вручную через Actions → Run workflow. Обычный push кода или
+Git-тега не запускает сборку образов. Сохранение черновика Release тоже не запускает её.
 Он проверяет backend, затем публикует семь образов для **Linux amd64**:
 
 - `ghcr.io/svdgrey/tracknet/api`
@@ -36,8 +37,29 @@ Backend DB integration tests без отдельной тестовой БД п�
 
 ## Результат сборки
 
-Теги имеют вид `build-<run-id>-<attempt>`. После успеха **всех семи** образов
-появляется artifact **image-release**:
+Каждый образ получает теги:
+
+- при ручном запуске без версии и без выбранного Git-тега —
+  `<VERSION>-ci.<run-number>.<attempt>`, например `0.1.0-ci.42.1`.
+  Базовая версия находится в корневом файле `VERSION`;
+- при ручном запуске поле `version` позволяет задать `1.2.3`;
+- при публикации Release версия берётся из его тега (`v1.2.3` → `1.2.3`), также для
+  ручного перезапуска на этом теге; она имеет приоритет над полем `version`;
+- `last` — последняя опубликованная этим workflow сборка;
+- служебный уникальный `build-<run-id>-<attempt>` сохраняется для диагностики.
+
+Пример: `ghcr.io/svdgrey/tracknet/api:1.2.3` и
+`ghcr.io/svdgrey/tracknet/api:last`. Docker-тег пишется через двоеточие, без точки
+перед `last`. Для каждой новой версии использовать новый номер: повторная публикация
+с тем же номером заменяет его тег. Повтор старого запуска тоже может переключить `last`.
+
+Теги версии и `last` публикуются только после сборки и проверки полного комплекта
+семи образов; сначала все версии, затем все `last`. Workflow сериализованы общей
+concurrency group. Реестр не поддерживает атомарное переключение семи тегов:
+при сбое в процессе публикации часть `last` может уже измениться. Для согласованного
+обновления всех сервисов использовать `images.env`, закреплённый по digest.
+
+После успеха появляется artifact **image-release**:
 
 - `images.env` — только ссылки образов по `sha256` и внутренний порт API;
 - `images.json` — commit, build, workflow URL и ссылки образов;
@@ -45,14 +67,23 @@ Backend DB integration tests без отдельной тестовой БД п�
 
 При неполной сборке общий релиз не создаётся. Все образы в манифесте должны быть
 из одного commit и репозитория; это проверяет `scripts/New-ImageRelease.ps1`.
-Artifact хранится 90 дней. Для запуска по событию опубликованного GitHub Release
-те же файлы прикрепляются к Release как assets. Workflow сам Release не создаёт.
-Нет плавающего `latest`: обновление установок выполняется на конкретный манифест.
+Artifact хранится 90 дней. При сборке по Release эти же файлы также прикрепляются
+к нему как assets. Workflow сам Release не создаёт.
+Плавающий тег называется именно `last`; `latest` не создаётся.
+По умолчанию генерация Compose продолжает использовать конкретный манифест.
+
+Чтобы выпустить версию, сначала закоммитить и отправить нужные изменения.
+На GitHub открыть Releases → Draft a new release, выбрать или создать тег
+`v1.2.3` на нужном commit, затем нажать Publish release.
+Будет собран именно commit, на который указывает тег. Workflow должен уже
+присутствовать в этом commit. Для выпуска файл `VERSION` менять не нужно:
+номер берётся из тега Release. Файл служит только резервной базой ручной сборки.
 
 ## Обновление четырёх установок
 
-Скачать и распаковать `image-release` из успешного Actions run либо скачать файлы
-из GitHub Release. Сохранить предыдущий комплект YAML/env для отката.
+Скачать и распаковать `image-release` из успешного Actions run или скачать
+`images.env`, `images.json`, `images.sha256` из assets готового Release.
+Сохранить предыдущий комплект YAML/env для отката.
 На машине с SDK и Aspire подготовить Compose для каждого профиля:
 
 ```powershell
@@ -88,5 +119,6 @@ YAML/env и выполнить `pull`, `up -d`; несовместимые из�
 
 ```powershell
 ./scripts/Test-ImageRelease.ps1
+./scripts/Test-ImageVersion.ps1
 ./scripts/Test-DeploymentConfiguration.ps1 -ImagesFile ./releases/build-123-1/images.env
 ```
