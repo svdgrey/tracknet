@@ -57,6 +57,8 @@
 
 ## Приём и датчики
 
+- [External Vitex Device SDK and shared message contracts](device-sdk.md)
+
 - [Queclink GL200](gl200-collector.md)
 
 - [Teltonika: отдельный приёмник в Aspire](teltonika-collector.md)
@@ -77,7 +79,7 @@
 - `backend/TrackNet.AppHost/Program.cs`: фактическая оркестрация, порты и переменные.
 - `scripts/sql`: GPS IO, калибровка топлива, очередь отчётов, поля модуля и очистка старых позиций.
 - `tests/TrackNet.Api.Tests/Fixtures/README.md`: воспроизведение Java-эталона отчётов.
-- `libraries/vitex`: отдельная документация протокольных библиотек рядом с кодом.
+- `../libraries/vitex-device-sdk/docs`: документация общего SDK в отдельном репозитории; см. [подключение](device-sdk.md).
 
 При изменениях обновлять профильный документ; при изменении архитектуры, ограничений
 или пользовательских договорённостей — также `project-context.md`. Не записывать секреты

@@ -119,7 +119,7 @@ Vitex.Transport. В журнал не выводятся пакеты, коор�
 dotnet build TrackNet.slnx
 # Aspire должен быть запущен с включённым приёмником и UTC для теста:
 ./scripts/Test-Database.ps1 -Container POSTGRES_CONTAINER -ManagementWrites -VitexPort 5028
-dotnet test libraries/vitex/Vitex.slnx
+dotnet test ../libraries/vitex-device-sdk/Vitex.DeviceSdk.slnx
 ```
 
 Без `-VitexPort` тест поднимает локальную TCP-сессию непосредственно в процессе

@@ -27,7 +27,7 @@ public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connect
         }, ct);
         if (registered == null || device == null) return;
         using var presence = connections?.Connected(device.ModuleId);
-        await using var session = new ProtocolSession(connection, DeviceRegistration.Options(registered));
+        await using IProtocolSession session = new ProtocolSession(connection, DeviceRegistration.Options(registered));
         await session.RunAsync(async (packet, token) =>
         {
             var errors = await Process(device, packet, registrationPacket: false, token);

@@ -1,4 +1,0 @@
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><Description>Stream transport and request/response sessions for Vitex Proto2.</Description><PackageId>Vitex.Transport</PackageId></PropertyGroup>
-  <ItemGroup><ProjectReference Include="../Vitex.Protocol/Vitex.Protocol.csproj" /></ItemGroup>
-</Project>

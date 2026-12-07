@@ -22,7 +22,7 @@
 | Данные | `backend/TrackNet.Data`, EF Core 11 для существующей схемы; Npgsql для специализированных запросов истории |
 | Общая запись GPS | `backend/TrackNet.Gps`, привязка к транспорту, приём/дедупликация, IO и runtime presence |
 | Коллекторы | отдельные процессы Teltonika, Vitex Proto2, Vitex v1 (AskoIT), Queclink GL200 |
-| Независимые библиотеки | `libraries/vitex`: Protocol и Transport без GPS-зависимости, для будущего отдельного репозитория |
+| Независимые библиотеки | Отдельный репозиторий `D:\work-now\libraries\vitex-device-sdk`, solution `Vitex.DeviceSdk.slnx`; локальное подключение через `VitexDeviceSdkRoot`, см. `docs/device-sdk.md` |
 | Клиент | `frontend/src/app`, Angular 22.3, Optimus UI 2.1, Leaflet 1.9.4, Geoman Free 2.20.8 |
 | Проверки | `tests/TrackNet.Api.Tests`, другие проекты тестов в solution и `tests/browser` |
 

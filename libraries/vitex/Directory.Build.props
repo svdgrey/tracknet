@@ -1,9 +1,0 @@
-<Project>
-  <PropertyGroup>
-    <TargetFramework>net8.0</TargetFramework><LangVersion>12</LangVersion>
-    <Nullable>enable</Nullable><ImplicitUsings>enable</ImplicitUsings><TreatWarningsAsErrors>true</TreatWarningsAsErrors>
-    <Version>0.1.0-alpha.1</Version><Authors>Vitex</Authors><Deterministic>true</Deterministic>
-    <PackageReadmeFile>README.md</PackageReadmeFile>
-  </PropertyGroup>
-  <ItemGroup><None Include="$(MSBuildThisFileDirectory)README.md" Pack="true" PackagePath="/" /></ItemGroup>
-</Project>
