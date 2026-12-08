@@ -6,7 +6,7 @@
  <p-table [value]="jobs()" [scrollable]="true" scrollHeight="flex" [tableStyle]="{minWidth:'850px'}" ariaLabel="Звіти" styleClass="reports-table">
   <ng-template #header><tr><th>Звіт</th><th>Транспорт</th><th>Період / станом на</th><th>Створено</th><th>Статус</th><th class="file-size">Розмір</th><th class="actions-column">Дії</th></tr></ng-template>
   <ng-template #body let-job><tr class="job" [attr.aria-label]="title(job.request.kind)">
-   <td><div class="report-name">{{title(job.request.kind)}}</div>@if(job.error){<p class="error" role="status">{{job.error}}</p>}</td>
+   <td><div class="report-name">{{title(job.request.kind)}}</div>@if(job.request.kind==='speeding'){<small>Максимальна швидкість: {{job.request.maxSpeed}} км/год</small>}@if(job.error){<p class="error" role="status">{{job.error}}</p>}</td>
    <td class="vehicle-list" [attr.title]="vehicleList(job)">{{shortVehicleList(job)}}</td>
    <td>{{periodText(job.request)}}</td>
    <td>{{job.createdAt|date:'dd.MM.yyyy HH:mm'}}</td>

@@ -1,4 +1,41 @@
 import {test,expect} from '@playwright/test';
+test('speeding report validates the limit and retains it in the queued request',async({page})=>{
+ await setup(page);
+ const dialog=page.getByRole('dialog',{name:'Створити звіт'}),steps=dialog.getByRole('navigation');
+ await dialog.getByRole('button',{name:'Перевищення швидкості',exact:true}).click();
+ await steps.getByRole('button',{name:'2 Транспорт'}).click();
+ await dialog.getByRole('treeitem',{name:'Авто 1',exact:true}).getByRole('checkbox').click();
+ await steps.getByRole('button',{name:'3 Період'}).click();
+ const limit=dialog.getByRole('spinbutton',{name:'Максимальна швидкість, км/год'});
+ await expect(limit).toHaveValue('60');
+ for(const invalid of ['0','301','60.5','']){
+  await limit.fill(invalid);
+  await steps.getByRole('button',{name:'4 Перевірка'}).click();
+  await expect(dialog.getByRole('button',{name:'Запустити звіт'})).toBeDisabled();
+  await steps.getByRole('button',{name:'3 Період'}).click();
+ }
+ await limit.fill('80');
+ await page.screenshot({path:'.local/screenshots/report-speeding-period.png'});
+ await steps.getByRole('button',{name:'4 Перевірка'}).click();
+ await expect(dialog.locator('dl')).toContainText('80 км/год');
+ let request;
+ await page.route('**/api/report-jobs',r=>{
+  request=r.request().postDataJSON().request;
+  return r.fulfill({status:503,json:{message:'Тестове повідомлення'}});
+ });
+ await dialog.getByRole('button',{name:'Запустити звіт'}).click();
+ await expect.poll(()=>request).toMatchObject({kind:'speeding',maxSpeed:80,vehicles:[1]});
+ await expect(dialog.getByRole('alert')).toBeVisible();
+ await steps.getByRole('button',{name:'1 Тип звіту'}).click();
+ await dialog.getByRole('button',{name:'По зупинкам',exact:true}).click();
+ await steps.getByRole('button',{name:'3 Період'}).click();
+ await expect(limit).toHaveCount(0);
+ await steps.getByRole('button',{name:'4 Перевірка'}).click();
+ await expect(dialog.locator('dl')).not.toContainText('Максимальна швидкість');
+ await dialog.getByRole('button',{name:'Запустити звіт'}).click();
+ await expect.poll(()=>request?.kind).toBe('stops');
+ expect(request).not.toHaveProperty('maxSpeed');
+});
 async function setup(page,allowed=true){
  await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,username:'admin',rights:{map:{view:allowed}}}}));
  await page.route('**/api/monitoring',r=>r.fulfill({json:{vehicles:[{id:1,name:'Авто 1'},{id:2,name:'Авто 2'}],groups:[],memberships:[]}}));

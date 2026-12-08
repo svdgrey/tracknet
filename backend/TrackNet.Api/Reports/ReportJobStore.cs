@@ -4,7 +4,7 @@ using NpgsqlTypes;
 using TrackNet.Api.Users;
 namespace TrackNet.Api.Reports;
 
-public sealed record ReportRequest(string Kind, int[] Vehicles, string From, string To, int[]? Zones = null, string? At = null);
+public sealed record ReportRequest(string Kind, int[] Vehicles, string From, string To, int[]? Zones = null, string? At = null, int? MaxSpeed = null);
 public sealed record CreateReport(Guid Id, ReportRequest Request);
 public sealed record ReportJob(Guid Id, int OwnerId, ReportRequest Request, string Fingerprint, string Status, DateTime CreatedAt, DateTime UpdatedAt, int Completed, int Total, string Stage, string? Error, string? FileName, long FileSize);
 public sealed class ReportJobStore(LegacyDatabase database)

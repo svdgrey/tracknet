@@ -4,7 +4,7 @@ using TrackNet.Api.Users;
 namespace TrackNet.Api.Reports;
 public static class ReportJobEndpoints
 {
-    public static void AddReportJobs(this IServiceCollection services){services.AddSingleton<ReportJobStore>();services.AddScoped<ReportJobEngine>();services.AddScoped<IReportJobEngine>(p=>p.GetRequiredService<ReportJobEngine>());services.AddHostedService<ReportJobWorker>();}
+    public static void AddReportJobs(this IServiceCollection services){services.AddScoped<TrackNet.Api.Monitoring.SpeedingReport>();services.AddSingleton<ReportJobStore>();services.AddScoped<ReportJobEngine>();services.AddScoped<IReportJobEngine>(p=>p.GetRequiredService<ReportJobEngine>());services.AddHostedService<ReportJobWorker>();}
     public static void MapReportJobs(this WebApplication app)
     {
         var api=app.MapGroup("/api/report-jobs").RequireAuthorization("map.read");

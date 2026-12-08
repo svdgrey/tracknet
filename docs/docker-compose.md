@@ -87,9 +87,11 @@ Callback/logout URL подставляются из `public-origin`. Внешн�
 
 Обычные пользователи и их пароли **не копируются из legacy-БД автоматически**.
 Начальный `admin` — администратор Keycloak, а не созданный пользователь TrackNet.
-Переход пользователей и привязка `tracknet_user_id` описаны в
-[authentication.md](authentication.md). Не запускать development-import против
-production. Старый локальный H2 volume тоже не переносится автоматически.
+Для переноса всех пользователей из восстановленной старой БД выполните
+[production import](legacy-user-import.md): `python3 import_legacy_users.py`
+для проверки, затем `python3 import_legacy_users.py --apply` из папки Compose.
+Не запускать development-import против production. Старый локальный H2 volume
+тоже не переносится автоматически.
 
 Секреты нужно сохранять вместе с постоянным volume. При повторном старте Keycloak
 пропускает уже существующий realm: изменение env не меняет секреты клиентов или

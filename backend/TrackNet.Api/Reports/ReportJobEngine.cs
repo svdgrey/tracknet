@@ -14,17 +14,18 @@ public interface IReportJobEngine
  Task<string> Calculate(ReportJob job,int vehicle,CancellationToken ct);
  byte[] Build(ReportRequest request,IEnumerable<string> parts,CancellationToken ct);
 }
-public sealed class ReportJobEngine(TrackNetDbContext db,IUserDirectory directory,GeozoneReport zones,TripReport trips,GeozoneStopReport stops,ModuleStateReport modules):IReportJobEngine
+public sealed class ReportJobEngine(TrackNetDbContext db,IUserDirectory directory,GeozoneReport zones,TripReport trips,GeozoneStopReport stops,ModuleStateReport modules,SpeedingReport speeding):IReportJobEngine
 {
     public byte[] Build(ReportRequest request,IEnumerable<string> parts,CancellationToken ct)=>Assemble(request,parts,ct);
     public static ReportRequest Validate(ReportRequest r)
     {
-        if(r.Kind is not ("combined" or "stops" or "daily" or "summary" or "geozones" or "geozone-stops" or "module-state"))throw new ManagementException(400,"Невідомий вид звіту.");
+        if(r.Kind is not ("combined" or "stops" or "daily" or "summary" or "geozones" or "geozone-stops" or "module-state" or "speeding"))throw new ManagementException(400,"Невідомий вид звіту.");
+        if(r.Kind=="speeding") SpeedingReport.ValidateLimit(r.MaxSpeed);
         var vehicles=GeozoneReport.ParseIds(string.Join(',',r.Vehicles??[]),50);
         var zoneIds=r.Kind is "geozones" or "geozone-stops"?GeozoneReport.ParseIds(string.Join(',',r.Zones??[]),100):[];
         if(r.Kind=="module-state")ModuleStateReport.ParseTime(r.At??"");
         else {HistoryReader.Range(r.From,r.To);if(r.Kind=="daily"&&r.From!=r.To)throw new ManagementException(400,"Для добового звіту оберіть один день.");}
-        return r with {Vehicles=vehicles,Zones=zoneIds};
+        return r with {Vehicles=vehicles,Zones=zoneIds,MaxSpeed=r.Kind=="speeding"?r.MaxSpeed:null};
     }
     public async Task Authorize(int actor,CancellationToken ct)
     {
@@ -62,6 +63,7 @@ public sealed class ReportJobEngine(TrackNetDbContext db,IUserDirectory director
             "geozones"=>await zones.Read(job.OwnerId,r.From,r.To,[vehicle],r.Zones!,ct),
             "geozone-stops"=>await stops.Read(job.OwnerId,r.From,r.To,[vehicle],r.Zones!,ct),
             "module-state"=>await modules.Read(job.OwnerId,r.At!,[vehicle],ct),
+            "speeding"=>await speeding.Read(job.OwnerId,r.From,r.To,[vehicle],SpeedingReport.ValidateLimit(r.MaxSpeed),ct),
             _=>await trips.Read(job.OwnerId,r.From,r.To,[vehicle],ct,r.Kind)
         };return JsonSerializer.Serialize(result,result.GetType(),ReportJobStore.Json);
     }
@@ -71,6 +73,15 @@ public sealed class ReportJobEngine(TrackNetDbContext db,IUserDirectory director
         T[] Parse<T>()=>data.Select(s=>JsonSerializer.Deserialize<T>(s,ReportJobStore.Json)!).ToArray();
         void Check(long points,int rows,int zoneCount=0){if(points>250000||rows>20000||points*zoneCount>5000000)throw new ManagementException(422,"Звіт завеликий. Скоротіть період або кількість об’єктів.");}
         switch(r.Kind){
+            case "speeding":{
+                var all=Parse<SpeedingReportData>();
+                var limit=SpeedingReport.ValidateLimit(r.MaxSpeed);
+                if(all.Any(p=>p.MaxSpeed!=limit||p.From!=r.From||p.To!=r.To))
+                    throw new ManagementException(409,"Параметри проміжного звіту змінилися. Створіть новий звіт.");
+                var vehicles=all.SelectMany(p=>p.Vehicles).OrderBy(v=>v.Vehicle.Id).ToArray();
+                SpeedingReport.CheckSize(vehicles);
+                return SpeedingReport.Excel(new(r.From,r.To,limit,vehicles),ct);
+            }
             case "geozones":{
                 var all=Parse<GeozoneReportData>();var totals=all.SelectMany(p=>p.Totals).ToArray();var rows=all.SelectMany(p=>p.Rows).OrderBy(p=>p.Event.Time).ThenBy(p=>p.Event.ZoneId).ThenBy(p=>p.Vehicle.Id).ToArray();Check(totals.Sum(t=>(long)t.Points),rows.Length,r.Zones!.Length);
                 return GeozoneReport.Excel(new(r.From,r.To,all[0].Zones,totals,all.SelectMany(p=>p.SkippedZoneIds).Distinct().Order().ToArray(),rows),ct);

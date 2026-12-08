@@ -1,6 +1,7 @@
 **/bin/
 **/obj/
 **/node_modules/
+**/__pycache__/
 **/dist/
 **/.angular/
 .vs/

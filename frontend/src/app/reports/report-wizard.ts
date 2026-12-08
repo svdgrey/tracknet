@@ -7,8 +7,8 @@ import {InputText} from '@openng/optimus-ui/inputtext';
 import {DateInput,localDate,dateText} from '../ui/date-input';
 import {ReportTree,ReportItem,ReportMembership} from './report-tree';
 
-export interface ReportRequest {kind:string;vehicles:number[];from:string;to:string;zones:number[];at?:string}
-export const reportTypes=[{value:'combined',label:'Поїздки і стоянки'},{value:'stops',label:'По зупинкам'},{value:'daily',label:'За робочим часом'},{value:'summary',label:'Пройденого рейсу'},{value:'geozones',label:'По контрольним зонам'},{value:'geozone-stops',label:'По зупинкам в контрольній зоні'},{value:'module-state',label:'За станом трекерів'}];
+export interface ReportRequest {kind:string;vehicles:number[];from:string;to:string;zones:number[];at?:string;maxSpeed?:number}
+export const reportTypes=[{value:'combined',label:'Поїздки і стоянки'},{value:'stops',label:'По зупинкам'},{value:'daily',label:'За робочим часом'},{value:'summary',label:'Пройденого рейсу'},{value:'geozones',label:'По контрольним зонам'},{value:'geozone-stops',label:'По зупинкам в контрольній зоні'},{value:'module-state',label:'За станом трекерів'},{value:'speeding',label:'Перевищення швидкості'}];
 @Component({selector:'app-report-wizard',imports:[FormsModule,Dialog,ButtonDirective,InputText,DateInput,ReportTree],templateUrl:'./report-wizard.html',styleUrl:'./report-wizard.scss'})
 export class ReportWizard {
   readonly visible=model(false);
@@ -17,6 +17,7 @@ export class ReportWizard {
   readonly submitted=output<ReportRequest>();
   readonly types=reportTypes;readonly kind=signal('combined');readonly zones=input<ReportItem[]>([]);readonly zoneIds=signal<number[]>([]);readonly time=signal('12:00');
   readonly needsZones=computed(()=>['geozones','geozone-stops'].includes(this.kind()));
+  readonly maxSpeed=signal<number|null>(60);
   readonly title=computed(()=>this.types.find(t=>t.value===this.kind())!.label);
   readonly step=signal(0);readonly search=signal('');readonly selected=signal<number[]>([]);
   readonly mode=signal<'day'|'period'>('day');readonly from=signal(dateText(new Date()));readonly to=signal(dateText(new Date()));
@@ -27,6 +28,7 @@ export class ReportWizard {
   readonly until=computed(()=>this.mode()==='day'||this.kind()==='daily'||this.kind()==='module-state'?this.from():this.to());
   readonly periodText=computed(()=>reportPeriod({kind:this.kind(),from:this.from(),to:this.until(),at:this.from()+'T'+this.time()}));
   readonly validation=computed(()=>{
+    if(this.kind()==='speeding'&&(!Number.isInteger(this.maxSpeed())||this.maxSpeed()!<1||this.maxSpeed()!>300))return 'Вкажіть максимальну швидкість: ціле число від 1 до 300 км/год.';
     if(!this.selectedItems().length)return 'Оберіть хоча б один автомобіль.';
     if(this.selectedItems().length>50)return 'Оберіть не більше 50 автомобілів.';
     if(this.needsZones()&&!this.zoneIds().some(id=>this.zones().some(z=>z.id===id)))return 'Оберіть геозони.';
@@ -36,5 +38,5 @@ export class ReportWizard {
     const days=(Date.UTC(to.getFullYear(),to.getMonth(),to.getDate())-Date.UTC(from.getFullYear(),from.getMonth(),from.getDate()))/86400000;
     return days<0?'Кінець періоду не може бути раніше початку.':days>=31?'Період має бути не більше 31 дня.':'';
   });
-  submit():void{if(!this.validation()&&!this.busy()&&!this.loading())this.submitted.emit({kind:this.kind(),zones:this.needsZones()?this.zoneIds().filter(id=>this.zones().some(z=>z.id===id)):[],at:this.kind()==='module-state'?this.from()+'T'+this.time():undefined,vehicles:this.selectedItems().map(v=>v.id),from:this.from(),to:this.until()});}
+  submit():void{if(!this.validation()&&!this.busy()&&!this.loading())this.submitted.emit({kind:this.kind(),zones:this.needsZones()?this.zoneIds().filter(id=>this.zones().some(z=>z.id===id)):[],at:this.kind()==='module-state'?this.from()+'T'+this.time():undefined,maxSpeed:this.kind()==='speeding'?this.maxSpeed()!:undefined,vehicles:this.selectedItems().map(v=>v.id),from:this.from(),to:this.until()});}
 }

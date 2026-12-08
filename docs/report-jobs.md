@@ -1,6 +1,16 @@
 # Persistent report jobs
 
-The report icon opens `/reports`. `/reports/new` opens the four-step overlay immediately. Seven existing report kinds share the wizard and the existing ClosedXML calculations: combined trips/stops, stops, daily work-time, summary mileage, zone entries/exits, stops inside zones and module state. Legacy report URLs remain available for existing links and printable HTML.
+The report icon opens `/reports`. `/reports/new` opens the four-step overlay immediately. Eight report kinds share the wizard and ClosedXML: combined trips/stops, stops, daily work-time, summary mileage, zone entries/exits, stops inside zones, module state and speeding. Legacy report URLs remain available for existing links and printable HTML.
+
+## Speeding report (added 08.12.2026)
+
+`speeding` is a new user-requested report, not a reproduction of a legacy calculation/template. On the period step the wizard accepts an integer `maxSpeed` from 1 to 300 km/h (initial value 60). The review, job list and workbook show this threshold. The API validates it, persists it in the request JSON and checks checkpoint parameters during assembly. Other report kinds normalize this optional field to null; existing jobs remain readable.
+
+`Monitoring/SpeedingReport.cs` reads all raw observations in the selected full-day range, including non-speeding points so separate episodes are not accidentally joined. Speed must be strictly above the threshold; equal values are not violations. Consecutive qualifying points form one episode. Missing/negative speed, a point at or below the threshold, or a gap greater than 15 minutes closes an episode. Duplicate/non-increasing timestamps are rejected as ambiguous. Episode boundaries are the first and last qualifying observations, not an interpolated crossing or a presumed duration of speeding between samples. A single-point episode has equal start/end times.
+
+Each vehicle has an Arial, white, bordered A4 landscape worksheet. Columns: number, first/last observation, peak time, peak speed, excess above threshold, observation count, and coordinates of the earliest peak. Coordinates link to Google Maps. Invalid/missing coordinates do not remove an observed speeding event; the link is omitted. Empty input and no detected violations have distinct messages. No road-specific speed limits or reverse geocoding are inferred. Time uses legacy GPS timestamps without conversion.
+
+The common rights, queue, cancellation, restart and limits apply (including 100,000 observations per vehicle, 250,000 overall and 20,000 episodes overall). `SpeedingReportTests` covers boundaries, gaps, invalid values, serialized parameters/checkpoints, multi-vehicle assembly and Excel structure/hyperlinks. `report-wizard.spec.mjs` covers numeric validation, review and submission, including switching back to another kind without leaking the threshold.
 
 The new page lists only the current user's jobs (50 per page), including queued/running/ready/cancelled/failed states and error messages. It polls every three seconds. Excel downloads are authenticated requests, not public URLs. Creation and cancellation require the existing CSRF token. The client reuses a request UUID after an uncertain submission response; the server rejects reuse with different parameters.
 

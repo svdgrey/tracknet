@@ -22,6 +22,7 @@
 ## Доступ и управление
 
 - [Вход и управление пользователями](authentication.md)
+- [Перенос legacy-пользователей в production Keycloak](legacy-user-import.md)
 - [Управление пользователями](user-management.md)
 - [Список транспорта и видимость](vehicle-visibility.md)
 - [Редактирование транспорта и групп](vehicle-editing.md)

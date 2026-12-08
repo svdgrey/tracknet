@@ -48,7 +48,7 @@ public sealed class ReportJobTests
   var user=await new UserDirectory(db).FindEnabledAsync(actor,default);var directory=new MutableDirectory {User=user};
   var visibility=new VehicleReader(db);var positions=new PositionReader(source);var access=new GeozoneReport(db,visibility,new GeozoneHistoryReader(db,visibility,positions));
   using var http=new HttpClient();var geocoder=new NominatimClient(http,new ConfigurationBuilder().Build());
-  var engine=new ReportJobEngine(db,directory,access,new TripReport(new HistoryReader(visibility,positions),access,geocoder),new GeozoneStopReport(db,positions,access),new ModuleStateReport(db,visibility,access,positions));
+  var engine=new ReportJobEngine(db,directory,access,new TripReport(new HistoryReader(visibility,positions),access,geocoder),new GeozoneStopReport(db,positions,access),new ModuleStateReport(db,visibility,access,positions),new SpeedingReport(new HistoryReader(visibility,positions),access));
   var vehicle=await visibility.VisibleVehicles(actor).Select(v=>v.Id).FirstAsync();var request=ReportJobEngine.Validate(new("combined",[vehicle],"2001-12-15","2001-12-15"));
   var fingerprint=await engine.Fingerprint(actor,request,default);var job=new ReportJob(Guid.NewGuid(),actor,request,fingerprint,"ready",DateTime.UtcNow,DateTime.UtcNow,1,1,"ready",null,"test.xlsx",100);
   await engine.Verify(job,default);
