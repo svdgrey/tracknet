@@ -23,6 +23,10 @@ MSBuild (`MSBUILDDISABLENODEREUSE=1`, `DOTNET_CLI_USE_MSBUILD_SERVER=0`). Это
 `outputs/compose/<Name>`, окружение Aspire и имя проекта Compose совпадают с `Name`.
 Добавление установки не требует правок `Program.cs`. Подробности, повторное
 использование образов и порядок обновления — [deployments/README.md](../deployments/README.md).
+С 08.12.2026 этот скрипт по умолчанию использует опубликованные GHCR-образы `:last`
+с `pull_policy: always` для сервисов TrackNet. Локальная сборка выполняется только
+с флагом `-BuildImages`; `-ReuseImagesFrom` фиксирует образы из выбранного релиза.
+Подробнее о публикации и очистке старых версий — [container-images.md](container-images.md).
 Прямые команды Aspire ниже оставлены для диагностики/ручной конфигурации;
 они сами по себе не выбирают профиль клиента.
 

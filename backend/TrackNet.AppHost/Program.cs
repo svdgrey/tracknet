@@ -18,6 +18,12 @@ var compose = builder.AddDockerComposeEnvironment("compose")
 if (builder.Configuration["Deployment:Name"] is string deploymentName)
     compose.ConfigureComposeFile(file => file.Name = deploymentName);
 var publishing = builder.ExecutionContext.IsPublishMode;
+if (publishing && builder.Configuration.GetValue<bool>("Deployment:PullLatest"))
+    compose.ConfigureComposeFile(file =>
+    {
+        foreach (var name in new[] { "api", "frontend", "identity", "vitex-proto2", "vitex-legacy", "teltonika", "gl200" })
+            if (file.Services.TryGetValue(name, out var service)) service.PullPolicy = "always";
+    });
 if (publishing)
 {
     // Fresh child build processes avoid reusing .NET 11 container tasks whose
@@ -150,7 +156,7 @@ var vitexEnabled = builder.Configuration.GetValue<bool>("Collectors:VitexProto2:
 var vitexPort = builder.Configuration.GetValue("Collectors:VitexProto2:Port", 5028);
 var vitex = vitexEnabled ? builder.AddDotnetProject("vitex-proto2", "../TrackNet.Collectors.VitexProto2/TrackNet.Collectors.VitexProto2.csproj")
     .WithEnvironment("Gps__LegacyTimeZone", builder.Configuration["Collectors:LegacyTimeZone"] ?? throw new InvalidOperationException("Set Collectors:LegacyTimeZone before enabling GPS ingestion."))
-    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue<bool>("Collectors:CreatePartitions").ToString())
+    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue("Collectors:CreatePartitions", true).ToString())
     .WithEnvironment("Receiver__Port", vitexPort.ToString())
     .WithEnvironment("Receiver__Address", publishing ? "0.0.0.0" : "127.0.0.1")
     .WithEnvironment("ASPNETCORE_URLS", publishing ? "http://0.0.0.0:5188" : "http://localhost:5188")
@@ -162,7 +168,7 @@ var teltonikaEnabled = builder.Configuration.GetValue<bool>("Collectors:Teltonik
 var teltonikaPort = builder.Configuration.GetValue("Collectors:Teltonika:Port", 5027);
 var teltonika = teltonikaEnabled ? builder.AddDotnetProject("teltonika", "../TrackNet.Collectors.Teltonika/TrackNet.Collectors.Teltonika.csproj")
     .WithEnvironment("Gps__LegacyTimeZone", builder.Configuration["Collectors:LegacyTimeZone"] ?? throw new InvalidOperationException("Set Collectors:LegacyTimeZone before enabling GPS ingestion."))
-    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue<bool>("Collectors:CreatePartitions").ToString())
+    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue("Collectors:CreatePartitions", true).ToString())
     .WithEnvironment("Receiver__Port", teltonikaPort.ToString())
     .WithEnvironment("Receiver__Address", publishing ? "0.0.0.0" : "127.0.0.1")
     .WithEnvironment("ASPNETCORE_URLS", publishing ? "http://0.0.0.0:5187" : "http://localhost:5187")
@@ -174,7 +180,7 @@ var legacyEnabled = builder.Configuration.GetValue<bool>("Collectors:VitexLegacy
 var legacyPort = builder.Configuration.GetValue("Collectors:VitexLegacy:Port", 5029);
 var legacy = legacyEnabled ? builder.AddDotnetProject("vitex-legacy", "../TrackNet.Collectors.VitexLegacy/TrackNet.Collectors.VitexLegacy.csproj")
     .WithEnvironment("Gps__LegacyTimeZone", builder.Configuration["Collectors:LegacyTimeZone"] ?? throw new InvalidOperationException("Set Collectors:LegacyTimeZone before enabling GPS ingestion."))
-    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue<bool>("Collectors:CreatePartitions").ToString())
+    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue("Collectors:CreatePartitions", true).ToString())
     .WithEnvironment("Receiver__Port", legacyPort.ToString())
     .WithEnvironment("Receiver__Address", publishing ? "0.0.0.0" : "127.0.0.1")
     .WithEnvironment("ASPNETCORE_URLS", publishing ? "http://0.0.0.0:5189" : "http://localhost:5189")
@@ -186,7 +192,7 @@ var gl200Enabled = builder.Configuration.GetValue<bool>("Collectors:Gl200:Enable
 var gl200Port = builder.Configuration.GetValue("Collectors:Gl200:Port", 5030);
 var gl200 = gl200Enabled ? builder.AddDotnetProject("gl200", "../TrackNet.Collectors.Gl200/TrackNet.Collectors.Gl200.csproj")
     .WithEnvironment("Gps__LegacyTimeZone", builder.Configuration["Collectors:LegacyTimeZone"] ?? throw new InvalidOperationException("Set Collectors:LegacyTimeZone before enabling GPS ingestion."))
-    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue<bool>("Collectors:CreatePartitions").ToString())
+    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue("Collectors:CreatePartitions", true).ToString())
     .WithEnvironment("Receiver__Port", gl200Port.ToString())
     .WithEnvironment("Receiver__Address", publishing ? "0.0.0.0" : "127.0.0.1")
     .WithEnvironment("ASPNETCORE_URLS", publishing ? "http://0.0.0.0:5190" : "http://localhost:5190")

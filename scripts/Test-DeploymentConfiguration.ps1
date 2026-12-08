@@ -26,7 +26,7 @@ $profileA = @{ Name=$nameA; Settings=@{
 $profileB = @{ Name=$nameB; Settings=@{
     Parameters=@{'public-origin'='https://b.example.invalid';'auth-authority'='https://login.example.invalid/realms/other'}
     Frontend=@{Port=14401}; Database=@{UseContainer=$false}; Identity=@{UseContainer=$false}
-    Collectors=@{LegacyTimeZone='Europe/Kyiv'; VitexLegacy=@{Enabled=$true;Port=16085}}
+    Collectors=@{LegacyTimeZone='Europe/Kyiv'; CreatePartitions=$false; VitexLegacy=@{Enabled=$true;Port=16085}}
     Routing=@{UseContainer=$false;BaseUrl='http://routing-b:5000'}
     Geocoding=@{UseContainer=$false;BaseUrl='http://geocoder-b:8080'}
 } }
@@ -55,6 +55,8 @@ try {
     Assert ($a.services.osrm.image -eq 'ghcr.io/project-osrm/osrm-backend:v6.0.0') 'Inherited image digest leaked through JSON null.'
     Assert ($a.services.'vitex-proto2'.ports[0].published -eq '16086') 'Wrong A collector port.'
     Assert ($b.services.'vitex-legacy'.ports[0].published -eq '16085') 'Wrong B collector port.'
+    Assert ($a.services.'vitex-proto2'.environment.Gps__CreatePartitions -ieq 'true') 'Partition creation should default to true.'
+    Assert ($b.services.'vitex-legacy'.environment.Gps__CreatePartitions -ieq 'false') 'Explicit partition creation opt-out was ignored.'
     Assert (!$b.services.postgres -and !$b.services.identity -and !$b.services.osrm) 'External services unexpectedly added containers.'
     # Compose config escapes literal dollars for round-tripping its rendered model.
     Assert ($b.services.api.environment.ConnectionStrings__tracknet.Replace('$$','$') -ceq $connection) 'External database connection string changed.'
@@ -64,6 +66,15 @@ try {
     $before = Get-FileHash "$directory/$nameA.secrets.json"
     Prepare "$directory/a.json" "$directory/a"
     Assert ((Get-FileHash "$directory/$nameA.secrets.json").Hash -eq $before.Hash) 'Repeated preparation rotated secrets.'
+    & "$PSScriptRoot/Prepare-Compose.ps1" -Config "$directory/a.json" -OutputDirectory "$directory/last" *> "$directory/last.log"
+    $last = Read-Model "$directory/last" $nameA
+    foreach ($service in 'api','frontend','identity','vitex-proto2') {
+        Assert ($last.services.$service.image -ceq "ghcr.io/svdgrey/tracknet/${service}:last") "Missing last image: $service"
+        Assert ($last.services.$service.pull_policy -ceq 'always') "Missing pull policy: $service"
+    }
+    Assert (!$last.services.postgres.pull_policy -and !$last.services.osrm.pull_policy) 'Third-party image pull policy changed.'
+    Assert ($last.services.osrm.image -ceq $a.services.osrm.image) 'OSRM version changed.'
+    Assert ((Get-FileHash "$directory/$nameA.secrets.json").Hash -eq $before.Hash) 'Switching to registry rotated secrets.'
     $profileA.Settings.Frontend.Port = 16086
     Write-Json "$directory/invalid.json" $profileA
     $rejected = $false

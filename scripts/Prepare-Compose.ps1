@@ -3,10 +3,12 @@ param(
     [string] $SecretsFile,
     [string] $OutputDirectory,
     [switch] $PublishOnly,
-    [string] $ReuseImagesFrom
+    [string] $ReuseImagesFrom,
+    [switch] $BuildImages
 )
 $ErrorActionPreference = 'Stop'
 if ($PublishOnly -and $ReuseImagesFrom) { throw 'Choose PublishOnly or ReuseImagesFrom.' }
+if ($BuildImages -and ($PublishOnly -or $ReuseImagesFrom)) { throw 'BuildImages cannot be combined with PublishOnly or ReuseImagesFrom.' }
 $root = [IO.Path]::GetFullPath("$PSScriptRoot/..")
 $profilePath = (Resolve-Path -LiteralPath $Config).Path
 $profile = Get-Content -LiteralPath $profilePath -Raw | ConvertFrom-Json -AsHashtable
@@ -43,6 +45,18 @@ function Read-EnvFile([string] $path) {
 $settings = Get-Content "$root/deployments/defaults.json" -Raw | ConvertFrom-Json -AsHashtable
 Merge-Settings $settings $profile.Settings
 $settings.Deployment = @{ Name = $name }
+$registryImages = !$BuildImages -and !$PublishOnly -and !$ReuseImagesFrom
+$previous = @{}
+if ($registryImages) {
+    $repository = [string]$settings.Images.Repository
+    $tag = [string]$settings.Images.Tag
+    if ($repository -cnotmatch '^ghcr\.io/[a-z0-9._-]+/[a-z0-9._-]+$' -or $tag -cnotmatch '^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$') { throw 'Invalid Images:Repository or Images:Tag.' }
+    foreach ($service in 'api','frontend','identity','vitex-proto2','vitex-legacy','teltonika','gl200') {
+        $previous[$service.Replace('-','_').ToUpperInvariant() + '_IMAGE'] = "$repository/${service}:$tag"
+    }
+    $previous.API_PORT = '8080'
+    $settings.Deployment.PullLatest = $tag -eq 'last'
+}
 if (!$settings.Parameters) { $settings.Parameters = @{} }
 if ($settings.ConnectionStrings -or @($settings.Parameters.Keys | Where-Object { $_ -match 'password|secret|key$|^tracknet$' }).Count) {
     throw 'Keep credentials in the separate secrets JSON, not in the installation profile.'
@@ -100,7 +114,7 @@ $oldConfig = [Environment]::GetEnvironmentVariable('TRACKNET_DEPLOYMENT_CONFIG',
 [Environment]::SetEnvironmentVariable('TRACKNET_DEPLOYMENT_CONFIG', $hostConfig, 'Process')
 Push-Location "$root/backend/TrackNet.AppHost"
 try {
-    if ($PublishOnly -or $ReuseImagesFrom) {
+    if (!$BuildImages) {
         & aspire publish --environment $name --output-path $output --non-interactive
     }
     else {
@@ -113,8 +127,8 @@ finally {
     [Environment]::SetEnvironmentVariable('TRACKNET_DEPLOYMENT_CONFIG', $oldConfig, 'Process')
 }
 
-if ($ReuseImagesFrom) {
-    $previous = Read-EnvFile (Resolve-Path -LiteralPath $ReuseImagesFrom).Path
+if ($ReuseImagesFrom -or $registryImages) {
+    if ($ReuseImagesFrom) { $previous = Read-EnvFile (Resolve-Path -LiteralPath $ReuseImagesFrom).Path }
     $values = @{}
     foreach ($key in $settings.Parameters.Keys) { $values[$key.Replace('-', '_').ToUpperInvariant()] = [string]$settings.Parameters[$key] }
     if ($settings.ConnectionStrings.tracknet) { $values['TRACKNET'] = $settings.ConnectionStrings.tracknet }

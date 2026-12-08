@@ -71,7 +71,8 @@ TCP по умолчанию `127.0.0.1:5030`, HTTP health `localhost:5190`. По
 
 Требуются `scripts/sql/001-gps-io.sql`, `add-module-device-details.sql`,
 `add-module-accept-data.sql` и права на module/sequence и GPS-таблицы. Сервис сам схему
-не мигрирует. Создание месячных таблиц — общий явный `Collectors:CreatePartitions`.
+не мигрирует. Создание месячных таблиц — общий `Collectors:CreatePartitions`,
+включённый по умолчанию; явное false отключает создание.
 Кадр ограничен 16 KiB и 30 секундами сборки; отсутствие данных — пятью минутами.
 
 ## Проверки

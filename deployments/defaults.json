@@ -1,9 +1,10 @@
 {
+  "Images": { "Repository": "ghcr.io/svdgrey/tracknet", "Tag": "last" },
   "Database": { "UseContainer": true, "Name": "tracknet", "DataDirectory": "./data" },
   "Identity": { "UseContainer": true, "VolumeName": "identity-data" },
   "Frontend": { "Port": 4200 },
   "Collectors": {
-    "LegacyTimeZone": null, "CreatePartitions": false,
+    "LegacyTimeZone": null, "CreatePartitions": true,
     "VitexLegacy": { "Enabled": false, "Port": 5029 },
     "VitexProto2": { "Enabled": false, "Port": 5028 },
     "Teltonika": { "Enabled": false, "Port": 5027 },

@@ -12,7 +12,11 @@ public static class VitexProgram
         var builder = WebApplication.CreateBuilder(args); builder.AddServiceDefaults();
         var zone = TimeZoneInfo.FindSystemTimeZoneById(builder.Configuration["Gps:LegacyTimeZone"] ?? throw new InvalidOperationException("Set Gps:LegacyTimeZone explicitly."));
         builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(builder.Configuration.GetConnectionString("tracknet") ?? throw new InvalidOperationException("ConnectionStrings:tracknet is required.")));
-        builder.Services.AddSingleton<IGpsStore>(services => new PostgresGpsStore(services.GetRequiredService<NpgsqlDataSource>(), zone, builder.Configuration.GetValue<bool>("Gps:CreatePartitions")));
+        var createPartitions = builder.Configuration.GetValue("Gps:CreatePartitions", true);
+        builder.Services.AddSingleton<IGpsStore>(services => new PostgresGpsStore(
+            services.GetRequiredService<NpgsqlDataSource>(),
+            zone,
+            createPartitions));
         builder.Services.AddSingleton<CollectorConnections>();
         builder.Services.AddSingleton<VitexReceiver>();
         builder.Services.AddHealthChecks().AddCheck<GpsHealthCheck>("gps-database");
