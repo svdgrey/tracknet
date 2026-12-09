@@ -9,10 +9,13 @@ public sealed partial class PostgresGpsStore(
     NpgsqlDataSource source,
     TimeZoneInfo legacyZone,
     bool createPartitions = true,
-    string? messagingProtocol = null) : IGpsStore
+    string? messagingProtocol = null,
+    DeviceRegistrationScope registrationScope = DeviceRegistrationScope.Vehicles) : IGpsStore
 {
     public async Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct)
     {
+        if (registrationScope != DeviceRegistrationScope.Vehicles)
+            throw new InvalidOperationException("Module-only registration cannot write GPS positions.");
         ValidateIdentity(device.Identity);
         if (records.Length is < 1 or > 255)
         {

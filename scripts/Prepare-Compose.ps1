@@ -51,7 +51,7 @@ if ($registryImages) {
     $repository = [string]$settings.Images.Repository
     $tag = [string]$settings.Images.Tag
     if ($repository -cnotmatch '^ghcr\.io/[a-z0-9._-]+/[a-z0-9._-]+$' -or $tag -cnotmatch '^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$') { throw 'Invalid Images:Repository or Images:Tag.' }
-    foreach ($service in 'api','frontend','identity','vitex-proto2','vitex-legacy','teltonika','gl200') {
+    foreach ($service in 'api','frontend','identity','vitex-proto2','vitex-legacy','teltonika','gl200','automate') {
         $previous[$service.Replace('-','_').ToUpperInvariant() + '_IMAGE'] = "$repository/${service}:$tag"
     }
     $previous.API_PORT = '8080'
@@ -73,6 +73,12 @@ foreach ($collector in 'VitexLegacy','VitexProto2','Teltonika','Gl200') {
         [TimeZoneInfo]::FindSystemTimeZoneById($settings.Collectors.LegacyTimeZone) | Out-Null
         $ports += [int]$settings.Collectors[$collector].Port
     }
+}
+if ($settings.Collectors.Automate.Enabled) {
+    if (!$settings.Collectors.Automate.DeviceTimeZone) { throw 'Set Collectors:Automate:DeviceTimeZone explicitly.' }
+    [TimeZoneInfo]::FindSystemTimeZoneById($settings.Collectors.Automate.DeviceTimeZone) | Out-Null
+    if ($settings.Collectors.Automate.WireProfile -cnotin 'V2p','Specification') { throw 'Invalid Automate WireProfile.' }
+    $ports += [int]$settings.Collectors.Automate.Port
 }
 if (@($ports | Where-Object { $_ -lt 1 -or $_ -gt 65535 }).Count -or @($ports | Sort-Object -Unique).Count -ne $ports.Count) {
     throw 'Published ports must be distinct integers between 1 and 65535.'

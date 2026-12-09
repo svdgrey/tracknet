@@ -1,6 +1,6 @@
 // Used by actions/github-script. Plan every package before deleting anything.
 const { execFileSync } = require('node:child_process');
-const services = ['api', 'frontend', 'identity', 'vitex-proto2', 'vitex-legacy', 'teltonika', 'gl200'];
+const services = ['api', 'frontend', 'identity', 'vitex-proto2', 'vitex-legacy', 'teltonika', 'gl200', 'automate'];
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const versionPattern = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const tagsOf = version => version.metadata?.container?.tags ?? [];
@@ -82,12 +82,23 @@ async function run({ github, context, core, dryRun = true, inspect }) {
     const packageName = `${repo.toLowerCase()}/${service}`;
     const path = `/${prefix}/${encodeURIComponent(owner)}/packages/container/${encodeURIComponent(packageName)}/versions`;
     const versions = await github.paginate(`GET ${path}`, { per_page: 100 });
+    let retainedTags = releasePlan.retained.map(r => r.tag_name);
+    if (service === 'automate') {
+      // Releases published before this new package existed cannot require its image.
+      // Still protect any such release that was rebuilt with an Automate image later.
+      const metadata = await github.request(`GET ${path.replace(/\/versions$/, '')}`);
+      const created = Date.parse(metadata.data.created_at);
+      if (!Number.isFinite(created)) throw new Error('Invalid Automate package creation date.');
+      retainedTags = releasePlan.retained.filter(release => Date.parse(release.published_at) >= created
+        || versions.some(version => tagsOf(version).includes(release.tag_name.replace(/^v/, ''))))
+        .map(release => release.tag_name);
+    }
     const image = `ghcr.io/${owner.toLowerCase()}/${packageName}`;
     const readManifest = inspect ? digest => inspect(image, digest) : digest => JSON.parse(execFileSync(
       'docker', ['buildx', 'imagetools', 'inspect', `${image}@${digest}`, '--raw'],
       { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024, timeout: 60_000 }
     ));
-    const plan = await planImages(versions, releasePlan.retained.map(r => r.tag_name), readManifest, currentVersion);
+    const plan = await planImages(versions, retainedTags, readManifest, currentVersion);
     plans.push({ service, path, ...plan });
   }
   // Read/validate the entire inventory before any mutation; print an audit plan.

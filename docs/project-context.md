@@ -37,15 +37,28 @@ sliding, права проверяются как раньше. Дополнит
 OIDC cookie (id_token для logout сохранён). Это не ошибка PAR и не доказательство сбоя
 Keycloak. На сервер ещё не выложено; временная команда и проверки — [authentication](authentication.md).
 
-Дополнение 09.12.2026: общий `DeviceMessageManager` в SDK `Vitex.Messages` alpha.2,
+Дополнение 09.12.2026: общий `DeviceMessageManager` в SDK `Vitex.Messages`,
 PostgreSQL outbox/inbox и интеграция четырёх коллекторов для входящих GPS.
 Исходящие команды подключены для Legacy (`configuration.read`) и Proto2 (`time.read`).
 Sync Legacy только при простое, TimeWait из конфигурации, ответ 00/07 по тому же номеру;
 другие пакеты не заменяют подтверждение. GPS/IO/inbox атомарны; удаление истории удаляет
-её GPS inbox. SDK alpha.2 пока локальный, перед CI/деплоем требуется публикация.
+её GPS inbox. Текущие ссылки Messages/Automate — alpha.3, проверены локальными nupkg;
+перед чистой CI-сборкой/деплоем требуется публикация SDK alpha.3.
 Модели автомата/старый WebSocket имеют разный смысл ins/outs; эти поля не трактуются
 универсально. MQTT-подтверждение брокера не доказывает исполнение. Подробности,
 полученные спецификации, ограничения и команды проверки: [device-messaging](device-messaging.md).
+
+Дополнение 09.12.2026: [Automate 1.9](automate-collector.md) — отдельный SDK-приёмник
+`TrackNet.Collectors.Automate` (Compose `automate`), TCP 5031 / внутренний HTTP 5191.
+Включение `Collectors:Automate:Enabled`, обязательная собственная DeviceTimeZone,
+явный WireProfile V2p/Specification. `IDeviceRegistry` выделен из IGpsStore; режим
+AllModules сохраняет паспорт и разрешает контроллеры без транспорта, прежний GPS-режим
+не изменён. AUTH после записи паспорта; STATUS в JSONB до ACK, без записи position/IO.
+Общая очередь `vitex-automate/module/{id}`, SET OUTS только для OutputControlModels
+(по умолчанию пусто), свежая проверка запрета приёма перед каждой командой.
+SDK управляет sync/транзакциями/DISCON. Добавлены TCP+PostgreSQL-тесты и Compose-тест;
+workflow/манифест/очистка релизов теперь учитывают восемь образов. В nav сервис не включён.
+Публикация SDK alpha.3, образов и проверка на физическом автомате ещё не выполнены.
 
 
 Дополнение 08.12.2026: диагностируется сбой production Askoit/Vitex Legacy.
@@ -80,7 +93,7 @@ Sync Legacy только при простое, TimeWait из конфигура
 | Данные | `backend/TrackNet.Data`, EF Core 11 для существующей схемы; Npgsql для специализированных запросов истории |
 | Общая запись GPS | `backend/TrackNet.Gps`, привязка к транспорту, приём/дедупликация, IO и runtime presence |
 | Коллекторы | отдельные процессы Teltonika, Vitex Proto2, Vitex v1 (AskoIT), Queclink GL200 |
-| Независимые библиотеки | Отдельный репозиторий `svdgrey/vitex-device-sdk`; текущие ссылки NuGet — `Vitex.Transport` и `Vitex.Messages` 0.1.0-alpha.2, Protocol транзитивно. Alpha.2 собран и проверен локально, публикация перед CI/деплоем ещё нужна. Последний проверенный опубликованный выпуск — alpha.1; ProjectReference на SDK нет. Источник и авторизация: `docs/device-sdk.md` |
+| Независимые библиотеки | Отдельный репозиторий `svdgrey/vitex-device-sdk`; NuGet `Vitex.Transport` alpha.2, `Vitex.Messages`/`Vitex.Automate` alpha.3, Protocol транзитивно. Alpha.3 проверен локально, перед чистой CI-сборкой требуется публикация; ProjectReference на SDK нет. Источник и авторизация: `docs/device-sdk.md` |
 | Клиент | `frontend/src/app`, Angular 22.3, Optimus UI 2.1, Leaflet 1.9.4, Geoman Free 2.20.8 |
 | Проверки | `tests/TrackNet.Api.Tests`, другие проекты тестов в solution и `tests/browser` |
 
@@ -90,13 +103,13 @@ Sync Legacy только при простое, TimeWait из конфигура
 
 ## Состояние основных функций
 
-GitHub Actions `.github/workflows/container-images.yml` собирает семь образов
-Linux amd64 (API/frontend/identity/четыре коллектора) при публикации GitHub Release
+GitHub Actions `.github/workflows/container-images.yml` собирает восемь образов
+Linux amd64 (API/frontend/identity/пять коллекторов) при публикации GitHub Release
 или вручную. Обычный push кода/тега не публикует образы. После полного успеха `image-release/images.env` фиксирует
 digest всех образов; использовать его с `Prepare-Compose.ps1 -ReuseImagesFrom`
 для каждой установки. Секреты остаются локальными, автоматического деплоя нет.
 Образы также имеют версию (тег Release, ручной ввод/выбранный тег, иначе `VERSION-ci.run.attempt`)
-и плавающий тег `last`; эти теги публикуются после сборки всех семи образов.
+и плавающий тег `last`; эти теги публикуются после сборки всех восьми образов.
 Для согласованного обновления предпочтителен digest-манифест, поскольку смена
 нескольких registry-тегов не атомарна. Локальный Debug этим workflow не меняется.
 С 08.12.2026 `Prepare-Compose.ps1` по умолчанию генерирует GHCR `:last` из

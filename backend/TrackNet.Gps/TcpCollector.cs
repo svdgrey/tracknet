@@ -6,13 +6,14 @@ using Microsoft.Extensions.Logging;
 
 namespace TrackNet.Gps;
 
-public sealed class TcpCollector(IPAddress address, int port, Func<Stream,CancellationToken,Task> session, ILogger<TcpCollector> logger) : BackgroundService
+public sealed class TcpCollector(IPAddress address, int port, Func<Stream,CancellationToken,Task> session,
+    ILogger<TcpCollector> logger, string protocol = "GPS") : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         var listener = new TcpListener(address, port); listener.Start(128);
         using var slots = new SemaphoreSlim(128); var active = new ConcurrentDictionary<int,Task>(); var sequence = 0;
-        logger.LogInformation("GPS receiver listening on {Address}:{Port}", address, port);
+        logger.LogInformation("{Protocol} receiver listening on {Address}:{Port}", protocol, address, port);
         try
         {
             while (!stoppingToken.IsCancellationRequested)
@@ -33,8 +34,8 @@ public sealed class TcpCollector(IPAddress address, int port, Func<Stream,Cancel
         using (client)
         {
             try { client.NoDelay = true; await session(client.GetStream(), ct); }
-            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException) { logger.LogDebug("GPS session closed: {Type}", ex.GetType().Name); }
-            catch (Exception ex) { logger.LogWarning("GPS batch rejected ({Type}); no acknowledgement sent", ex.GetType().Name); }
+            catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException) { logger.LogDebug("{Protocol} session closed: {Type}", protocol, ex.GetType().Name); }
+            catch (Exception ex) { logger.LogWarning("{Protocol} batch rejected ({Type}); no acknowledgement sent", protocol, ex.GetType().Name); }
         }
     }
 }

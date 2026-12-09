@@ -166,7 +166,7 @@ public sealed class PostgresDeviceMessageStore(NpgsqlDataSource source) : IDevic
         WHERE id=@id AND lease_token=@token AND state='Sending' AND lease_until>clock_timestamp()
         """;
 
-    internal static async Task InsertIncoming(NpgsqlConnection connection, NpgsqlTransaction? transaction, DevicePacket packet, string json, CancellationToken ct)
+    public static async Task InsertIncoming(NpgsqlConnection connection, NpgsqlTransaction? transaction, DevicePacket packet, string json, CancellationToken ct)
     {
         await using var command = new NpgsqlCommand("""
             INSERT INTO public.tracknet_device_inbox(id,device_id,payload) VALUES(@id,@device,@payload)

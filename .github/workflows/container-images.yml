@@ -90,6 +90,8 @@ jobs:
             project: TrackNet.Collectors.Teltonika
           - service: gl200
             project: TrackNet.Collectors.Gl200
+          - service: automate
+            project: TrackNet.Collectors.Automate
     steps:
       - uses: actions/checkout@v4
         with:

@@ -31,7 +31,7 @@ test('fails closed for missing last, missing retained versions or inspection err
   await assert.rejects(planImages([version(1, ['1.0.1', 'last'])], [], async () => { throw new Error('offline'); }, '1.0.1'), /offline/);
 });
 
-test('dry run is read-only; all seven plans must pass before delete; scoped API calls only', async () => {
+test('dry run is read-only; all eight plans must pass before delete; scoped API calls only', async () => {
   const saved = process.env.IMAGE_VERSION;
   process.env.IMAGE_VERSION = '1.0.8';
   try {
@@ -43,7 +43,8 @@ test('dry run is read-only; all seven plans must pass before delete; scoped API 
         users: { getByUsername: async () => ({ data: { type: 'User' } }) }
       },
       paginate: async route => route === 'releases' ? releases : (breakLastPackage && route.includes('gl200') ? [] : releases.map(r => version(r.id, [r.tag_name.slice(1), ...(r.id === 8 ? ['last'] : [])]))),
-      request: async route => deletions.push(route)
+      request: async route => route.startsWith('GET ')
+        ? { data: { created_at: new Date(2026, 0, 1).toISOString() } } : deletions.push(route)
     };
     const args = { github, context: { repo: { owner: 'example', repo: 'tracknet' }, payload: { release: { id: 8 } } }, core: { info() {} }, inspect: async () => leaf };
     await run(args);
@@ -53,9 +54,9 @@ test('dry run is read-only; all seven plans must pass before delete; scoped API 
     assert.equal(deletions.length, 0);
     breakLastPackage = false;
     await run({ ...args, dryRun: false });
-    assert.equal(deletions.length, 3 + 7 * 3);
+    assert.equal(deletions.length, 3 + 8 * 3);
     assert.deepEqual(deletions.slice(0, 3), ['release:3', 'release:2', 'release:1']);
-    assert.ok(deletions.slice(3).every(route => /^DELETE \/users\/example\/packages\/container\/tracknet%2F(api|frontend|identity|vitex-proto2|vitex-legacy|teltonika|gl200)\/versions\/[123]$/.test(route)));
+    assert.ok(deletions.slice(3).every(route => /^DELETE \/users\/example\/packages\/container\/tracknet%2F(api|frontend|identity|vitex-proto2|vitex-legacy|teltonika|gl200|automate)\/versions\/[123]$/.test(route)));
     // Manual publication without a Release reserves a slot for last and retains
     // four Release versions, staying within five without dangling Release links.
     process.env.IMAGE_VERSION = '1.0.9';
@@ -65,6 +66,16 @@ test('dry run is read-only; all seven plans must pass before delete; scoped API 
     const manual = await run({ ...args, context: { ...args.context, payload: {} } });
     assert.equal(manual.releasePlan.retained.length, 4);
     assert.deepEqual(manual.plans[0].retained, [9, 8, 7, 6, 5]);
+    // First Automate release must not require this image in older seven-image releases.
+    const existingPaginate = github.paginate;
+    github.paginate = async route => route.includes('automate') ? [version(9, ['1.0.9', 'last'])] : existingPaginate(route);
+    github.request = async route => route.startsWith('GET ')
+      ? { data: { created_at: new Date(2026, 0, 9).toISOString() } } : deletions.push(route);
+    const firstAutomate = await run({ ...args, context: { ...args.context, payload: {} } });
+    assert.deepEqual(firstAutomate.plans.find(p => p.service === 'automate').retained, [9]);
+    // A missing image for a release after package creation still blocks all deletion.
+    github.request = async () => ({ data: { created_at: new Date(2026, 0, 6).toISOString() } });
+    await assert.rejects(run({ ...args, context: { ...args.context, payload: {} } }), /missing or ambiguous/);
   } finally {
     if (saved === undefined) delete process.env.IMAGE_VERSION; else process.env.IMAGE_VERSION = saved;
   }

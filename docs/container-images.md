@@ -3,7 +3,7 @@
 Workflow `.github/workflows/container-images.yml` запускается при публикации
 GitHub Release и вручную через Actions → Run workflow. Обычный push кода или
 Git-тега не запускает сборку образов. Сохранение черновика Release тоже не запускает её.
-Он проверяет backend, затем публикует семь образов для **Linux amd64**:
+Он проверяет backend, затем публикует восемь образов для **Linux amd64**:
 
 - `ghcr.io/svdgrey/tracknet/api`
 - `ghcr.io/svdgrey/tracknet/frontend`
@@ -12,6 +12,10 @@ Git-тега не запускает сборку образов. Сохране
 - `ghcr.io/svdgrey/tracknet/vitex-legacy`
 - `ghcr.io/svdgrey/tracknet/teltonika`
 - `ghcr.io/svdgrey/tracknet/gl200`
+- `ghcr.io/svdgrey/tracknet/automate` — отдельный Automate 1.9, включается профилем установки.
+
+Перед первым выпуском с Automate требуется опубликованный SDK `0.1.0-alpha.3`;
+локальные nupkg не доступны GitHub runner автоматически.
 
 Префикс вычисляется из GitHub repository: перенос репозитория к другому владельцу
 меняет адрес новых образов без редактирования workflow. Источник SDK в NuGet.Config

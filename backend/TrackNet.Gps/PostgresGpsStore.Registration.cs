@@ -8,7 +8,7 @@ public sealed partial class PostgresGpsStore
     {
         ValidateIdentity(identity);
         await using var connection = await source.OpenConnectionAsync(ct);
-        return await Resolve(connection, null, identity, ct);
+        return await Resolve(connection, null, identity, ct, registrationScope);
     }
 
     public async Task<GpsDevice?> Register(GpsIdentity identity, GpsDeviceDetails details, CancellationToken ct)
@@ -109,7 +109,7 @@ public sealed partial class PostgresGpsStore
 
         // Complete an adopted legacy passport before resolving its qualified serial identity.
         await UpdateDeviceDetails(connection, transaction, moduleId, details, ct);
-        var device = await Resolve(connection, transaction, identity, ct);
+        var device = await Resolve(connection, transaction, identity, ct, registrationScope);
         if (device is null || device.ModuleId != moduleId)
         {
             // Disposal rolls back passport changes for disabled/ambiguous assignments.
@@ -141,7 +141,8 @@ public sealed partial class PostgresGpsStore
 
     private static async Task<GpsDevice?> Resolve(
         NpgsqlConnection connection, NpgsqlTransaction? transaction,
-        GpsIdentity identity, CancellationToken ct)
+        GpsIdentity identity, CancellationToken ct,
+        DeviceRegistrationScope scope = DeviceRegistrationScope.Vehicles)
     {
         var column = identity.Kind switch
         {
@@ -154,18 +155,19 @@ public sealed partial class PostgresGpsStore
         await using var command = Command(connection, transaction, $"""
             SELECT m.id, v.id
             FROM public.module m
-            LEFT JOIN public.vehicle v ON v.module_id = m.id
+            LEFT JOIN public.vehicle v ON v.module_id = m.id AND NOT @moduleOnly
             WHERE m.{column} = @key
                 AND (@manufacturer = '' OR to_jsonb(m)->>'manufacturer' = @manufacturer)
                 AND (@deviceName = '' OR to_jsonb(m)->>'device_name' = @deviceName)
                 AND COALESCE((to_jsonb(m)->>'accept_data')::boolean, true)
-                AND NOT EXISTS (
+                AND (@moduleOnly OR NOT EXISTS (
                     SELECT 1 FROM public.mobile other
                     WHERE other.module_id = m.id AND other.tableoid <> 'public.vehicle'::regclass
-                )
+                ))
             ORDER BY m.id, v.id
             LIMIT 2
-            """, ("key", identity.Value), ("manufacturer", manufacturer), ("deviceName", deviceName));
+            """, ("key", identity.Value), ("manufacturer", manufacturer), ("deviceName", deviceName),
+            ("moduleOnly", scope == DeviceRegistrationScope.AllModules));
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct))
         {

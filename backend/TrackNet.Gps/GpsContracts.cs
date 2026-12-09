@@ -14,9 +14,14 @@ public sealed record GpsLegacyInputs(ushort State, byte Mask, byte Inputs, byte 
 // Raw hexadecimal values retain byte width, signed representation and vendor-specific data.
 public sealed record GpsIoValue(int Id, string Hex);
 public sealed record GpsTelemetry(string Source, int EventId, int Priority, int Altitude, IReadOnlyList<GpsIoValue> Values);
-public interface IGpsStore
+// Module registration is shared by GPS receivers and non-GPS controllers.
+public enum DeviceRegistrationScope { Vehicles, AllModules }
+public interface IDeviceRegistry
 {
     Task<GpsDevice?> Resolve(GpsIdentity identity, CancellationToken ct);
     Task<GpsDevice?> Register(GpsIdentity identity, GpsDeviceDetails details, CancellationToken ct) => Resolve(identity, ct);
+}
+public interface IGpsStore : IDeviceRegistry
+{
     Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct);
 }

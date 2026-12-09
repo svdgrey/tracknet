@@ -8,7 +8,8 @@
     "VitexLegacy": { "Enabled": false, "Port": 5029 },
     "VitexProto2": { "Enabled": false, "Port": 5028 },
     "Teltonika": { "Enabled": false, "Port": 5027 },
-    "Gl200": { "Enabled": false, "Port": 5030 }
+    "Gl200": { "Enabled": false, "Port": 5030 },
+    "Automate": { "Enabled": false, "Port": 5031, "DeviceTimeZone": null, "WireProfile": "V2p", "OutputControlModels": [] }
   },
   "Routing": {
     "UseContainer": true, "DataDirectory": "./maps/osrm", "DatasetName": "region",

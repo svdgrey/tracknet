@@ -21,7 +21,7 @@ var publishing = builder.ExecutionContext.IsPublishMode;
 if (publishing && builder.Configuration.GetValue<bool>("Deployment:PullLatest"))
     compose.ConfigureComposeFile(file =>
     {
-        foreach (var name in new[] { "api", "frontend", "identity", "vitex-proto2", "vitex-legacy", "teltonika", "gl200" })
+        foreach (var name in new[] { "api", "frontend", "identity", "vitex-proto2", "vitex-legacy", "teltonika", "gl200", "automate" })
             if (file.Services.TryGetValue(name, out var service)) service.PullPolicy = "always";
     });
 if (publishing)
@@ -200,6 +200,8 @@ var gl200 = gl200Enabled ? builder.AddDotnetProject("gl200", "../TrackNet.Collec
     .WithEndpoint(port: gl200Port, targetPort: gl200Port, name: "tcp", scheme: "tcp", isProxied: false)
     .WithHttpHealthCheck("/health") : null;
 
+var automate = AutomateCollector.Add(builder, publishing);
+
 // Runtime status is private to collectors; the API only reads authenticated snapshots.
 var connectionKey = builder.AddParameter("collector-connection-key",
     new GenerateParameterDefault { MinLength = 64, Special = false }, secret: true, persist: true);
@@ -232,6 +234,12 @@ if (gl200 != null)
     api.WithEnvironment($"Connections__Collectors__{connectionIndex++}", gl200.GetEndpoint("http"));
 }
 
+if (automate != null)
+{
+    automate.WithEnvironment("Connections__Key", connectionKey);
+    api.WithEnvironment($"Connections__Collectors__{connectionIndex++}", automate.GetEndpoint("http"));
+}
+
 // Compose owns PostgreSQL by default; local development keeps its existing opt-in.
 // This initializes an empty database only, never restores or migrates the legacy schema.
 if (builder.Configuration.GetValue("Database:UseContainer", publishing))
@@ -259,6 +267,7 @@ if (builder.Configuration.GetValue("Database:UseContainer", publishing))
     teltonika?.WithReference(database).WaitFor(database);
     legacy?.WithReference(database).WaitFor(database);
     gl200?.WithReference(database).WaitFor(database);
+    automate?.WithReference(database).WaitFor(database);
 }
 else if (publishing || !string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("tracknet")))
 {
@@ -268,8 +277,9 @@ else if (publishing || !string.IsNullOrWhiteSpace(builder.Configuration.GetConne
     teltonika?.WithReference(database);
     legacy?.WithReference(database);
     gl200?.WithReference(database);
+    automate?.WithReference(database);
 }
-else if (vitexEnabled || teltonikaEnabled || legacyEnabled || gl200Enabled) throw new InvalidOperationException("GPS collectors require a configured database.");
+else if (vitexEnabled || teltonikaEnabled || legacyEnabled || gl200Enabled || automate != null) throw new InvalidOperationException("Collectors require a configured database.");
 
 if (publishing)
 {

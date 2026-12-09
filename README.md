@@ -213,3 +213,9 @@ Aspire передаёт API `Connections:Collectors` (HTTP-адреса вклю
 [Queclink GL200](docs/gl200-collector.md) — отдельный коллектор TCP 5030,
 `Collectors:Gl200:Enabled`, авторегистрация по IMEI, GPS/архив, heartbeat и паспорт GTVER.
 Vitex Legacy/AskoIT — первый протокол Vitex (Vitex v1), не отдельный производитель.
+
+[Vitex Automate 1.9](docs/automate-collector.md) — отдельный коллектор контроллеров,
+TCP 5031, `Collectors:Automate:Enabled`. Регистрация по паспорту SDK, STATUS в JSONB,
+исходящая очередь PostgreSQL; управление выходами разрешается отдельно для моделей.
+Обязательна `Collectors:Automate:DeviceTimeZone`; по умолчанию сервис выключен.
+Используются NuGet Messages/Automate alpha.3 (пока проверены локально; перед CI нужен выпуск SDK).
