@@ -1,0 +1,27 @@
+<main class="trace-page">
+  <header>
+    <div><h1>Трейс пристрою</h1><p>{{ module()?.deviceName || 'GPS-модуль' }} · {{ module()?.serialNo || module()?.imei || id }}</p></div>
+    <div class="actions">
+      @if (!paused() && !error()) { <button pButton type="button" (click)="pause()">Пауза</button> }
+      @else { <button pButton type="button" (click)="connect()">{{ paused() ? 'Продовжити' : 'Підключитися' }}</button> }
+      <button pButton type="button" (click)="clear()" [disabled]="!entries().length">Очистити</button>
+      <button pButton type="button" (click)="save()" [disabled]="!entries().length">Зберегти JSON</button>
+    </div>
+  </header>
+  <div class="status" role="status">{{ status() }} · Записів: {{ entries().length }} · Колектори: {{ connectedCollectors() }}/{{ collectorCount() }}</div>
+  @if (error()) { <p class="warning" role="alert">{{ error() }}</p> }
+  @if (removed()) { <p class="warning">Видалено {{ removed() }} найстаріших записів через ліміт вікна (500 записів / 8 МБ). Зберігайте потрібний трейс у JSON.</p> }
+  <p class="hint">Збираються нові пакети лише поки відкрито трейс. Історія зберігається в цьому вікні до його закриття або оновлення. ↑ означає запис у сокет; підтвердження пристрою — окремий вхідний пакет.</p>
+  <div class="trace-table" role="region" aria-label="Пакети пристрою" tabindex="0">
+    <table><thead><tr><th>Час</th><th>Напрямок</th><th>Протокол</th><th>Опис</th><th>Пакет</th></tr></thead>
+      <tbody>@for (item of entries(); track item.sequence) {
+        <tr [class.incoming]="item.value.direction === 'rx'" [class.outgoing]="item.value.direction === 'tx'">
+          <td [title]="item.value.time">{{ time(item.value.time) }}</td><td>{{ direction(item.value.direction) }}</td>
+          <td>{{ item.value.protocol || '—' }}</td><td>{{ item.value.summary }}</td>
+          <td><button pButton type="button" (click)="view(item)" [attr.aria-label]="'Переглянути пакет ' + item.sequence">Переглянути</button></td>
+        </tr>
+      } @empty { <tr><td colspan="5">Нових пакетів ще немає. Модуль має бути ідентифікований колектором; стан підключення до трейсу не означає, що пристрій на зв’язку.</td></tr> }</tbody>
+    </table>
+  </div>
+</main>
+<p-dialog header="JSON пакета" [visible]="!!selected()" (visibleChange)="!$event && selected.set('')" [modal]="true" [draggable]="false" [resizable]="false" [style]="{width:'min(960px,96vw)'}" appendTo="body"><pre>{{ selected() }}</pre></p-dialog>

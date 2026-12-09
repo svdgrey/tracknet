@@ -28,6 +28,7 @@
 - [Список транспорта и видимость](vehicle-visibility.md)
 - [Редактирование транспорта и групп](vehicle-editing.md)
 - [Управление GPS-модулями](gps-modules.md)
+- [Живой трейс устройств и экспорт JSON](device-trace.md)
 - [Справочники транспорта](catalogs.md)
 - [Доступ к существующей PostgreSQL](database-access.md)
 

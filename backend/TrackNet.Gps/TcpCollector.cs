@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 namespace TrackNet.Gps;
 
 public sealed class TcpCollector(IPAddress address, int port, Func<Stream,CancellationToken,Task> session,
-    ILogger<TcpCollector> logger, string protocol = "GPS") : BackgroundService
+    ILogger<TcpCollector> logger, string protocol = "GPS", Tracing.DeviceTraceHub? trace = null) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -33,7 +33,12 @@ public sealed class TcpCollector(IPAddress address, int port, Func<Stream,Cancel
     {
         using (client)
         {
-            try { client.NoDelay = true; await session(client.GetStream(), ct); }
+            try
+            {
+                client.NoDelay = true;
+                if (trace == null) await session(client.GetStream(), ct);
+                else await trace.Run(client.GetStream(), session, ct);
+            }
             catch (Exception ex) when (ex is IOException or SocketException or OperationCanceledException) { logger.LogDebug("{Protocol} session closed: {Type}", protocol, ex.GetType().Name); }
             catch (Exception ex) { logger.LogWarning("{Protocol} batch rejected ({Type}); no acknowledgement sent", protocol, ex.GetType().Name); }
         }

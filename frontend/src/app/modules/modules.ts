@@ -79,6 +79,13 @@ export class ModulesPage {
   accept(value:boolean):void{this.data.update(d=>({...d,acceptData:value}));}
   assign(value: string): void { this.data.update(d => ({ ...d, vehicleId: value === '' ? null : Number(value) })); }
   edit(id: number): void { void this.router.navigate(['/module', id]); }
+  trace(id: number, event: Event): void {
+    event.stopPropagation();
+    if (!this.canEdit()) return;
+    const popup = window.open(`/modules/${id}/trace`, `tracknet-trace-${id}`, 'popup,width=1100,height=760,resizable=yes,scrollbars=yes');
+    if (popup) { popup.opener = null; popup.focus(); }
+    else this.error.set('Дозвольте спливні вікна для відкриття трейсу пристрою.');
+  }
   cancel(): void { void this.router.navigate(['/modules']); }
   timestamp(value: string | null): string { return value ? value.replace('T', ' ').substring(0, 19) : '—'; }
   async save(event: Event): Promise<void> {

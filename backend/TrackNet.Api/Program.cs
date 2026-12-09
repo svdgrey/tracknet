@@ -21,6 +21,9 @@ builder.AddTrackNetAuthentication();
 builder.Services.AddVehicleReading();
 builder.Services.AddHttpClient<ModuleConnections>();
 builder.Services.AddScoped<ModuleManagement>();
+builder.Services.AddScoped<IModuleTraceAccess, ModuleTraceAccess>();
+builder.Services.AddHttpClient<ModuleTraceRelay>(client => client.Timeout = Timeout.InfiniteTimeSpan)
+    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
 builder.Services.AddScoped<PositionDeletion>();
 builder.Services.AddScoped<CatalogManagement>();
 builder.Services.AddScoped<TagSearch>();
@@ -57,6 +60,7 @@ app.MapUserManagement();
 app.MapVehicleReading();
 app.MapVehicleEditing();
 app.MapModules();
+app.MapModuleTrace();
 app.MapCatalogs();
 app.MapTagSearch();
 app.MapMonitoring();

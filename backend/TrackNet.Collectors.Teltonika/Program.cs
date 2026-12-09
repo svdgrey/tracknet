@@ -1,3 +1,4 @@
+using TrackNet.Gps.Tracing;
 using System.Net;
 using Npgsql;
 using TrackNet.Gps;
@@ -19,11 +20,12 @@ public static class TeltonikaProgram
             zone,
             createPartitions, messagingProtocol: "teltonika"));
         builder.Services.AddCollectorMessaging();
+        builder.Services.AddDeviceTracing("teltonika", TraceWireFormat.Teltonika, TeltonikaTrace.Inspect);
         builder.Services.AddSingleton<CollectorConnections>();
         builder.Services.AddSingleton<TeltonikaSession>();
         builder.Services.AddSingleton(services => new GpsHealthCheck(services.GetRequiredService<NpgsqlDataSource>(), requireTelemetry: true));
         builder.Services.AddHealthChecks().AddCheck<GpsHealthCheck>("gps-database");
-        builder.Services.AddHostedService(services => new TcpCollector(IPAddress.Parse(builder.Configuration["Receiver:Address"] ?? "127.0.0.1"), builder.Configuration.GetValue("Receiver:Port", 5027), services.GetRequiredService<TeltonikaSession>().Run, services.GetRequiredService<ILogger<TcpCollector>>()));
-        var app = builder.Build(); app.MapDefaultEndpoints(); app.MapCollectorConnections(); app.Run();
+        builder.Services.AddHostedService(services => new TcpCollector(IPAddress.Parse(builder.Configuration["Receiver:Address"] ?? "127.0.0.1"), builder.Configuration.GetValue("Receiver:Port", 5027), services.GetRequiredService<TeltonikaSession>().Run, services.GetRequiredService<ILogger<TcpCollector>>(), trace: services.GetRequiredService<DeviceTraceHub>()));
+        var app = builder.Build(); app.MapDefaultEndpoints(); app.MapCollectorConnections(); app.MapDeviceTrace(); app.Run();
     }
 }

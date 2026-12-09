@@ -3,6 +3,7 @@ import { authGuard } from './auth/auth.guard';
 
 export const routes: Routes = [
   { path: 'login', loadComponent: () => import('./auth/login').then(m => m.LoginPage) },
+  { path: 'modules/:id/trace', canActivate: [authGuard], loadComponent: () => import('./modules/module-trace').then(m => m.ModuleTracePage) },
   { path: '', loadComponent: () => import('./home/home').then(m => m.Home), canActivate: [authGuard], children: [
     { path: 'map/monitoring', redirectTo: 'monitoring', pathMatch: 'full' },
     { path: 'map/routes', redirectTo: 'saved-routes', pathMatch: 'full' },

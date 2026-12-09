@@ -1,3 +1,4 @@
+using TrackNet.Gps.Tracing;
 using System.Net;
 using Npgsql;
 using TrackNet.Gps;
@@ -24,6 +25,7 @@ public static class LegacyProgram
             throw new InvalidOperationException("Legacy:ConfigurationWaitSeconds must be in 1..3600.");
         // TimeWait is a byte (up to 255 seconds); the driver owns the precise wire deadline.
         builder.Services.AddCollectorMessaging(new MessageDeliveryOptions { CommandTimeout = TimeSpan.FromMinutes(5) });
+        builder.Services.AddDeviceTracing("vitex-legacy", TraceWireFormat.Legacy, LegacyTrace.Inspect);
         builder.Services.AddSingleton<CollectorConnections>();
         builder.Services.AddSingleton(new LegacyHeartbeatOptions
         {
@@ -32,7 +34,7 @@ public static class LegacyProgram
         builder.Services.AddSingleton<LegacySession>();
         builder.Services.AddSingleton(services => new GpsHealthCheck(services.GetRequiredService<NpgsqlDataSource>(), requireTelemetry: true));
         builder.Services.AddHealthChecks().AddCheck<GpsHealthCheck>("gps-database");
-        builder.Services.AddHostedService(services => new TcpCollector(IPAddress.Parse(builder.Configuration["Receiver:Address"] ?? "127.0.0.1"), builder.Configuration.GetValue("Receiver:Port", 5029), services.GetRequiredService<LegacySession>().Run, services.GetRequiredService<ILogger<TcpCollector>>()));
-        var app = builder.Build(); app.MapDefaultEndpoints(); app.MapCollectorConnections(); app.Run();
+        builder.Services.AddHostedService(services => new TcpCollector(IPAddress.Parse(builder.Configuration["Receiver:Address"] ?? "127.0.0.1"), builder.Configuration.GetValue("Receiver:Port", 5029), services.GetRequiredService<LegacySession>().Run, services.GetRequiredService<ILogger<TcpCollector>>(), trace: services.GetRequiredService<DeviceTraceHub>()));
+        var app = builder.Build(); app.MapDefaultEndpoints(); app.MapCollectorConnections(); app.MapDeviceTrace(); app.Run();
     }
 }

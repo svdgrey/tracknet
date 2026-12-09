@@ -1,3 +1,4 @@
+using TrackNet.Gps.Tracing;
 using System.Net;
 using Npgsql;
 using TrackNet.Gps;
@@ -19,10 +20,11 @@ public static class VitexProgram
             zone,
             createPartitions, messagingProtocol: "vitex-proto2"));
         builder.Services.AddCollectorMessaging();
+        builder.Services.AddDeviceTracing("vitex-proto2", TraceWireFormat.Proto2, Proto2Trace.Inspect);
         builder.Services.AddSingleton<CollectorConnections>();
         builder.Services.AddSingleton<VitexReceiver>();
         builder.Services.AddHealthChecks().AddCheck<GpsHealthCheck>("gps-database");
-        builder.Services.AddHostedService(services => new TcpCollector(IPAddress.Parse(builder.Configuration["Receiver:Address"] ?? "127.0.0.1"), builder.Configuration.GetValue("Receiver:Port", 5028), services.GetRequiredService<VitexReceiver>().Run, services.GetRequiredService<ILogger<TcpCollector>>()));
-        var app = builder.Build(); app.MapDefaultEndpoints(); app.MapCollectorConnections(); app.Run();
+        builder.Services.AddHostedService(services => new TcpCollector(IPAddress.Parse(builder.Configuration["Receiver:Address"] ?? "127.0.0.1"), builder.Configuration.GetValue("Receiver:Port", 5028), services.GetRequiredService<VitexReceiver>().Run, services.GetRequiredService<ILogger<TcpCollector>>(), trace: services.GetRequiredService<DeviceTraceHub>()));
+        var app = builder.Build(); app.MapDefaultEndpoints(); app.MapCollectorConnections(); app.MapDeviceTrace(); app.Run();
     }
 }

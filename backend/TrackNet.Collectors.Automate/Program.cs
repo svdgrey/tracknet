@@ -3,6 +3,7 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Npgsql;
 using TrackNet.Gps;
 using TrackNet.Gps.Messaging;
+using TrackNet.Gps.Tracing;
 using TrackNet.ServiceDefaults;
 
 namespace TrackNet.Collectors.Automate;
@@ -25,6 +26,9 @@ public static class AutomateProgram
         builder.Services.AddSingleton<AutomatePersistence>();
         builder.Services.AddHostedService<InitializeRegistry>();
         builder.Services.AddCollectorMessaging();
+        builder.Services.AddDeviceTracing(AutomateReceiver.Protocol,
+            options.WireProfile == "Specification" ? TraceWireFormat.AutomateSpecification : TraceWireFormat.Automate,
+            (bytes, _) => AutomateTrace.Inspect(bytes, settings.Profile));
         builder.Services.AddSingleton<CollectorConnections>();
         builder.Services.AddSingleton<AutomateReceiver>();
         builder.Services.AddHealthChecks().AddCheck<AutomateHealthCheck>("automate-database");
@@ -32,10 +36,11 @@ public static class AutomateProgram
             IPAddress.Parse(builder.Configuration["Receiver:Address"] ?? "127.0.0.1"),
             builder.Configuration.GetValue("Receiver:Port", 5031),
             services.GetRequiredService<AutomateReceiver>().Run,
-            services.GetRequiredService<ILogger<TcpCollector>>(), "Automate"));
+            services.GetRequiredService<ILogger<TcpCollector>>(), "Automate", services.GetRequiredService<DeviceTraceHub>()));
         var app = builder.Build();
         app.MapDefaultEndpoints();
         app.MapCollectorConnections();
+        app.MapDeviceTrace();
         app.Run();
     }
 
