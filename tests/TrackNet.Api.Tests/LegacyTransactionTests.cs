@@ -6,6 +6,25 @@ namespace TrackNet.Api.Tests;
 
 public sealed class LegacyTransactionTests
 {
+    [Theory]
+    [InlineData(0)]
+    [InlineData(7)]
+    public async Task FourByteAckCompletesOnlyMatchingTransactionAndPreservesDeviceErrors(byte error)
+    {
+        using var stream = new WriteStream();
+        var manager = new LegacyTransactions(stream);
+        var pending = manager.SendAndWaitAsync(2, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3));
+        var frame = await stream.Frames.Reader.ReadAsync();
+        byte[] payload = [0, 0, 0, 123, error, 1, 2, 3];
+        var wrong = LegacyPacket.Decode(LegacyPacket.Frame(0, 0, payload).AsSpan(3));
+        Assert.False(manager.TryComplete(wrong));
+        Assert.False(pending.IsCompleted);
+        var reply = LegacyPacket.Decode(LegacyPacket.Frame(frame[3], 0, payload).AsSpan(3));
+        Assert.True(manager.TryComplete(reply));
+        if (error == 0) Assert.Equal(reply, await pending);
+        else Assert.Equal(error, (await Assert.ThrowsAsync<LegacyCommandException>(() => pending)).ErrorCode);
+    }
+
     [Fact]
     public async Task RepliesMustMatchNumberAndTypeAndCanArriveOutOfOrder()
     {

@@ -109,13 +109,13 @@ public sealed class LegacyTransactions(Stream stream, ILogger? logger = null, st
                 return false;
             }
             pending.Remove(packet.Number);
-            if (packet.Type == 0 && (packet.Payload.Length != 1 || packet.Payload[0] != 0))
+            try
             {
-                transaction.Reply.TrySetException(packet.Payload.Length == 1
-                    ? new LegacyCommandException(packet.Number, packet.Payload[0])
-                    : new InvalidDataException("Invalid legacy command ACK."));
+                var error = packet.Type == 0 ? packet.AcknowledgementError() : (byte)0;
+                if (error != 0) transaction.Reply.TrySetException(new LegacyCommandException(packet.Number, error));
+                else transaction.Reply.TrySetResult(packet);
             }
-            else transaction.Reply.TrySetResult(packet);
+            catch (InvalidDataException error) { transaction.Reply.TrySetException(error); }
             log.LogDebug("Legacy {ConnectionId}: received transaction reply {Number}, type 0x{Type:X2}", connectionId, packet.Number, packet.Type);
             return true;
         }

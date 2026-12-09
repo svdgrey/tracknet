@@ -7,6 +7,39 @@ using Xunit;
 namespace TrackNet.Api.Tests;
 public sealed class VitexLegacyTests
 {
+    [Theory]
+    [InlineData(1, 0)]
+    [InlineData(4, 0)]
+    [InlineData(1, 7)]
+    [InlineData(4, 7)]
+    public void AckUsesOriginalFirstByteErrorSemantics(int length, byte error)
+    {
+        var payload = new byte[4 + length];
+        BinaryPrimitives.WriteUInt32BigEndian(payload, 123);
+        payload[4] = error;
+        if (length == 4) { payload[5] = 1; payload[6] = 2; payload[7] = 3; }
+        var frame = LegacyPacket.Frame(0, 0, payload);
+        var packet = LegacyPacket.Decode(frame.AsSpan(3));
+        Assert.Equal(123u, packet.Uid);
+        Assert.Equal(length, packet.Payload.Length);
+        Assert.Equal(error, packet.AcknowledgementError());
+        frame[^1] ^= 1;
+        Assert.Throws<InvalidDataException>(() => LegacyPacket.Decode(frame.AsSpan(3)));
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(5)]
+    public void UnsupportedAckSizesAreStillRejected(int length)
+    {
+        var payload = new byte[4 + length];
+        BinaryPrimitives.WriteUInt32BigEndian(payload, 123);
+        var frame = LegacyPacket.Frame(0, 0, payload);
+        Assert.Throws<InvalidDataException>(() => LegacyPacket.Decode(frame.AsSpan(3)));
+    }
+
     public static IEnumerable<object[]> Vectors => new[]{ "D7002880120000007B0220001A010203040513A600000BD6000028005A0801007B0703020B162101C869DD","D7002880120000007B0320001A0102030405424A000041F4000028005A0801007B0703020B162101C81034","D7002980120000007B0420001A0102030405424A000041F4000028005A0842F600000703020B162101C857B3" }.Select(x=>new object[]{x});
     [Theory, MemberData(nameof(Vectors))]
     public void DecodesLegacyVersions(string hex)

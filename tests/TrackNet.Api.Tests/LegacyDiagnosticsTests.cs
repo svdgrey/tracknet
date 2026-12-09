@@ -11,6 +11,41 @@ public sealed class LegacyDiagnosticsTests
 {
     [Theory]
     [InlineData(1)]
+    [InlineData(7)]
+    public async Task StartupFourByteAckAllowsConfigurationRegistrationAndGps(int chunkSize)
+    {
+        var hello = LegacyPacket.Frame(0, 0, new byte[] { 0, 0, 0, 123, 0, 0, 0, 0 });
+        var gps = Convert.FromHexString((string)VitexLegacyTests.Vectors.Last()[0]);
+        using var stream = new DeviceStream([..hello, ..VitexLegacyTests.ConfigurationFrame(), ..gps], chunkSize);
+        var store = new Store();
+        var connections = new CollectorConnections();
+        store.BeforeSave = () => Assert.Equal(new[] { 12 }, connections.Snapshot());
+        await Assert.ThrowsAsync<EndOfStreamException>(() => new LegacySession(store, connections, new CaptureLogger()).Run(stream, default));
+        Assert.Single(store.Records);
+        Assert.Equal(LegacyPacket.Frame(1, 0x0c, []).Concat(LegacyPacket.Frame(128, 0, new byte[5])), stream.Sent);
+        Assert.Empty(connections.Snapshot());
+    }
+
+    [Fact]
+    public async Task InvalidGpsReportsDecodedFieldsWithoutStoringOrAcknowledging()
+    {
+        var original = Convert.FromHexString((string)VitexLegacyTests.Vectors.Last()[0]);
+        var payload = original.AsSpan(5, original.Length - 7).ToArray();
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(4 + 18), 65535);
+        var gps = LegacyPacket.Frame(128, 0x12, payload);
+        using var stream = new DeviceStream([..VitexLegacyTests.ConfigurationFrame(), ..gps]);
+        var store = new Store();
+        var logger = new CaptureLogger();
+        await Assert.ThrowsAsync<InvalidDataException>(() => new LegacySession(store, new(), logger).Run(stream, default));
+        Assert.Empty(store.Records);
+        Assert.Empty(stream.Sent);
+        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning
+            && e.Text.Contains("direction 65535") && e.Text.Contains("latitude 50.5")
+            && e.Text.Contains("server UTC") && e.Text.Contains("version 4"));
+    }
+
+    [Theory]
+    [InlineData(1)]
     [InlineData(2)]
     [InlineData(7)]
     [InlineData(4096)]
@@ -178,7 +213,7 @@ public sealed class LegacyDiagnosticsTests
     private sealed class Store : IGpsStore
     {
         public List<GpsRecord> Records { get; } = [];
-        public Action? BeforeSave { get; init; }
+        public Action? BeforeSave { get; set; }
         public Exception? RegistrationError { get; init; }
         public Task<GpsDevice?> Resolve(GpsIdentity identity, CancellationToken ct) => Task.FromResult<GpsDevice?>(new(identity, 12, 34));
         public Task<GpsDevice?> Register(GpsIdentity identity, GpsDeviceDetails details, CancellationToken ct) =>

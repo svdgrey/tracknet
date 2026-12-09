@@ -34,7 +34,7 @@ public sealed record LegacyPacket(byte Number, byte Type, uint Uid, byte[] Paylo
         if(packet.Uid==0) throw new InvalidDataException("Invalid legacy UID.");
         switch(packet.Type)
         {
-            case 0: if(packet.Payload.Length!=1) throw new InvalidDataException($"Invalid ACK payload length: {packet.Payload.Length}; expected 1."); break;
+            case 0: _ = packet.AcknowledgementError(); break;
             case 0x12: _=packet.Position(); break;
             case 0x0d: _=packet.DeviceDetails(); break;
             default: throw new InvalidDataException($"Unsupported legacy packet type: 0x{packet.Type:X2}.");
@@ -50,6 +50,17 @@ public sealed record LegacyPacket(byte Number, byte Type, uint Uid, byte[] Paylo
         return result;
     }
     public byte[] Ack() => Frame(Number,0,new byte[5]); // Original server sends UID=0, ErrorNo=0.
+
+    public byte AcknowledgementError()
+    {
+        // Askoit's OKPacket.Deserialize reads a byte ErrorNo after UID, without
+        // requiring the payload to end there. Deployed GPS devices also send
+        // four-byte ACK payloads. Preserve the first-byte semantics; the trailing
+        // three bytes are opaque, not a newly inferred 32-bit error code.
+        if (Type != 0 || Payload.Length is not (1 or 4))
+            throw new InvalidDataException($"Invalid ACK payload length: {Payload.Length}; expected 1 or 4 for type 0x00.");
+        return Payload[0];
+    }
     public TimeSpan AnswerWaitTime()
     {
         return TimeSpan.FromSeconds(Settings().TimeWaitSeconds);
@@ -111,7 +122,14 @@ public sealed record LegacyPacket(byte Number, byte Type, uint Uid, byte[] Paylo
         var inputs=new GpsLegacyInputs(state,p[io],p[io+1],p[io+2],p[io+3],p[io+4],p[io+5]);
         var telemetry=new GpsTelemetry("vitex-legacy",state,0,0,[new(0,Convert.ToHexString(p))]);
         var record=new GpsRecord(time,lat,lon,direction,satellites,speed,(int)distance,telemetry,inputs);
-        PostgresGpsStore.Validate(record);return record;
+        try { PostgresGpsStore.Validate(record); }
+        catch (InvalidDataException ex)
+        {
+            // Safe decoded fields only: no raw packet, configuration or credentials.
+            throw new InvalidDataException(FormattableString.Invariant(
+                $"Invalid legacy GPS record: version {p[0]}, UTC {time:O}, server UTC {DateTimeOffset.UtcNow:O}, latitude {lat}, longitude {lon}, direction {direction}, satellites {satellites}, speed {speed}, distance {distance}."), ex);
+        }
+        return record;
     }
     private static decimal Float(ReadOnlySpan<byte> p)
     {
