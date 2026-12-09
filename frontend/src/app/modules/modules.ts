@@ -4,7 +4,6 @@ import { TagSearchService } from '../home/tag-search.service';
 import { FormsModule } from '@angular/forms';
 import { TableModule } from '@openng/optimus-ui/table';
 import { Select } from '@openng/optimus-ui/select';
-import { InputText } from '@openng/optimus-ui/inputtext';
 import { ButtonDirective } from '@openng/optimus-ui/button';
 import { AppDialog } from '../ui/app-dialog';
 import { Component, DestroyRef, ElementRef, computed, inject, signal, viewChild } from '@angular/core';
@@ -19,13 +18,13 @@ interface Row { acceptData: boolean; id: number; manufacturer: string | null; de
 interface Fields { acceptData: boolean; manufacturer: string | null; deviceName: string | null; serialNo: string | null; imei: string | null; vehicleId: number | null }
 interface Card { data: Fields; version: string; state: boolean; firmware: string | null; type: number | null; updateTime: string | null; switchTime: string | null; assignmentConflict: boolean; vehicles: Option[] }
 
-@Component({ selector: 'app-modules', imports: [Dialog, ButtonDirective, InputText, Select, TableModule, AppDialog, FormsModule], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../reports/report-wizard.scss', './modules.scss'] })
+@Component({ selector: 'app-modules', imports: [Dialog, ButtonDirective, Select, TableModule, AppDialog, FormsModule], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../reports/report-wizard.scss', './modules.scss'] })
 export class ModulesPage {
   selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:'',label:'[Не призначено]'},...rows.map((vehicle:any)=>({value:vehicle.id,label:String(vehicle.name)}))];}
 
   readonly section = signal(0);
   readonly sections = ['Пристрій', 'Транспорт', 'Стан і версія ПЗ'];
-  readonly editorFields = [{key:'serialNo',label:'Серійний номер'},{key:'imei',label:'IMEI'},{key:'manufacturer',label:'Виробник'},{key:'deviceName',label:'Назва пристрою'}] as const;
+  readonly passportFields = [{key:'serialNo',label:'Серійний номер'},{key:'imei',label:'IMEI'},{key:'manufacturer',label:'Виробник'},{key:'deviceName',label:'Назва пристрою'}] as const;
   closeEditor(visible:boolean):void{if(!visible&&!this.busy())this.cancel();}
   readonly auth = inject(AuthService);
   private readonly http = inject(HttpClient);
@@ -77,7 +76,6 @@ export class ModulesPage {
     } catch (error) { if (generation === this.generation) this.error.set(this.message(error)); }
     finally { if (generation === this.generation) this.loading.set(false); }
   }
-  text(key: 'serialNo' | 'imei' | 'manufacturer' | 'deviceName', value: string): void { this.data.update(d => ({ ...d, [key]: value })); }
   accept(value:boolean):void{this.data.update(d=>({...d,acceptData:value}));}
   assign(value: string): void { this.data.update(d => ({ ...d, vehicleId: value === '' ? null : Number(value) })); }
   edit(id: number): void { void this.router.navigate(['/module', id]); }

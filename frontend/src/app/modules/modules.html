@@ -19,8 +19,10 @@
 <nav class="steps" aria-label="Розділи редактора модуля">@for(label of sections;track $index){<button type="button" [class.active]="section()===$index" [attr.aria-current]="section()===$index?'step':null" (click)="section.set($index)"><span class="step-number">{{$index+1}}</span><span>{{label}}</span></button>}</nav>
 <section class="step-content"><h2>{{sections[section()]}}</h2><fieldset [disabled]="busy() || !canEdit()">
 <div class="module-fields" [hidden]="section()!==0">
-@for(field of editorFields;track field.key){<label [for]="field.key">{{field.label}}<input pInputText [id]="field.key" maxlength="200" readonly [value]="data()[field.key] ?? ''"></label>}
-<small>Ідентифікатори та відомості пристрою надходять від колектора.</small>
+<dl class="device-passport" aria-label="Паспорт пристрою">
+@for(field of passportFields;track field.key){<div><dt>{{field.label}}</dt><dd>{{value.data[field.key] || '—'}}</dd></div>}
+</dl>
+<small>Дані надходять від пристрою та визначаються колектором. Редагування вручну недоступне.</small>
 </div>
 <div class="module-fields" [hidden]="section()!==1"><label class="accept-data"><input type="checkbox" [checked]="data().acceptData !== false" (change)="accept($any($event.target).checked)"> Приймати дані</label><small>Без прив’язки до транспорту дані приймаються, але не записуються. Якщо вимкнено — приймання пристрою відхиляється.</small><label for="vehicleId">Транспорт</label><p-select inputId="vehicleId" [disabled]="busy() || !canEdit()" [ngModel]="data().vehicleId ?? ''" (ngModelChange)="assign($event)" [ngModelOptions]="{standalone:true}" [options]="selectChoices0(value.vehicles)" optionLabel="label" optionValue="value" appendTo="body" /><button pButton type="button" [disabled]="busy() || !canEdit() || data().vehicleId === null" (click)="assign('')">Відв’язати від транспорту</button><small>Зміни набудуть чинності після збереження. Доступні машини без модуля та поточний транспорт. Зміна переносить модуль на вибрану машину.</small></div>
 <div class="module-fields" [hidden]="section()!==2"><dl><dt>Стан</dt><dd>{{value.state ? 'На зв’язку' : 'Немає зв’язку'}}</dd><dt>Зміна стану</dt><dd>{{timestamp(value.switchTime)}}</dd><dt>Останнє оновлення</dt><dd>{{timestamp(value.updateTime)}}</dd><dt>Версія ПЗ</dt><dd>{{value.firmware || '—'}}</dd></dl><small>Дані за останнім повідомленням пристрою.</small></div>

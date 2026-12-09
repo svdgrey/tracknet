@@ -4,3 +4,13 @@
 .module-editor-form{display:flex;flex-direction:column;gap:24px}.module-fields{display:flex;flex-direction:column;gap:16px}.module-fields[hidden]{display:none!important}.module-fields label{display:flex;flex-direction:column;gap:8px}.module-fields input,.module-fields p-select{width:100%}.module-editor-form fieldset{border:0;padding:0;margin:0;min-width:0}.module-editor-form .step-content{min-width:0;max-height:60dvh;overflow:auto;padding-right:8px}.module-editor-form h2{margin-bottom:24px}.module-fields dl{grid-template-columns:minmax(110px,1fr) 2fr;margin:0}.module-fields small{color:#757575}
 
 .module-fields .accept-data{flex-direction:row;align-items:center}.module-fields .accept-data input{width:auto}
+
+.module-fields .device-passport {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  margin: 0;
+}
+.device-passport > div { min-width: 0; }
+.device-passport dt { color: #64748b; font-size: 14px; margin-bottom: 6px; }
+.device-passport dd { margin: 0; overflow-wrap: anywhere; user-select: text; }
