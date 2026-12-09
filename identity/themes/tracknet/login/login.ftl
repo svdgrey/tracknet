@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>VITEX TRACK NET</title>
-  <link rel="icon" href="${url.resourcesPath}/assets/layout/images/favicon.png">
+  <link rel="icon" href="${url.resourcesPath}/assets/layout/images/favicon.png?v=2">
   <link rel="stylesheet" href="${url.resourcesPath}/assets/pages/primeng.min.css">
   <link rel="stylesheet" href="${url.resourcesPath}/assets/theme/theme-dark-blue.css">
   <link rel="stylesheet" href="${url.resourcesPath}/assets/layout/css/layout-dark-blue.css">
