@@ -72,12 +72,12 @@ public sealed class VitexLegacyTests
         Assert.Equal((180,60),packet.Configuration());
         Assert.Equal(new LegacyConfiguration(15,60,120,2,500),packet.Settings());
     }
-    public static byte[] ConfigurationFrame(ushort firmware = 0x250, string? imei = null)
+    public static byte[] ConfigurationFrame(ushort firmware = 0x250, string? imei = null, ushort hardware = 0x125)
     {
         var offset = firmware >= 0x253 ? 22 : 4;
         var payload = new byte[4 + offset + 1 + 77];
         BinaryPrimitives.WriteUInt32BigEndian(payload, 123);
-        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(4), 0x125);
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(4), hardware);
         BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(6), firmware);
         if (imei != null) Convert.FromHexString(imei + "F").CopyTo(payload, 8);
         payload[4 + offset] = 6;
@@ -90,8 +90,21 @@ public sealed class VitexLegacyTests
     public void PassportMatchesOriginalHardwareFirmwareAndBcdLayout(ushort firmware, string? imei, string version)
     {
         var packet = LegacyPacket.Decode(ConfigurationFrame(firmware, imei).AsSpan(3));
-        Assert.Equal(new GpsDeviceDetails("Vitex", "Vitex Legacy (HW 0x0125)", version, "123", imei), packet.DeviceDetails());
+        Assert.Equal(new GpsDeviceDetails("Vitex", "ВРД Legacy 1.37", version, "123", imei)
+        {
+            PreviousDeviceName = "Vitex Legacy (HW 0x0125)"
+        }, packet.DeviceDetails());
         Assert.Equal(TimeSpan.FromSeconds(20), packet.AnswerWaitTime());
+    }
+    [Theory]
+    [InlineData(0x0200, "2.00")]
+    [InlineData(0x0125, "1.37")]
+    [InlineData(0x0210, "2.16")]
+    [InlineData(0xFFFF, "255.255")]
+    public void HardwareAndFirmwareUseDecimalByteVersions(ushort version, string expected)
+    {
+        var packet = LegacyPacket.Decode(ConfigurationFrame(hardware: version).AsSpan(3));
+        Assert.Equal($"ВРД Legacy {expected}", packet.DeviceDetails().DeviceName);
     }
     [Fact]
     public void InvalidPackedImeiIsRejectedBeforeRegistration()

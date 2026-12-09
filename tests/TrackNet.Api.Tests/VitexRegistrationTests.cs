@@ -166,6 +166,33 @@ public sealed class VitexRegistrationTests
     });
 
     [ManagementDatabaseFact]
+    public Task RenamingLegacyHardwareKeepsSerialOnlyModuleAndRejectsDuplicateAliases() => WithDatabase(async source =>
+    {
+        await using (var setup = source.CreateCommand("""
+            INSERT INTO module(id,serial_no,state,manufacturer,device_name)
+                VALUES (5,'404426333',false,'Vitex','Vitex Legacy (HW 0x0200)');
+            INSERT INTO vehicle VALUES (5,5);
+            """)) await setup.ExecuteNonQueryAsync();
+        var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);
+        var details = new GpsDeviceDetails("Vitex", "ВРД Legacy 2.00", "2.86", "404426333")
+        {
+            PreviousDeviceName = "Vitex Legacy (HW 0x0200)"
+        };
+        var identity = new GpsIdentity(IdentityKind.SerialNumber, details.SerialNumber!, details.Manufacturer, details.DeviceName);
+        Assert.Equal(new GpsDevice(identity, 5, 5), await store.Register(identity, details, default));
+        Assert.Equal(new GpsDevice(identity, 5, 5), await store.Resolve(identity, default));
+        await using (var check = source.CreateCommand("SELECT device_name FROM module WHERE id=5"))
+            Assert.Equal("ВРД Legacy 2.00", await check.ExecuteScalarAsync());
+        await using (var setup = source.CreateCommand("""
+            INSERT INTO module(id,serial_no,state,manufacturer,device_name)
+                VALUES (64,'404426333',false,'Vitex','Vitex Legacy (HW 0x0200)');
+            """)) await setup.ExecuteNonQueryAsync();
+        Assert.Null(await store.Register(identity, details, default));
+        await using var count = source.CreateCommand("SELECT count(*) FROM module");
+        Assert.Equal(2L, await count.ExecuteScalarAsync());
+    });
+
+    [ManagementDatabaseFact]
     public Task RegistrationRejectsAmbiguousLegacySerialAndConflictingKnownKeys() => WithDatabase(async source =>
     {
         var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);

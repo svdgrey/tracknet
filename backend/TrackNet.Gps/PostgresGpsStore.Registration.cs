@@ -32,12 +32,15 @@ public sealed partial class PostgresGpsStore
         await using (var existing = Command(connection, transaction, """
             SELECT id, CASE
                 WHEN @serial <> '' AND @name <> '' AND manufacturer = @manufacturer
-                    AND device_name = @name AND serial_no = @serial THEN 1
+                    AND (device_name = @name OR (@previousName <> '' AND device_name = @previousName))
+                    AND serial_no = @serial THEN 1
                 WHEN @imei <> '' AND imei = @imei THEN 2
                 ELSE 3 END AS priority
             FROM public.module
             WHERE (@serial <> '' AND @name <> ''
-                AND manufacturer = @manufacturer AND device_name = @name AND serial_no = @serial)
+                AND manufacturer = @manufacturer
+                AND (device_name = @name OR (@previousName <> '' AND device_name = @previousName))
+                AND serial_no = @serial)
                 OR (@imei <> '' AND imei = @imei)
                 OR (@serial <> '' AND serial_no = @serial
                     AND NULLIF(btrim(manufacturer), '') IS NULL
@@ -46,6 +49,7 @@ public sealed partial class PostgresGpsStore
             FOR UPDATE
             """,
             ("manufacturer", details.Manufacturer), ("name", details.DeviceName ?? ""),
+            ("previousName", details.PreviousDeviceName ?? ""),
             ("serial", serial ?? ""), ("imei", imei ?? "")))
         await using (var reader = await existing.ExecuteReaderAsync(ct))
         {

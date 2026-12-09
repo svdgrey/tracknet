@@ -120,7 +120,7 @@ public sealed class OtherCollectorRegistrationTests
         await Connect(0x254);
         Assert.Equal(device, await store.Resolve(device.Identity, default));
         await using (var read = source.CreateCommand("SELECT manufacturer || ':' || device_name || ':' || serial_no || ':' || version FROM module"))
-            Assert.Equal("Vitex:Vitex Legacy (HW 0x0125):123:2.84", await read.ExecuteScalarAsync());
+            Assert.Equal("Vitex:ВРД Legacy 1.37:123:2.84", await read.ExecuteScalarAsync());
         await using (var disable = source.CreateCommand("UPDATE module SET accept_data=false")) await disable.ExecuteNonQueryAsync();
         await Assert.ThrowsAsync<InvalidDataException>(() => Exchange(session.Run, async (stream, ct) =>
         {

@@ -2,7 +2,11 @@ namespace TrackNet.Gps;
 
 public enum IdentityKind { Imei, SerialNumber }
 public sealed record GpsIdentity(IdentityKind Kind, string Value, string? Manufacturer = null, string? DeviceName = null);
-public sealed record GpsDeviceDetails(string Manufacturer, string? DeviceName, string? FirmwareVersion, string? SerialNumber = null, string? Imei = null, bool PreserveKnownDeviceName = false);
+public sealed record GpsDeviceDetails(string Manufacturer, string? DeviceName, string? FirmwareVersion, string? SerialNumber = null, string? Imei = null, bool PreserveKnownDeviceName = false)
+{
+    // Explicit previous formatting of this same model; only the protocol driver supplies it.
+    public string? PreviousDeviceName { get; init; }
+}
 public sealed record GpsDevice(GpsIdentity Identity, int ModuleId, int? VehicleId);
 public sealed record GpsRecord(DateTimeOffset Time, decimal Latitude, decimal Longitude, int Direction, int Satellites, int? Speed,
     int? DistanceMeters = null, GpsTelemetry? Telemetry = null, GpsLegacyInputs? LegacyInputs = null);

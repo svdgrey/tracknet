@@ -19,7 +19,7 @@ public sealed partial class PostgresGpsStore
         {
             throw new InvalidDataException("Missing manufacturer.");
         }
-        foreach (var value in new[] { details.Manufacturer, details.DeviceName, details.FirmwareVersion })
+        foreach (var value in new[] { details.Manufacturer, details.DeviceName, details.FirmwareVersion, details.PreviousDeviceName })
         {
             if (value != null && InvalidIdentityText(value))
             {

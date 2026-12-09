@@ -97,12 +97,15 @@ public sealed record LegacyPacket(byte Number, byte Type, uint Uid, byte[] Paylo
                 throw new InvalidDataException("Invalid legacy IMEI.");
             imei = digits[..^1];
         }
-        // No model catalogue is present in this protocol; preserve the hardware code explicitly.
-        // Firmware formatting follows the original TrackerVersion.ToString (decimal bytes).
-        return new("Vitex", $"Vitex Legacy (HW 0x{hardware:X4})",
-            System.FormattableString.Invariant($"{firmware >> 8}.{firmware & 255:D2}"),
-            Uid.ToString(System.Globalization.CultureInfo.InvariantCulture), imei);
+        // Both versions follow the original TrackerVersion.ToString (decimal bytes, not BCD).
+        return new("Vitex", $"ВРД Legacy {FormatVersion(hardware)}", FormatVersion(firmware),
+            Uid.ToString(System.Globalization.CultureInfo.InvariantCulture), imei)
+        {
+            PreviousDeviceName = $"Vitex Legacy (HW 0x{hardware:X4})"
+        };
     }
+    private static string FormatVersion(ushort version) =>
+        System.FormattableString.Invariant($"{version >> 8}.{version & 255:D2}");
     public GpsRecord Position()
     {
         var p=Payload.AsSpan();
