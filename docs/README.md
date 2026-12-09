@@ -68,6 +68,7 @@
 - [Teltonika: отдельный приёмник в Aspire](teltonika-collector.md)
 - [Приём GPS через Vitex Proto2](vitex-collector.md)
 - [Старый Vitex (AskoIT)](vitex-legacy-collector.md)
+- [Automate v1.9: полная Markdown-копия финального протокола](vitex-automate-protocol-v1.9.md)
 - [Automate v1.9: сверка финальной спецификации, отдельная библиотека SDK и границы реализации](automate-v1.9-review.md)
 - [Датчики Teltonika в мониторинге](teltonika-sensors.md)
 - [Калибровка топлива](fuel-calibration.md)
