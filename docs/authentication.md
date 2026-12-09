@@ -20,11 +20,11 @@ Keycloak 26.8.2 запускается Aspire в Development на `http://localh
 него или legacy-БД не переносятся автоматически. Инструкции и проверка:
 [docker-compose.md](docker-compose.md).
 
-У .NET — шифрованная/подписанная HttpOnly cookie-сессия на 8 часов без sliding expiration.
-В новых сессиях из токенов провайдера сохраняется только `id_token` внутри защищённого
-authentication ticket для выхода из Keycloak; Angular его не получает. Неиспользуемые
-access/refresh-токены удаляются в `OnTicketReceived` до создания cookie. Ранее выданные
-cookies уменьшаются после нового входа, автоматически существующий ticket не переписывается.
+У .NET — серверная сессия на 8 часов без sliding expiration через штатный `ITicketStore`.
+В HttpOnly cookie находится только защищённая ссылка на сессию; claims и токены хранятся
+в PostgreSQL. Из токенов провайдера сохраняется только `id_token` для выхода из Keycloak;
+Angular его не получает. Неиспользуемые access/refresh-токены удаляются в `OnTicketReceived`.
+После перехода со старого формата cookie нужен один повторный вход.
 В production cookies Secure и
 metadata только HTTPS. На каждом authenticated-запросе проверяется `principal.enabled`,
 а актуальная роль и права читаются из PostgreSQL. Для отзыва сессий сверяется digest поля
@@ -118,12 +118,60 @@ npx playwright install chromium
 `Authentication:Authority`, `ClientId`, `ClientSecret`, `PublicOrigin` задаются через
 окружение или user-secrets. Client должен выдавать доверенный tracknet_user_id claim;
 callbacks разрешаются только для конкретного PublicOrigin. Для production нужны HTTPS,
-production Keycloak/PostgreSQL, управление секретами и постоянные общие Data Protection keys
-при нескольких экземплярах API. Локальный start-dev не предназначен для публикации.
+production Keycloak/PostgreSQL и управление секретами. Общие Data Protection keys API теперь
+хранятся в PostgreSQL вместе с серверными сессиями. Локальный start-dev не предназначен для публикации.
 
 Официальные источники:
 [ASP.NET Core OIDC](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-oidc-web-authentication),
 [Keycloak realm import](https://www.keycloak.org/server/importExport).
+
+## Серверные сессии (09.12.2026)
+
+`Authentication/ServerSessions.cs` подключает `PostgresTicketStore` через
+`CookieAuthenticationOptions.SessionStore`. `SessionDatabase` автоматически создаёт
+только две новые таблицы в `ConnectionStrings:tracknet`:
+
+- `public.tracknet_auth_session`: SHA-256 случайного 256-битного идентификатора,
+  зашифрованный authentication ticket и срок действия UTC. Сам идентификатор в БД не хранится.
+- `public.tracknet_data_protection_key`: XML-ключи Data Protection, общие для экземпляров API
+  одной установки (`ApplicationName=TrackNet`). Они сохраняются при пересоздании контейнера.
+
+Cookie содержит защищённый средствами ASP.NET Core идентификатор, а не весь билет.
+В интеграционном тесте имя+значение cookie составили 343 байта при claim размером 16 000 символов.
+Токены и права в браузер не передаются. Cookie остаётся HttpOnly, SameSite=Lax и Secure
+в production. На каждом запросе ticket читается из PostgreSQL, затем выполняется прежняя
+проверка пользователя и актуальных прав. Недоступность БД не включает обход авторизации.
+
+Выход удаляет серверную запись. Истёкшие записи сразу перестают приниматься и удаляются
+при запуске API и каждый час порциями до 1000. Продление не восстанавливает удалённую
+сессию и не увеличивает её исходный срок. Изменение маркера сессии/отключение пользователя
+отзывает доступ при следующем запросе. `id_token` остаётся доступен для OIDC logout.
+
+Дополнительный Redis или volume API не нужен. У роли API должны быть права создания
+этих таблиц/индекса/sequence и чтения/записи в них. Legacy-таблицы здесь не изменяются.
+При переходе на это хранилище старые cookie отвергаются: пользователи входят заново,
+а незавершённый вход следует начать с главной страницы. В дальнейшем перезапуск API
+с сохранённой БД и теми же настройками авторизации не сбрасывает действующие сессии.
+Ключи Data Protection используются также для antiforgery и других защищённых данных API.
+
+Ключи в таблице по умолчанию **не зашифрованы отдельным внешним ключом**. Шифрование
+ticket не защищает от обладателя полного дампа, содержащего и ключи. Ограничивать доступ
+к БД и бэкапам; не публиковать содержимое этих таблиц. Ключи нельзя очищать вместе с
+просроченными сессиями: старые ключи нужны для чтения ещё действующих защищённых данных.
+
+Проверки: `ServerSessionTests` запускаются только с отдельной переменной
+`TRACKNET_SESSION_TEST_CONNECTION`, указывающей на одноразовый PostgreSQL с правом
+CREATE DATABASE. Каждый тест создаёт свою `tracknet_session_test_<guid>` и удаляет только
+её. Проверяются реальный CookieAuthenticationHandler, восстановление после замены API,
+OIDC logout с antiforgery, отзыв и replay, истечение срока, очистка, повреждение и
+перестановка зашифрованных tickets, отклонение старой inline-cookie. Рабочие БД и бэкапы
+для этих тестов не использовать. Unit-тесты авторизации используют отдельный тестовый
+in-memory store; в production такого fallback нет.
+
+Проверено 09.12.2026: сборка без предупреждений/ошибок; общий прогон API — 332 passed,
+40 skipped (проверки восстановленной legacy-БД не запускались). Все три новых
+интеграционных теста сессий прошли на отдельном временном PostgreSQL 17; контейнер
+после проверки удалён. На production эти изменения не применялись.
 
 ## Nginx: Request Header Or Cookie Too Large (09.12.2026)
 

@@ -18,6 +18,7 @@ public static class AuthenticationExtensions
 
     public static void AddTrackNetAuthentication(this WebApplicationBuilder builder)
     {
+        builder.AddServerSessions();
         builder.Services.AddScoped<IUserDirectory, UserDirectory>();
         builder.Services.AddScoped<SessionEvents>();
         builder.Services.AddAntiforgery(options =>
@@ -56,7 +57,7 @@ public static class AuthenticationExtensions
                 options.UsePkce = true;
                 options.MapInboundClaims = false;
                 options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
-                options.SaveTokens = true; // Filtered before cookie creation: only id_token is needed for provider logout.
+                options.SaveTokens = true; // Only id_token is retained in the server-side ticket for provider logout.
                 options.Scope.Clear();
                 options.Scope.Add("openid");
                 options.Scope.Add("profile");
@@ -92,7 +93,7 @@ public static class AuthenticationExtensions
                 options.Events.OnTicketReceived = context =>
                 {
                     // API authorization uses our session, not provider access/refresh tokens.
-                    // Keep the logout hint without carrying unused JWTs in every Cookie header.
+                    // Keep only the logout hint in the server-side ticket.
                     if (context.Properties is { } properties)
                     {
                         var logoutTokens = properties.GetTokens()

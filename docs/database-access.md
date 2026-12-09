@@ -17,6 +17,12 @@
 
 ## Особенности старой схемы
 
+Авторизация API добавляет две независимые таблицы через `SessionDatabase` (не EF migrations):
+`tracknet_auth_session` для серверных билетов сессий и `tracknet_data_protection_key`
+для постоянных ключей. Создание защищено advisory transaction lock. Требуются права DDL
+при первом запуске и DML при работе. Истёкшие сессии очищаются автоматически; ключи — нет.
+Обе таблицы относятся к секретным данным; подробности — [authentication](authentication.md).
+
 - `vehicle` наследует PostgreSQL-таблицу `mobile`. В EF это самостоятельная сущность с полным
   набором колонок; CLR-наследование, discriminator и EF TPT/TPC не используются.
 - У vehicle нет PRIMARY KEY, но `vehicle_id_key` гарантирует уникальность id. Для отслеживания

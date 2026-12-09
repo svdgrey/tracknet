@@ -118,7 +118,7 @@ public sealed class AuthenticationTests
         Assert.Equal(2, calls);
     }
     [Fact]
-    public void OidcUsesCodePkceAndSecureProductionCookies()
+    public async Task OidcUsesCodePkceAndSecureProductionCookies()
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
@@ -128,7 +128,7 @@ public sealed class AuthenticationTests
             ["Authentication:ClientSecret"] = "test-only-secret"
         });
         builder.AddTrackNetAuthentication();
-        using var services = builder.Services.BuildServiceProvider();
+        await using var services = builder.Services.BuildServiceProvider();
         var oidc = services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(AuthenticationExtensions.OidcScheme);
         Assert.Equal("code", oidc.ResponseType);
         Assert.True(oidc.UsePkce);
@@ -136,6 +136,9 @@ public sealed class AuthenticationTests
         Assert.True(oidc.TokenValidationParameters.ValidateIssuer);
         var cookie = services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(AuthenticationExtensions.CookieScheme);
         Assert.True(cookie.Cookie.HttpOnly);
+        Assert.IsType<PostgresTicketStore>(cookie.SessionStore);
+        Assert.False(cookie.SlidingExpiration);
+        Assert.Equal(TimeSpan.FromHours(8), cookie.ExpireTimeSpan);
         Assert.Equal(Microsoft.AspNetCore.Http.CookieSecurePolicy.Always, cookie.Cookie.SecurePolicy);
     }
 
@@ -149,7 +152,7 @@ public sealed class AuthenticationTests
             ["Authentication:PublicOrigin"] = "https://tracknet.example.test"
         });
         builder.AddTrackNetAuthentication();
-        using var services = builder.Services.BuildServiceProvider();
+        await using var services = builder.Services.BuildServiceProvider();
         var oidc = services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(AuthenticationExtensions.OidcScheme);
         var cookie = services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(AuthenticationExtensions.CookieScheme);
         var properties = new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8) };
@@ -201,6 +204,13 @@ public sealed class AuthenticationTests
         {
             services.RemoveAll<IUserDirectory>();
             services.AddSingleton<IUserDirectory>(directory);
+            services.RemoveAll<ITicketStore>();
+            services.AddSingleton<ITicketStore, TestTicketStore>();
+            services.RemoveAll<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>();
+            services.AddSingleton<Microsoft.AspNetCore.DataProtection.IDataProtectionProvider>(
+                new Microsoft.AspNetCore.DataProtection.EphemeralDataProtectionProvider());
+            foreach (var registration in services.Where(s => s.ImplementationType == typeof(SessionCleanup)).ToArray())
+                services.Remove(registration);
         }));
 
     private static HttpClient Client(WebApplicationFactory<Program> factory, DateTimeOffset? expires = null, string id = "42")
@@ -211,7 +221,11 @@ public sealed class AuthenticationTests
         var identity = new ClaimsIdentity([new Claim(AuthenticationExtensions.UserIdClaim, id), new Claim("sub", "provider-subject")], AuthenticationExtensions.CookieScheme);
         var ticket = new AuthenticationTicket(new ClaimsPrincipal(identity), new AuthenticationProperties
         { IssuedUtc = DateTimeOffset.UtcNow.AddMinutes(-2), ExpiresUtc = expires ?? DateTimeOffset.UtcNow.AddMinutes(10) }, AuthenticationExtensions.CookieScheme);
-        client.DefaultRequestHeaders.Add("Cookie", "tracknet-session=" + options.TicketDataFormat.Protect(ticket));
+        var key = options.SessionStore!.StoreAsync(ticket).GetAwaiter().GetResult();
+        var reference = new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(
+            [new Claim("Microsoft.AspNetCore.Authentication.Cookies-SessionId", key)], AuthenticationExtensions.CookieScheme)),
+            AuthenticationExtensions.CookieScheme);
+        client.DefaultRequestHeaders.Add("Cookie", "tracknet-session=" + options.TicketDataFormat.Protect(reference));
         return client;
     }
 

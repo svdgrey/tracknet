@@ -33,7 +33,6 @@ builder.Services.AddAddressSearch();
 builder.Services.AddScoped<UserManagement>();
 builder.Services.AddHttpClient<IIdentityUsers, KeycloakUsers>(client => client.Timeout = TimeSpan.FromSeconds(15))
     .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
-builder.Services.AddSingleton<LegacyDatabase>();
 builder.Services.AddDbContext<TrackNetDbContext>((services, options) =>
     options.UseNpgsql(services.GetRequiredService<LegacyDatabase>().Source
         ?? throw new InvalidOperationException("ConnectionStrings:tracknet is not configured.")));
