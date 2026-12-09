@@ -80,14 +80,16 @@ public sealed class VitexRegistrationTests
             var changedSerial = await store.Register(imeiIdentity, imeiDetails with { SerialNumber = "00000888", FirmwareVersion = "77" }, default);
             Assert.Equal(afterImei.ModuleId, changedSerial!.ModuleId);
             Assert.Null(await store.Resolve(laterSerial, default));
-            // Conflicting IMEI must not replace the IMEI of an existing triple.
-            var conflictingImei = new GpsIdentity(IdentityKind.Imei, "999999999999999");
-            Assert.Null(await store.Register(conflictingImei, imeiDetails with { SerialNumber = "00000888", Imei = conflictingImei.Value }, default));
-            // A bare legacy serial without manufacturer/model cannot establish device identity.
+            // The full passport is primary: a replacement modem can supply a new, unclaimed IMEI.
+            var replacementImei = new GpsIdentity(IdentityKind.Imei, "999999999999999");
+            var replacement = await store.Register(replacementImei, imeiDetails with { SerialNumber = "00000888", Imei = replacementImei.Value }, default);
+            Assert.Equal(afterImei.ModuleId, replacement!.ModuleId);
+            Assert.Null(await store.Resolve(imeiIdentity, default));
+            // A unique bare legacy serial keeps its original module ID.
             await using (var legacy = source.CreateCommand("INSERT INTO module(serial_no,state) VALUES ('00000777',false)")) await legacy.ExecuteNonQueryAsync();
             var qualified = await store.Register(laterSerial with { Value = "00000777" }, details, default);
-            await using (var old = source.CreateCommand("SELECT id FROM module WHERE serial_no='00000777' AND manufacturer IS NULL"))
-                Assert.NotEqual((int)(await old.ExecuteScalarAsync())!, qualified!.ModuleId);
+            await using (var old = source.CreateCommand("SELECT id FROM module WHERE serial_no='00000777'"))
+                Assert.Equal((int)(await old.ExecuteScalarAsync())!, qualified!.ModuleId);
 
             // A real registration frame creates a detached module and acknowledges GPS without position tables.
             using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(15));
@@ -111,6 +113,128 @@ public sealed class VitexRegistrationTests
             Assert.Equal(detached.ModuleId, (await store.Resolve(new(IdentityKind.Imei, "111111111111111"), default))!.ModuleId);
             await using (var passport = source.CreateCommand("SELECT device_name || ':' || version FROM module WHERE serial_no='00000456'"))
                 Assert.Equal("06.017E (HW 7):8", await passport.ExecuteScalarAsync());
+        }
+        finally
+        {
+            await using var drop = new NpgsqlCommand("DROP DATABASE " + name + " WITH (FORCE)", admin);
+            await drop.ExecuteNonQueryAsync();
+        }
+    }
+
+    [ManagementDatabaseFact]
+    public Task LegacySerialAdoptionPreservesVehicleForImeiAndSerialRegistrations() => WithDatabase(async source =>
+    {
+        await using (var setup = source.CreateCommand("""
+            INSERT INTO module(id,serial_no,state) VALUES (5,'404426333',false), (15,'908092992',false);
+            INSERT INTO vehicle VALUES (5,5), (21,15);
+            UPDATE module SET manufacturer=' ',device_name='',imei=' ' WHERE id=15;
+            """)) await setup.ExecuteNonQueryAsync();
+        var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);
+        var details = new GpsDeviceDetails("Vitex", "Vitex Legacy (HW 0x0200)", "2.86", "404426333", "123456789012345");
+        var identity = new GpsIdentity(IdentityKind.Imei, details.Imei!);
+        var registrations = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => store.Register(identity, details, default)));
+        Assert.All(registrations, device => Assert.Equal(new GpsDevice(identity, 5, 5), device));
+        var serialIdentity = new GpsIdentity(IdentityKind.SerialNumber, "908092992", details.Manufacturer, details.DeviceName);
+        var serialDetails = details with { SerialNumber = serialIdentity.Value, Imei = null };
+        Assert.Equal(new GpsDevice(serialIdentity, 15, 21), await store.Register(serialIdentity, serialDetails, default));
+        Assert.Equal(new GpsDevice(identity, 5, 5), await store.Resolve(identity, default));
+        await using var count = source.CreateCommand("SELECT count(*) FROM module");
+        Assert.Equal(2L, await count.ExecuteScalarAsync());
+        await using var passport = source.CreateCommand("SELECT manufacturer || ':' || device_name || ':' || version FROM module WHERE id=5");
+        Assert.Equal("Vitex:Vitex Legacy (HW 0x0200):2.86", await passport.ExecuteScalarAsync());
+    });
+
+    [ManagementDatabaseFact]
+    public Task KnownPassportOrImeiTakesPrecedenceOverLegacySerialWithoutMerging() => WithDatabase(async source =>
+    {
+        await using (var setup = source.CreateCommand("""
+            INSERT INTO module(id,serial_no,state) VALUES (5,'404426333',false);
+            INSERT INTO module(id,serial_no,state,imei,manufacturer,device_name)
+                VALUES (64,'404426333',false,'123456789012345','Vitex','Legacy');
+            INSERT INTO vehicle VALUES (5,5);
+            """)) await setup.ExecuteNonQueryAsync();
+        var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);
+        var identity = new GpsIdentity(IdentityKind.Imei, "123456789012345");
+        var details = new GpsDeviceDetails("Vitex", "Legacy", "2.86", "404426333", identity.Value);
+        // Existing duplicates require the separately reviewed repair, never implicit reassignment.
+        Assert.Equal(new GpsDevice(identity, 64, null), await store.Register(identity, details, default));
+        await using (var change = source.CreateCommand("UPDATE module SET serial_no='different' WHERE id=64"))
+            await change.ExecuteNonQueryAsync();
+        Assert.Equal(new GpsDevice(identity, 64, null), await store.Register(identity, details, default));
+        await using var original = source.CreateCommand("SELECT count(*) FROM module m JOIN vehicle v ON v.module_id=m.id WHERE m.id=5 AND m.manufacturer IS NULL AND v.id=5");
+        Assert.Equal(1L, await original.ExecuteScalarAsync());
+    });
+
+    [ManagementDatabaseFact]
+    public Task RegistrationRejectsAmbiguousLegacySerialAndConflictingKnownKeys() => WithDatabase(async source =>
+    {
+        var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);
+        var identity = new GpsIdentity(IdentityKind.Imei, "123456789012345");
+        var details = new GpsDeviceDetails("Vitex", "Legacy", "2.86", "404426333", identity.Value);
+        await using (var setup = source.CreateCommand("""
+            INSERT INTO module(serial_no,state) VALUES ('404426333',false), ('404426333',false);
+            """)) await setup.ExecuteNonQueryAsync();
+        Assert.Null(await store.Register(identity, details, default));
+        await using (var check = source.CreateCommand("SELECT count(*) FROM module WHERE manufacturer IS NULL"))
+            Assert.Equal(2L, await check.ExecuteScalarAsync());
+        await using (var setup = source.CreateCommand("""
+            UPDATE module SET manufacturer='Vitex',device_name='Legacy' WHERE id=1;
+            UPDATE module SET imei='123456789012345' WHERE id=2;
+            """)) await setup.ExecuteNonQueryAsync();
+        Assert.Null(await store.Register(identity, details, default));
+        await using var unchanged = source.CreateCommand("SELECT imei IS NULL AND version IS NULL FROM module WHERE id=1");
+        Assert.Equal(true, await unchanged.ExecuteScalarAsync());
+    });
+
+    [ManagementDatabaseFact]
+    public Task LegacyAdoptionHonorsDisabledAndAmbiguousAssignmentsAndRollsBackPassport() => WithDatabase(async source =>
+    {
+        var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);
+        var identity = new GpsIdentity(IdentityKind.SerialNumber, "404426333", "Vitex", "Legacy");
+        var details = new GpsDeviceDetails("Vitex", "Legacy", "2.86", identity.Value);
+        await using (var setup = source.CreateCommand("INSERT INTO module(serial_no,state,accept_data) VALUES ('404426333',false,false)"))
+            await setup.ExecuteNonQueryAsync();
+        Assert.Null(await store.Register(identity, details, default));
+        await using (var setup = source.CreateCommand("UPDATE module SET accept_data=true; INSERT INTO vehicle VALUES (5,1),(21,1)"))
+            await setup.ExecuteNonQueryAsync();
+        Assert.Null(await store.Register(identity, details, default));
+        await using var unchanged = source.CreateCommand("SELECT count(*) FROM module WHERE manufacturer IS NULL AND device_name IS NULL AND version IS NULL");
+        Assert.Equal(1L, await unchanged.ExecuteScalarAsync());
+    });
+
+    [ManagementDatabaseFact]
+    public Task SerialFallbackDoesNotAdoptRowsWithAnyKnownPassportOrImei() => WithDatabase(async source =>
+    {
+        var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);
+        foreach (var column in new[] { "manufacturer", "device_name", "imei" })
+        {
+            await using (var setup = source.CreateCommand($"TRUNCATE module; INSERT INTO module(serial_no,state,{column}) VALUES ('404426333',false,'known')"))
+                await setup.ExecuteNonQueryAsync();
+            var identity = new GpsIdentity(IdentityKind.SerialNumber, "404426333", "Vitex", "Legacy");
+            Assert.NotNull(await store.Register(identity, new("Vitex", "Legacy", "2.86", identity.Value), default));
+            await using var count = source.CreateCommand("SELECT count(*) FROM module");
+            Assert.Equal(2L, await count.ExecuteScalarAsync());
+        }
+    });
+
+    private static async Task WithDatabase(Func<NpgsqlDataSource, Task> test)
+    {
+        var settings = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION")) { Pooling = false };
+        var name = "tracknet_registration_test_" + Guid.NewGuid().ToString("N");
+        await using var admin = new NpgsqlConnection(settings.ConnectionString);
+        await admin.OpenAsync();
+        await using (var create = new NpgsqlCommand("CREATE DATABASE " + name, admin)) await create.ExecuteNonQueryAsync();
+        try
+        {
+            settings.Database = name;
+            await using var source = NpgsqlDataSource.Create(settings.ConnectionString);
+            await using (var setup = source.CreateCommand("""
+                CREATE TABLE module(id serial primary key, serial_no text, imei text, state bool NOT NULL,
+                    accept_data bool NOT NULL DEFAULT true, manufacturer varchar(200), device_name varchar(200), version text);
+                CREATE TABLE mobile(module_id int);
+                CREATE TABLE vehicle(id int primary key,module_id int);
+                """)) await setup.ExecuteNonQueryAsync();
+            await test(source);
         }
         finally
         {

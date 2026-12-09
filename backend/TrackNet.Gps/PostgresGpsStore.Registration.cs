@@ -28,13 +28,21 @@ public sealed partial class PostgresGpsStore
             await gate.ExecuteNonQueryAsync(ct);
         }
 
-        var ids = new List<int>();
+        var matches = new List<(int Id, int Priority)>();
         await using (var existing = Command(connection, transaction, """
-            SELECT id, imei
+            SELECT id, CASE
+                WHEN @serial <> '' AND @name <> '' AND manufacturer = @manufacturer
+                    AND device_name = @name AND serial_no = @serial THEN 1
+                WHEN @imei <> '' AND imei = @imei THEN 2
+                ELSE 3 END AS priority
             FROM public.module
             WHERE (@serial <> '' AND @name <> ''
                 AND manufacturer = @manufacturer AND device_name = @name AND serial_no = @serial)
                 OR (@imei <> '' AND imei = @imei)
+                OR (@serial <> '' AND serial_no = @serial
+                    AND NULLIF(btrim(manufacturer), '') IS NULL
+                    AND NULLIF(btrim(device_name), '') IS NULL
+                    AND NULLIF(btrim(imei), '') IS NULL)
             FOR UPDATE
             """,
             ("manufacturer", details.Manufacturer), ("name", details.DeviceName ?? ""),
@@ -43,21 +51,20 @@ public sealed partial class PostgresGpsStore
         {
             while (await reader.ReadAsync(ct))
             {
-                if (imei != null && !reader.IsDBNull(1)
-                    && reader.GetString(1).Length > 0 && reader.GetString(1) != imei)
-                {
-                    return null;
-                }
-                ids.Add(reader.GetInt32(0));
+                matches.Add((reader.GetInt32(0), reader.GetInt32(1)));
             }
         }
 
-        // Never merge conflicting IMEI and manufacturer/model/serial records.
-        if (ids.Count > 1)
+        // Prefer the complete passport, then IMEI, then a unique unqualified legacy serial.
+        var priority = matches.Count == 0 ? 0 : matches.Min(match => match.Priority);
+        var candidates = matches.Where(match => match.Priority == priority).ToArray();
+        // An IMEI already owned by another row is a conflict, not permission to merge rows.
+        if (candidates.Length > 1 || (priority == 1 && matches.Any(match => match.Priority == 2)))
         {
             return null;
         }
-        if (ids.Count == 0)
+        int moduleId;
+        if (candidates.Length == 0)
         {
             await using var insert = Command(connection, transaction, """
                 INSERT INTO public.module (
@@ -66,18 +73,20 @@ public sealed partial class PostgresGpsStore
                     NULLIF(@serial, ''), NULLIF(@imei, ''), false, true,
                     @manufacturer, NULLIF(@name, ''), NULLIF(@version, '')
                 )
+                RETURNING id
                 """,
                 ("serial", serial ?? ""), ("imei", imei ?? ""),
                 ("manufacturer", details.Manufacturer), ("name", details.DeviceName ?? ""),
                 ("version", details.FirmwareVersion ?? ""));
-            await insert.ExecuteNonQueryAsync(ct);
+            moduleId = (int)(await insert.ExecuteScalarAsync(ct))!;
         }
         else
         {
+            moduleId = candidates[0].Id;
             await using var allowed = Command(connection, transaction, """
                 SELECT COALESCE((to_jsonb(m)->>'accept_data')::boolean, true)
                 FROM public.module m WHERE id = @id
-                """, ("id", ids[0]));
+                """, ("id", moduleId));
             if (!Equals(await allowed.ExecuteScalarAsync(ct), true))
             {
                 return null;
@@ -90,17 +99,18 @@ public sealed partial class PostgresGpsStore
                 WHERE id = @id
                 """,
                 ("manufacturer", details.Manufacturer), ("serial", serial ?? ""),
-                ("imei", imei ?? ""), ("id", ids[0]));
+                ("imei", imei ?? ""), ("id", moduleId));
             await identify.ExecuteNonQueryAsync(ct);
         }
 
+        // Complete an adopted legacy passport before resolving its qualified serial identity.
+        await UpdateDeviceDetails(connection, transaction, moduleId, details, ct);
         var device = await Resolve(connection, transaction, identity, ct);
-        if (device is null)
+        if (device is null || device.ModuleId != moduleId)
         {
             // Disposal rolls back passport changes for disabled/ambiguous assignments.
             return null;
         }
-        await UpdateDeviceDetails(connection, transaction, device.ModuleId, details, ct);
         await transaction.CommitAsync(ct);
         return device;
     }
@@ -113,7 +123,7 @@ public sealed partial class PostgresGpsStore
             UPDATE public.module
             SET manufacturer = @manufacturer,
                 device_name = CASE WHEN @preserveName
-                    THEN COALESCE(device_name, NULLIF(@name, ''))
+                    THEN COALESCE(NULLIF(btrim(device_name), ''), NULLIF(@name, ''))
                     ELSE COALESCE(NULLIF(@name, ''), device_name)
                 END,
                 version = COALESCE(NULLIF(@version, ''), version)
