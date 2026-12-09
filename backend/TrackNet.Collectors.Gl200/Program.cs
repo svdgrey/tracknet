@@ -1,6 +1,7 @@
 using System.Net;
 using Npgsql;
 using TrackNet.Gps;
+using TrackNet.Gps.Messaging;
 using TrackNet.ServiceDefaults;
 
 namespace TrackNet.Collectors.Gl200;
@@ -16,7 +17,8 @@ public static class Gl200Program
         builder.Services.AddSingleton<IGpsStore>(services => new PostgresGpsStore(
             services.GetRequiredService<NpgsqlDataSource>(),
             zone,
-            createPartitions));
+            createPartitions, messagingProtocol: "gl200"));
+        builder.Services.AddCollectorMessaging();
         builder.Services.AddSingleton<CollectorConnections>();
         builder.Services.AddSingleton<Gl200Session>();
         builder.Services.AddSingleton(services => new GpsHealthCheck(services.GetRequiredService<NpgsqlDataSource>(), requireTelemetry: true));

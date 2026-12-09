@@ -1,6 +1,7 @@
 using System.Net;
 using Npgsql;
 using TrackNet.Gps;
+using TrackNet.Gps.Messaging;
 using TrackNet.ServiceDefaults;
 
 namespace TrackNet.Collectors.VitexProto2;
@@ -16,7 +17,8 @@ public static class VitexProgram
         builder.Services.AddSingleton<IGpsStore>(services => new PostgresGpsStore(
             services.GetRequiredService<NpgsqlDataSource>(),
             zone,
-            createPartitions));
+            createPartitions, messagingProtocol: "vitex-proto2"));
+        builder.Services.AddCollectorMessaging();
         builder.Services.AddSingleton<CollectorConnections>();
         builder.Services.AddSingleton<VitexReceiver>();
         builder.Services.AddHealthChecks().AddCheck<GpsHealthCheck>("gps-database");

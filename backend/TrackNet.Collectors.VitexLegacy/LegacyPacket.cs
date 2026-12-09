@@ -15,15 +15,29 @@ public sealed record LegacyPacket(byte Number, byte Type, uint Uid, byte[] Paylo
     }
     public static LegacyPacket Decode(ReadOnlySpan<byte> body)
     {
-        if(body.Length<8 || body.Length>MaxBody || Crc(body[..^2])!=BinaryPrimitives.ReadUInt16BigEndian(body[^2..])) throw new InvalidDataException("Invalid legacy frame CRC/length.");
+        if(body.Length<8 || body.Length>MaxBody)
+            throw new InvalidDataException($"Invalid legacy body length: {body.Length}; expected 8..{MaxBody}.");
+        var receivedCrc = BinaryPrimitives.ReadUInt16BigEndian(body[^2..]);
+        var calculatedCrc = Crc(body[..^2]);
+        if (receivedCrc != calculatedCrc)
+            throw new InvalidDataException($"Invalid legacy CRC: received 0x{receivedCrc:X4}, calculated 0x{calculatedCrc:X4}.");
+        if (body[1] == 0x07)
+        {
+            // Automate v1.9 SYNC ACK: six calendar bytes, no UID. GPS firmware may
+            // use this reply too; its device identity is the already registered socket.
+            if (body.Length != 10) throw new InvalidDataException("Invalid SYNC ACK length; expected six calendar bytes.");
+            try { _ = new DateTime(2000 + body[2], body[3], body[4], body[5], body[6], body[7]); }
+            catch (ArgumentOutOfRangeException ex) { throw new InvalidDataException("Invalid SYNC ACK calendar.", ex); }
+            return new(body[0], body[1], 0, body[2..^2].ToArray());
+        }
         var packet = new LegacyPacket(body[0],body[1],BinaryPrimitives.ReadUInt32BigEndian(body[2..]),body[6..^2].ToArray());
         if(packet.Uid==0) throw new InvalidDataException("Invalid legacy UID.");
         switch(packet.Type)
         {
-            case 0: if(packet.Payload.Length!=1) throw new InvalidDataException("Invalid ACK."); break;
+            case 0: if(packet.Payload.Length!=1) throw new InvalidDataException($"Invalid ACK payload length: {packet.Payload.Length}; expected 1."); break;
             case 0x12: _=packet.Position(); break;
             case 0x0d: _=packet.DeviceDetails(); break;
-            default: throw new InvalidDataException("Unsupported legacy packet.");
+            default: throw new InvalidDataException($"Unsupported legacy packet type: 0x{packet.Type:X2}.");
         }
         return packet;
     }
@@ -36,18 +50,27 @@ public sealed record LegacyPacket(byte Number, byte Type, uint Uid, byte[] Paylo
         return result;
     }
     public byte[] Ack() => Frame(Number,0,new byte[5]); // Original server sends UID=0, ErrorNo=0.
+    public TimeSpan AnswerWaitTime()
+    {
+        return TimeSpan.FromSeconds(Settings().TimeWaitSeconds);
+    }
     public (int TimeoutSeconds,int SyncSeconds) Configuration()
+    {
+        var settings = Settings();
+        return (settings.PositionInactivitySeconds, settings.SyncAfterIdleSeconds);
+    }
+    public LegacyConfiguration Settings()
     {
         var p=Payload.AsSpan(); if(p.Length<5) throw new InvalidDataException("Short configuration.");
         var offset=BinaryPrimitives.ReadUInt16BigEndian(p[2..])>=0x253?22:4;
         if(p.Length<=offset) throw new InvalidDataException("Short configuration identifiers.");
         var version=p[offset++];
-        var length=version switch {3=>69,4=>75,5 or 6=>77,_=>throw new InvalidDataException("Unsupported configuration version.")};
-        if(p.Length!=offset+length) throw new InvalidDataException("Invalid configuration length.");
+        var length=version switch {3=>69,4=>75,5 or 6=>77,_=>throw new InvalidDataException($"Unsupported configuration version: {version}.")};
+        if(p.Length!=offset+length) throw new InvalidDataException($"Invalid configuration length: {p.Length}; expected {offset+length} for version {version}.");
         p=p[offset..];
-        var timeout=Math.Max(BinaryPrimitives.ReadUInt16BigEndian(p[5..]),BinaryPrimitives.ReadUInt16BigEndian(p[7..]))+60;
         var sync=version==3?0:BinaryPrimitives.ReadUInt16BigEndian(p[73..]);
-        return (timeout,sync==0?0:Math.Max(30,(sync-1)*60));
+        var distance=version>=5?BinaryPrimitives.ReadUInt16BigEndian(p[75..]):0;
+        return new(p[0], BinaryPrimitives.ReadUInt16BigEndian(p[5..]), BinaryPrimitives.ReadUInt16BigEndian(p[7..]), sync, distance);
     }
     public GpsDeviceDetails DeviceDetails()
     {
@@ -72,7 +95,9 @@ public sealed record LegacyPacket(byte Number, byte Type, uint Uid, byte[] Paylo
     public GpsRecord Position()
     {
         var p=Payload.AsSpan();
-        if(p.Length<1 || (p[0] is not (2 or 3 or 4)) || p.Length!=(p[0]==4?33:32)) throw new InvalidDataException("Invalid GPS version/length.");
+        if(p.Length<1) throw new InvalidDataException("Empty GPS payload.");
+        if((p[0] is not (2 or 3 or 4)) || p.Length!=(p[0]==4?33:32))
+            throw new InvalidDataException($"Invalid GPS version/length: version {p[0]}, length {p.Length}.");
         var state=BinaryPrimitives.ReadUInt16BigEndian(p[1..]);
         DateTimeOffset time;
         try { time=new(2000+p[3],p[4],p[5],p[6],p[7],p[8],TimeSpan.Zero); }

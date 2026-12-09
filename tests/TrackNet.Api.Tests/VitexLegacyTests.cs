@@ -33,8 +33,11 @@ public sealed class VitexLegacyTests
         BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(6),0x250);payload[8]=6;
         BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9+5),60);BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9+7),120);
         BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9+73),2);
+        payload[9] = 15;
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9+75),500);
         var packet=LegacyPacket.Decode(LegacyPacket.Frame(1,0x0d,payload).AsSpan(3));
         Assert.Equal((180,60),packet.Configuration());
+        Assert.Equal(new LegacyConfiguration(15,60,120,2,500),packet.Settings());
     }
     public static byte[] ConfigurationFrame(ushort firmware = 0x250, string? imei = null)
     {
@@ -45,6 +48,7 @@ public sealed class VitexLegacyTests
         BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(6), firmware);
         if (imei != null) Convert.FromHexString(imei + "F").CopyTo(payload, 8);
         payload[4 + offset] = 6;
+        payload[4 + offset + 1] = 20; // TimeWait: wait for a request/command answer, seconds.
         return LegacyPacket.Frame(1, 0x0d, payload);
     }
     [Theory]
@@ -54,6 +58,7 @@ public sealed class VitexLegacyTests
     {
         var packet = LegacyPacket.Decode(ConfigurationFrame(firmware, imei).AsSpan(3));
         Assert.Equal(new GpsDeviceDetails("Vitex", "Vitex Legacy (HW 0x0125)", version, "123", imei), packet.DeviceDetails());
+        Assert.Equal(TimeSpan.FromSeconds(20), packet.AnswerWaitTime());
     }
     [Fact]
     public void InvalidPackedImeiIsRejectedBeforeRegistration()
@@ -82,6 +87,8 @@ public sealed class VitexLegacyTests
         var server=Task.Run(async()=>{using var socket=await listener.AcceptTcpClientAsync(deadline.Token);try{await new LegacySession(store,registry).Run(socket.GetStream(),deadline.Token);}catch(Exception ex)when(ex is IOException or InvalidDataException or InvalidOperationException){} });
         using var client=new TcpClient();await client.ConnectAsync(IPAddress.Loopback,((IPEndPoint)listener.LocalEndpoint).Port,deadline.Token);
         await client.GetStream().WriteAsync(ConfigurationFrame(), deadline.Token);
+        if (known)
+            await client.GetStream().WriteAsync(LegacyPacket.Frame(7, 7, new byte[] { 26, 12, 9, 10, 20, 30 }), deadline.Token);
         var frame=Convert.FromHexString((string)Vectors.Last()[0]);
         if (known) foreach(var b in frame)await client.GetStream().WriteAsync(new byte[]{b},deadline.Token);
         if(fail || !known)

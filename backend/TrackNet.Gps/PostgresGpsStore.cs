@@ -1,12 +1,15 @@
 using System.Text.Json;
 using Npgsql;
+using TrackNet.Gps.Messaging;
+using Vitex.Messages;
 
 namespace TrackNet.Gps;
 
 public sealed partial class PostgresGpsStore(
     NpgsqlDataSource source,
     TimeZoneInfo legacyZone,
-    bool createPartitions = true) : IGpsStore
+    bool createPartitions = true,
+    string? messagingProtocol = null) : IGpsStore
 {
     public async Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct)
     {
@@ -41,6 +44,12 @@ public sealed partial class PostgresGpsStore(
         foreach (var record in records.OrderBy(record => record.Time))
         {
             await SavePosition(connection, transaction, device.VehicleId.Value, record, ct);
+            if (messagingProtocol != null)
+            {
+                var packet = GpsMessages.CreatePacket(messagingProtocol, device, record);
+                await PostgresDeviceMessageStore.InsertIncoming(connection, transaction, packet,
+                    MessageProtocol.Serialize(packet, incoming: true), ct);
+            }
         }
         await UpdateModuleTimestamp(connection, transaction, device.ModuleId, ct);
         await transaction.CommitAsync(ct);

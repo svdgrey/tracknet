@@ -1,6 +1,7 @@
 using System.Net;
 using Npgsql;
 using TrackNet.Gps;
+using TrackNet.Gps.Messaging;
 using TrackNet.ServiceDefaults;
 
 namespace TrackNet.Collectors.Teltonika;
@@ -16,7 +17,8 @@ public static class TeltonikaProgram
         builder.Services.AddSingleton<IGpsStore>(services => new PostgresGpsStore(
             services.GetRequiredService<NpgsqlDataSource>(),
             zone,
-            createPartitions));
+            createPartitions, messagingProtocol: "teltonika"));
+        builder.Services.AddCollectorMessaging();
         builder.Services.AddSingleton<CollectorConnections>();
         builder.Services.AddSingleton<TeltonikaSession>();
         builder.Services.AddSingleton(services => new GpsHealthCheck(services.GetRequiredService<NpgsqlDataSource>(), requireTelemetry: true));

@@ -1,7 +1,8 @@
 # Документация TrackNet
 
 Для восстановления контекста сначала прочитать [project-context](project-context.md).
-Проверено 04.12.2026. Детальные документы создавались на разных этапах: пометки о
+Раздел коллекторов и SDK актуализирован 09.12.2026; общий обзор сверялся 04.12.2026.
+Детальные документы создавались на разных этапах: пометки о
 ранних экранах/аудитах отделяют исторические записи от текущего поведения.
 
 Текущие договорённости по интерфейсу — [current-ui](current-ui.md),
@@ -62,9 +63,8 @@
 ## Приём и датчики
 
 - [External Vitex Device SDK and shared message contracts](device-sdk.md)
-
+- [Общий менеджер сообщений, PostgreSQL inbox/outbox и границы протоколов](device-messaging.md)
 - [Queclink GL200](gl200-collector.md)
-
 - [Teltonika: отдельный приёмник в Aspire](teltonika-collector.md)
 - [Приём GPS через Vitex Proto2](vitex-collector.md)
 - [Старый Vitex (AskoIT)](vitex-legacy-collector.md)

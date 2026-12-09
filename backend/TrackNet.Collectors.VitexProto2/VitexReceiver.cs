@@ -1,11 +1,13 @@
 using System.Globalization;
 using TrackNet.Gps;
+using TrackNet.Gps.Messaging;
+using Vitex.Messages;
 using Vitex.Protocol;
 using Vitex.Transport;
 
 namespace TrackNet.Collectors.VitexProto2;
 
-public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connections = null)
+public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connections = null, DeviceMessageManager? messages = null)
 {
     public async Task Run(Stream stream, CancellationToken ct)
     {
@@ -28,11 +30,25 @@ public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connect
         if (registered == null || device == null) return;
         using var presence = connections?.Connected(device.ModuleId);
         await using IProtocolSession session = new ProtocolSession(connection, DeviceRegistration.Options(registered));
-        await session.RunAsync(async (packet, token) =>
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var receive = session.RunAsync(async (packet, token) =>
         {
             var errors = await Process(device, packet, registrationPacket: false, token);
             return new(errors.Length == 0 ? [] : [Blocks.Errors(errors)]);
-        }, ct);
+        }, lifetime.Token);
+        var dispatch = messages?.RunConnected(new Proto2CommandSession(device, store, session), lifetime.Token);
+        try
+        {
+            await (dispatch == null ? receive : await Task.WhenAny(receive, dispatch));
+        }
+        finally
+        {
+            await lifetime.CancelAsync();
+            // ProtocolSession owns its reads and cancels pending wire transactions on disconnect.
+            await session.DisposeAsync();
+            foreach (var work in new[] { receive, dispatch })
+                if (work != null) try { await work; } catch (Exception) { /* Observe both tasks during shutdown. */ }
+        }
     }
     public static GpsDeviceDetails DeviceDetails(Registration registration)
     {

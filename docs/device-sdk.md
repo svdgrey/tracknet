@@ -1,19 +1,25 @@
 # External Vitex Device SDK
 
-TrackNet consumes the published `Vitex.Transport` NuGet package, version
-`0.1.0-alpha.1`. `Vitex.Protocol` is its transitive dependency. A checkout of the
-SDK is no longer required to restore, build or test TrackNet; `VitexDeviceSdkRoot`
-and the external ProjectReference have been removed.
+Current working tree (2026-12-09): TrackNet references `Vitex.Transport` and
+`Vitex.Messages` version `0.1.0-alpha.2`; `Vitex.Protocol` is transitive.
+These packages have been built and tested locally but are **not yet published**.
+Publish SDK alpha.2 before clean CI restores or deployment. The last verified
+published version was alpha.1. TrackNet still uses PackageReference, not an SDK
+checkout or external ProjectReference; `VitexDeviceSdkRoot` has been removed.
 
 The SDK repository is https://github.com/svdgrey/vitex-device-sdk, solution
 `Vitex.DeviceSdk.slnx`. Its independent development checkout is currently
 `D:/work-now/libraries/vitex-device-sdk`. Do not recreate the old
 `tracknet/libraries/vitex` folder as a second maintained copy.
 
-The SDK also publishes Messages and Proto2/MQTT message adapters. Shared JSON
-storage and an MQTT collector have not been enabled in TrackNet; these packages
-are not required by the current collector. The SDK's `docs/design.md`,
-`docs/messages.md` and `docs/mqtt-messages.md` document these contracts.
+`Vitex.Messages` supplies the shared JSON contract and `DeviceMessageManager`.
+TrackNet provides a PostgreSQL inbox/outbox and collector adapters, described in
+[device-messaging.md](device-messaging.md). All four GPS collectors store shared
+GPS events; Legacy dispatches `configuration.read`, Proto2 dispatches `time.read`.
+The SDK also supplies Proto2/MQTT message adapters, but TrackNet has no MQTT
+collector and does not use `Vitex.Protocol.Messages` for GPS projection.
+The SDK's `docs/design.md`, `docs/messages.md`, `docs/message-delivery.md` and
+`docs/mqtt-messages.md` describe these separate boundaries.
 
 ## Package source and authentication
 
@@ -66,8 +72,16 @@ package cache downloaded both Transport and Protocol from GitHub Packages
 zero warnings/errors. TrackNet tests: 296 passed, 30 database-dependent tests
 skipped, zero failures. No external SDK ProjectReference remained in the build.
 
+Verified locally on 2026-12-09 with alpha.2: SDK 58 tests passed; all five packages
+packed and passed the package smoke check. TrackNet: 328 passed and 40 database
+tests skipped in the general run; a separate focused PostgreSQL/TCP run passed
+55 tests without skips. These runs overlap and must not be added as unique tests.
+The database run used an isolated temporary PostgreSQL 17, subsequently removed.
+Local package validation does not prove a GitHub Packages restore of alpha.2.
+
 To update the SDK, publish and verify a new SDK release first, then update the
-PackageReference version in `TrackNet.Collectors.VitexProto2.csproj` and run the
+PackageReference versions in `TrackNet.Collectors.VitexProto2.csproj` and
+`TrackNet.Gps.csproj` and run the
 TrackNet checks. SDK tests and release workflows remain in the SDK repository.
 Do not fall back to locally packed SDK artifacts to claim that a published-package
 restore succeeded. If the repository is moved to vitex-nova, update the feed only

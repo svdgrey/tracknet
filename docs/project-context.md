@@ -15,6 +15,27 @@
 
 ## Устройство решения
 
+Дополнение 09.12.2026: общий `DeviceMessageManager` в SDK `Vitex.Messages` alpha.2,
+PostgreSQL outbox/inbox и интеграция четырёх коллекторов для входящих GPS.
+Исходящие команды подключены для Legacy (`configuration.read`) и Proto2 (`time.read`).
+Sync Legacy только при простое, TimeWait из конфигурации, ответ 00/07 по тому же номеру;
+другие пакеты не заменяют подтверждение. GPS/IO/inbox атомарны; удаление истории удаляет
+её GPS inbox. SDK alpha.2 пока локальный, перед CI/деплоем требуется публикация.
+Модели автомата/старый WebSocket имеют разный смысл ins/outs; эти поля не трактуются
+универсально. MQTT-подтверждение брокера не доказывает исполнение. Подробности,
+полученные спецификации, ограничения и команды проверки: [device-messaging](device-messaging.md).
+
+
+Дополнение 08.12.2026: диагностируется сбой production Askoit/Vitex Legacy.
+Старый лог содержит только `GPS batch rejected (InvalidDataException)` — причина
+не установлена. Добавлены поэтапные Debug/Trace-логи и Warning с причиной,
+`LegacyFrameReader` и `LegacyDiagnosticsTests`. Из подхода `D:\work-now\vp`
+перенесено восстановление D7 после мусора/длины/CRC с сохранением оставшихся
+байтов; лимиты 515 байт буфера, 4096 отброшенных байт и deadline 5 секунд.
+Регистрация и ACK после обработки сохранены. С 09.12.2026 добавлен менеджер транзакций и очередь сообщений (см. дополнение выше).
+Прикладной уровень vp относится к автомату, не GPS.
+См. [vitex-legacy-collector](vitex-legacy-collector.md) для включения логов.
+
 Дополнение 08.12.2026: в мастере и очереди появился новый отчёт `speeding` («Перевищення швидкості»).
 Порог `maxSpeed` задаётся на шаге периода, сохраняется в JSON задания, виден в проверке, списке и Excel.
 `Monitoring/SpeedingReport.cs` объединяет последовательные точки строго выше порога в эпизоды;
@@ -37,7 +58,7 @@
 | Данные | `backend/TrackNet.Data`, EF Core 11 для существующей схемы; Npgsql для специализированных запросов истории |
 | Общая запись GPS | `backend/TrackNet.Gps`, привязка к транспорту, приём/дедупликация, IO и runtime presence |
 | Коллекторы | отдельные процессы Teltonika, Vitex Proto2, Vitex v1 (AskoIT), Queclink GL200 |
-| Независимые библиотеки | Отдельный репозиторий `svdgrey/vitex-device-sdk`; TrackNet использует NuGet `Vitex.Transport` 0.1.0-alpha.1 из GitHub Packages, без локального checkout SDK. Источник и авторизация: `docs/device-sdk.md` |
+| Независимые библиотеки | Отдельный репозиторий `svdgrey/vitex-device-sdk`; текущие ссылки NuGet — `Vitex.Transport` и `Vitex.Messages` 0.1.0-alpha.2, Protocol транзитивно. Alpha.2 собран и проверен локально, публикация перед CI/деплоем ещё нужна. Последний проверенный опубликованный выпуск — alpha.1; ProjectReference на SDK нет. Источник и авторизация: `docs/device-sdk.md` |
 | Клиент | `frontend/src/app`, Angular 22.3, Optimus UI 2.1, Leaflet 1.9.4, Geoman Free 2.20.8 |
 | Проверки | `tests/TrackNet.Api.Tests`, другие проекты тестов в solution и `tests/browser` |
 

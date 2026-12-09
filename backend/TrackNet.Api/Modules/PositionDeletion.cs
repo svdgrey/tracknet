@@ -50,6 +50,12 @@ public sealed class PositionDeletion(TrackNetDbContext db, VehicleReader vehicle
         var deleted = await db.Database.ExecuteSqlAsync($"DELETE FROM public.position WHERE mobile_id={target.Id}", ct);
         if (await db.Database.SqlQuery<bool>($"""SELECT to_regclass('public.tracknet_gps_io') IS NOT NULL AS "Value" """).SingleAsync(ct))
             await db.Database.ExecuteSqlAsync($"DELETE FROM public.tracknet_gps_io WHERE mobile_id={target.Id}", ct);
+        if (await db.Database.SqlQuery<bool>($"""SELECT to_regclass('public.tracknet_device_inbox') IS NOT NULL AS "Value" """).SingleAsync(ct))
+            await db.Database.ExecuteSqlAsync($"""
+                DELETE FROM public.tracknet_device_inbox
+                WHERE payload->'messages'->0->>'code' = 'gps.position'
+                  AND payload->'messages'->0->'data'->>'vehicleId' = {target.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)}
+                """, ct);
         await db.Database.ExecuteSqlAsync($"UPDATE public.vehicle SET latitude=NULL, longitude=NULL, speed=NULL, direction=NULL, latest_pos_time=NULL WHERE id={target.Id}", ct);
         await tx.CommitAsync(ct);
         return new { deleted };

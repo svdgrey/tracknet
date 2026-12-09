@@ -48,6 +48,11 @@ public sealed class PositionDeletionTests
             foreach(var id in new[]{first.Id,other.Id})await db.Database.ExecuteSqlRawAsync($"INSERT INTO public.{prefix}(time,mobile_id,state,distance,digital_im,digital_is,digital_os,analog_is1,analog_is2,analog_is3) VALUES ('2026-01-01',{{0}},0,0,0,0,0,0,0,0)",id);
             // Unassigned devices are accepted but never write GPS/IO; disabled devices are rejected.
             await using var source=Npgsql.NpgsqlDataSource.Create(connection.ConnectionString);
+            var messages = new TrackNet.Gps.Messaging.PostgresDeviceMessageStore(source);
+            await messages.Initialize(default);
+            foreach (var vehicleId in new[] { first.Id, other.Id })
+                await messages.Receive(new Vitex.Messages.DevicePacket(Guid.NewGuid(), "test/module/1", null, null, null,
+                    [new Vitex.Messages.EventMessage(Guid.NewGuid(), "gps.position", JsonSerializer.SerializeToElement(new { vehicleId }))]), default);
             var gps=new TrackNet.Gps.PostgresGpsStore(source,TimeZoneInfo.Utc);
             var identity=new TrackNet.Gps.GpsIdentity(TrackNet.Gps.IdentityKind.SerialNumber,prefix);
             var bound=await gps.Resolve(identity,default);Assert.NotNull(bound);Assert.Equal(first.Id,bound.VehicleId);
@@ -75,6 +80,8 @@ public sealed class PositionDeletionTests
             Assert.Equal(409,(await Assert.ThrowsAsync<ManagementException>(()=>service.Delete(actor,module,true,request,default))).Status);
             await db.Vehicles.Where(v=>v.Id==first.Id).ExecuteUpdateAsync(s=>s.SetProperty(v=>v.ModuleId,(int?)module));
             var result=Json(await service.Delete(actor,module,true,request,default));Assert.Equal(1,result.GetProperty("deleted").GetInt32());
+            await using (var remaining = source.CreateCommand("SELECT count(*) FROM tracknet_device_inbox"))
+                Assert.Equal(1L, await remaining.ExecuteScalarAsync());
             Assert.Equal(1,await db.Database.SqlQuery<long>($"""SELECT count(*) AS "Value" FROM public.position WHERE mobile_id={other.Id}""").SingleAsync());
             // Deleting a module detaches its vehicle without deleting the vehicle or its remaining history.
             await db.Vehicles.Where(v=>v.Id==first.Id).ExecuteUpdateAsync(s=>s.SetProperty(v=>v.ModuleId,(int?)null));

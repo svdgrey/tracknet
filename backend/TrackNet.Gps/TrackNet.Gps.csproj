@@ -2,4 +2,8 @@
   <PropertyGroup><TargetFramework>net11.0</TargetFramework></PropertyGroup>
   <ItemGroup><ProjectReference Include="../TrackNet.Data/TrackNet.Data.csproj" /></ItemGroup>
   <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Vitex.Messages" Version="0.1.0-alpha.2" />
+    <EmbeddedResource Include="Messaging/Schema.sql" />
+  </ItemGroup>
 </Project>

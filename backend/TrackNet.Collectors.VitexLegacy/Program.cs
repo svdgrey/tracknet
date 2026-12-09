@@ -1,6 +1,8 @@
 using System.Net;
 using Npgsql;
 using TrackNet.Gps;
+using TrackNet.Gps.Messaging;
+using Vitex.Messages;
 using TrackNet.ServiceDefaults;
 
 namespace TrackNet.Collectors.VitexLegacy;
@@ -16,8 +18,17 @@ public static class LegacyProgram
         builder.Services.AddSingleton<IGpsStore>(services => new PostgresGpsStore(
             services.GetRequiredService<NpgsqlDataSource>(),
             zone,
-            createPartitions));
+            createPartitions, messagingProtocol: "vitex-legacy"));
+        var answerWait = TimeSpan.FromSeconds(builder.Configuration.GetValue("Legacy:ConfigurationWaitSeconds", 20));
+        if (answerWait <= TimeSpan.Zero || answerWait > TimeSpan.FromHours(1))
+            throw new InvalidOperationException("Legacy:ConfigurationWaitSeconds must be in 1..3600.");
+        // TimeWait is a byte (up to 255 seconds); the driver owns the precise wire deadline.
+        builder.Services.AddCollectorMessaging(new MessageDeliveryOptions { CommandTimeout = TimeSpan.FromMinutes(5) });
         builder.Services.AddSingleton<CollectorConnections>();
+        builder.Services.AddSingleton(new LegacyHeartbeatOptions
+        {
+            AnswerWaitTime = answerWait
+        });
         builder.Services.AddSingleton<LegacySession>();
         builder.Services.AddSingleton(services => new GpsHealthCheck(services.GetRequiredService<NpgsqlDataSource>(), requireTelemetry: true));
         builder.Services.AddHealthChecks().AddCheck<GpsHealthCheck>("gps-database");
