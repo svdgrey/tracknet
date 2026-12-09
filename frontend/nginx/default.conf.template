@@ -4,6 +4,11 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
+    # OIDC session chunks, Keycloak and temporary login cookies share this origin.
+    # proxy_buffer_size below controls responses, not incoming Cookie headers.
+    client_header_buffer_size 1k;
+    large_client_header_buffers 4 16k;
+
     # Keep API and OIDC callbacks on the same public origin as Angular.
     location ~ ^/(api(?:/|$)|signin-oidc$|signout-callback-oidc$) {
         proxy_pass ${API_URL};

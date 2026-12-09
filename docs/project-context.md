@@ -15,6 +15,12 @@
 
 ## Устройство решения
 
+Дополнение 09.12.2026: подтверждён frontend Nginx 400 `Request Header Or Cookie Too Large`
+при повторном входе nav.in.ua, в инкогнито вход работал. Локально добавлен лимит одного
+заголовка 16 КБ в frontend и удаление неиспользуемых access/refresh-токенов перед созданием
+OIDC cookie (id_token для logout сохранён). Это не ошибка PAR и не доказательство сбоя
+Keycloak. На сервер ещё не выложено; временная команда и проверки — [authentication](authentication.md).
+
 Дополнение 09.12.2026: общий `DeviceMessageManager` в SDK `Vitex.Messages` alpha.2,
 PostgreSQL outbox/inbox и интеграция четырёх коллекторов для входящих GPS.
 Исходящие команды подключены для Legacy (`configuration.read`) и Proto2 (`time.read`).

@@ -56,7 +56,7 @@ public static class AuthenticationExtensions
                 options.UsePkce = true;
                 options.MapInboundClaims = false;
                 options.RequireHttpsMetadata = !builder.Environment.IsDevelopment();
-                options.SaveTokens = true; // Encrypted HttpOnly cookie; needed for provider logout. Never returned to JS.
+                options.SaveTokens = true; // Filtered before cookie creation: only id_token is needed for provider logout.
                 options.Scope.Clear();
                 options.Scope.Add("openid");
                 options.Scope.Add("profile");
@@ -87,6 +87,18 @@ public static class AuthenticationExtensions
                 {
                     context.HandleResponse();
                     context.Response.Redirect(origin + "/login?error=authentication");
+                    return Task.CompletedTask;
+                };
+                options.Events.OnTicketReceived = context =>
+                {
+                    // API authorization uses our session, not provider access/refresh tokens.
+                    // Keep the logout hint without carrying unused JWTs in every Cookie header.
+                    if (context.Properties is { } properties)
+                    {
+                        var logoutTokens = properties.GetTokens()
+                            .Where(token => token.Name == "id_token").ToArray();
+                        properties.StoreTokens(logoutTokens);
+                    }
                     return Task.CompletedTask;
                 };
             });

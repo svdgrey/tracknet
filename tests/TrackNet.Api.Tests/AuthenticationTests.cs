@@ -140,6 +140,46 @@ public sealed class AuthenticationTests
     }
 
     [Fact]
+    public async Task OidcCookieKeepsLogoutHintWithoutUnusedProviderTokens()
+    {
+        var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Authentication:Authority"] = "https://identity.example.test/realms/tracknet",
+            ["Authentication:PublicOrigin"] = "https://tracknet.example.test"
+        });
+        builder.AddTrackNetAuthentication();
+        using var services = builder.Services.BuildServiceProvider();
+        var oidc = services.GetRequiredService<IOptionsMonitor<OpenIdConnectOptions>>().Get(AuthenticationExtensions.OidcScheme);
+        var cookie = services.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>().Get(AuthenticationExtensions.CookieScheme);
+        var properties = new AuthenticationProperties { ExpiresUtc = DateTimeOffset.UtcNow.AddHours(8) };
+        properties.StoreTokens([
+            new() { Name = "id_token", Value = "test-logout-hint" },
+            new() { Name = "access_token", Value = new string('a', 5000) },
+            new() { Name = "refresh_token", Value = new string('r', 1000) },
+            new() { Name = "token_type", Value = "Bearer" },
+            new() { Name = "expires_at", Value = "2026-12-09T12:00:00Z" }
+        ]);
+        var principal = new ClaimsPrincipal(new ClaimsIdentity([
+            new Claim(AuthenticationExtensions.UserIdClaim, "42"), new Claim("sub", "test-subject")
+        ], AuthenticationExtensions.CookieScheme));
+        var ticket = new AuthenticationTicket(principal, properties, AuthenticationExtensions.CookieScheme);
+        var originalSize = cookie.TicketDataFormat.Protect(ticket).Length;
+        var context = new TicketReceivedContext(new Microsoft.AspNetCore.Http.DefaultHttpContext(),
+            new AuthenticationScheme(AuthenticationExtensions.OidcScheme, null, typeof(OpenIdConnectHandler)), oidc, ticket);
+
+        await oidc.Events.TicketReceived(context);
+
+        var protectedTicket = cookie.TicketDataFormat.Protect(ticket);
+        var restored = cookie.TicketDataFormat.Unprotect(protectedTicket)!;
+        Assert.Equal("test-logout-hint", restored.Properties.GetTokenValue("id_token"));
+        Assert.Single(restored.Properties.GetTokens());
+        Assert.Equal("42", restored.Principal.FindFirstValue(AuthenticationExtensions.UserIdClaim));
+        Assert.Equal(properties.ExpiresUtc, restored.Properties.ExpiresUtc);
+        Assert.True(protectedTicket.Length < originalSize / 2);
+    }
+
+    [Fact]
     public async Task FuelCalibrationWriteRequiresCsrfEvenForEditors()
     {
         var directory = new Directory();

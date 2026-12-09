@@ -21,8 +21,11 @@ Keycloak 26.8.2 запускается Aspire в Development на `http://localh
 [docker-compose.md](docker-compose.md).
 
 У .NET — шифрованная/подписанная HttpOnly cookie-сессия на 8 часов без sliding expiration.
-Токены провайдера находятся внутри защищённого authentication ticket и никогда не выдаются
-Angular; id_token используется для выхода из Keycloak. В production cookies Secure и
+В новых сессиях из токенов провайдера сохраняется только `id_token` внутри защищённого
+authentication ticket для выхода из Keycloak; Angular его не получает. Неиспользуемые
+access/refresh-токены удаляются в `OnTicketReceived` до создания cookie. Ранее выданные
+cookies уменьшаются после нового входа, автоматически существующий ticket не переписывается.
+В production cookies Secure и
 metadata только HTTPS. На каждом authenticated-запросе проверяется `principal.enabled`,
 а актуальная роль и права читаются из PostgreSQL. Для отзыва сессий сверяется digest поля
 `principal.password`: после управления записью это случайный маркер, не пароль. Значение
@@ -121,3 +124,40 @@ production Keycloak/PostgreSQL, управление секретами и по�
 Официальные источники:
 [ASP.NET Core OIDC](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/configure-oidc-web-authentication),
 [Keycloak realm import](https://www.keycloak.org/server/importExport).
+
+## Nginx: Request Header Or Cookie Too Large (09.12.2026)
+
+На nav.in.ua после длительной сессии повторный вход получал 400; инкогнито работало.
+Ответ содержал `Request Header Or Cookie Too Large` от frontend Nginx. Заголовок
+включал две части `tracknet-session-…C1/C2` и cookies Keycloak. Это отказ до передачи
+запроса API/Keycloak, поэтому пустые логи этих сервисов не исключают ошибку.
+Истечение 8-часовой сессии может вызвать новый вход, но само по себе не объясняет 400.
+Просроченный PAR `request_uri` в этом случае не был подтверждён причиной.
+
+Исправление: `frontend/nginx/default.conf.template` задаёт
+`large_client_header_buffers 4 16k`; `proxy_buffer_size` управляет ответом upstream,
+а не входящим Cookie. На внешнем TLS-прокси нужен сопоставимый лимит (в его `http`
+или соответствующем `server`), если он отклоняет запрос раньше frontend. В API уменьшен
+ticket: сохраняется только нужный для logout `id_token`. PAR, PKCE, nonce, correlation,
+CSRF, восьмичасовое ограничение сессии и проверки доступа не отключались.
+
+Временное исправление старого запущенного frontend без пересборки, из папки Compose:
+
+```bash
+docker compose exec -T frontend sh -c 'printf "%s\n" "large_client_header_buffers 4 16k;" > /etc/nginx/conf.d/00-tracknet-request-headers.conf && nginx -t && nginx -s reload'
+```
+
+Команда меняет только слой текущего контейнера: после его пересоздания файл исчезнет.
+Постоянное исправление требует нового frontend-образа; уменьшение новых cookies —
+нового API-образа. Это не запускалось на production из локальной среды разработки.
+Если cookies уже не помещаются, удалить только cookies nav.in.ua и войти заново;
+localStorage с настройками карт удалять не требуется. Не пересылать значения cookies.
+Для дальнейшей диагностики достаточно имён, размеров и текста ошибки.
+
+Проверка на отдельном Nginx с синтетическим заголовком: 12 КБ до исправления → 400,
+после → 200; 20 КБ по-прежнему → 400. `nginx -t` успешен. Прогон AuthenticationTests:
+53 passed, 2 database tests skipped; новый тест проверяет сокращение защищённого
+ticket, сохранение `id_token`, идентичности и срока действия. Исправление пока локальное.
+
+Источники: [лимит входящих заголовков Nginx](https://nginx.org/en/docs/http/ngx_http_core_module.html#large_client_header_buffers),
+[размер cookie и SaveTokens](https://learn.microsoft.com/en-us/aspnet/core/security/authentication/social/additional-claims).
