@@ -218,4 +218,4 @@ Vitex Legacy/AskoIT — первый протокол Vitex (Vitex v1), не о�
 TCP 5031, `Collectors:Automate:Enabled`. Регистрация по паспорту SDK, STATUS в JSONB,
 исходящая очередь PostgreSQL; управление выходами разрешается отдельно для моделей.
 Обязательна `Collectors:Automate:DeviceTimeZone`; по умолчанию сервис выключен.
-Используются NuGet Messages/Automate alpha.3 (пока проверены локально; перед CI нужен выпуск SDK).
+Используются опубликованные NuGet Messages/Automate alpha.3; для восстановления нужен доступ к приватному реестру SDK.

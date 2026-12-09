@@ -2,7 +2,9 @@
 
 Current working tree (2026-12-09): TrackNet references `Vitex.Transport` alpha.2,
 `Vitex.Messages` and `Vitex.Automate` **0.1.0-alpha.3**; `Vitex.Protocol` is transitive.
-Alpha.3 is verified locally but must be published before a clean CI/deployment restore.
+Alpha.3 was published on 2026-12-09: [release](https://github.com/svdgrey/vitex-device-sdk/releases/tag/v0.1.0-alpha.3).
+The release workflow passed 82 tests and confirmed all six package uploads.
+A local empty-cache restore returned HTTP 401; local NuGet credentials need valid package read access.
 TrackNet uses PackageReference, not an SDK
 checkout or external ProjectReference; `VitexDeviceSdkRoot` has been removed.
 
@@ -24,7 +26,7 @@ The SDK now also contains `Vitex.Automate`: separate Automate v1.9 framing/sessi
 registration and raw STATUS mapping, plus an adapter to the same durable manager.
 See its `docs/automate.md` and [the final PDF review](automate-v1.9-review.md).
 All 82 SDK tests pass; six packages were locally verified as `0.1.0-alpha.3`.
-This local verification did not publish a release. TrackNet now has an opt-in
+The subsequent release workflow published all six packages. TrackNet now has an opt-in
 [Automate collector](automate-collector.md), TCP 5031 / internal HTTP 5191,
 module registration and PostgreSQL messaging. GPS Legacy/Proto2 decoding remains unchanged.
 

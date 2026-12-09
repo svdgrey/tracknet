@@ -42,8 +42,9 @@ PostgreSQL outbox/inbox и интеграция четырёх коллекто�
 Исходящие команды подключены для Legacy (`configuration.read`) и Proto2 (`time.read`).
 Sync Legacy только при простое, TimeWait из конфигурации, ответ 00/07 по тому же номеру;
 другие пакеты не заменяют подтверждение. GPS/IO/inbox атомарны; удаление истории удаляет
-её GPS inbox. Текущие ссылки Messages/Automate — alpha.3, проверены локальными nupkg;
-перед чистой CI-сборкой/деплоем требуется публикация SDK alpha.3.
+её GPS inbox. Текущие ссылки Messages/Automate — alpha.3; шесть SDK-пакетов опубликованы
+09.12.2026. Workflow успешен (82 теста), локальное скачивание из чистого кэша вернуло 401:
+нужно исправить локальные NuGet credentials/read:packages, а не подменять источник локальными nupkg.
 Модели автомата/старый WebSocket имеют разный смысл ins/outs; эти поля не трактуются
 универсально. MQTT-подтверждение брокера не доказывает исполнение. Подробности,
 полученные спецификации, ограничения и команды проверки: [device-messaging](device-messaging.md).
@@ -58,7 +59,7 @@ AllModules сохраняет паспорт и разрешает контро�
 (по умолчанию пусто), свежая проверка запрета приёма перед каждой командой.
 SDK управляет sync/транзакциями/DISCON. Добавлены TCP+PostgreSQL-тесты и Compose-тест;
 workflow/манифест/очистка релизов теперь учитывают восемь образов. В nav сервис не включён.
-Публикация SDK alpha.3, образов и проверка на физическом автомате ещё не выполнены.
+SDK alpha.3 опубликован; выпуск образов и проверка на физическом автомате ещё не выполнены.
 
 
 Дополнение 08.12.2026: диагностируется сбой production Askoit/Vitex Legacy.
@@ -93,7 +94,7 @@ workflow/манифест/очистка релизов теперь учиты�
 | Данные | `backend/TrackNet.Data`, EF Core 11 для существующей схемы; Npgsql для специализированных запросов истории |
 | Общая запись GPS | `backend/TrackNet.Gps`, привязка к транспорту, приём/дедупликация, IO и runtime presence |
 | Коллекторы | отдельные процессы Teltonika, Vitex Proto2, Vitex v1 (AskoIT), Queclink GL200 |
-| Независимые библиотеки | Отдельный репозиторий `svdgrey/vitex-device-sdk`; NuGet `Vitex.Transport` alpha.2, `Vitex.Messages`/`Vitex.Automate` alpha.3, Protocol транзитивно. Alpha.3 проверен локально, перед чистой CI-сборкой требуется публикация; ProjectReference на SDK нет. Источник и авторизация: `docs/device-sdk.md` |
+| Независимые библиотеки | Отдельный репозиторий `svdgrey/vitex-device-sdk`; NuGet `Vitex.Transport` alpha.2, `Vitex.Messages`/`Vitex.Automate` alpha.3, Protocol транзитивно. Alpha.3 опубликован 09.12.2026; локальная проверка скачивания пока возвращает 401; ProjectReference на SDK нет. Источник и авторизация: `docs/device-sdk.md` |
 | Клиент | `frontend/src/app`, Angular 22.3, Optimus UI 2.1, Leaflet 1.9.4, Geoman Free 2.20.8 |
 | Проверки | `tests/TrackNet.Api.Tests`, другие проекты тестов в solution и `tests/browser` |
 

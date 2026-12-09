@@ -1,6 +1,6 @@
 # Общий стек сообщений устройств
 
-Состояние на 09.12.2026. Общий менеджер находится в SDK `Vitex.Messages`, а PostgreSQL-реализация и привязка к коллекторам — в `TrackNet.Gps/Messaging`. SDK не зависит от TrackNet, ASP.NET или PostgreSQL. Текущие ссылки Messages/Automate — **0.1.0-alpha.3**; локальная проверка использует собранные NuGet, не ProjectReference. Перед чистой CI-сборкой/деплоем нужно опубликовать SDK alpha.3 в существующий приватный реестр. Локальные `.local/automate-collector` — только артефакты проверки, не источник кода для CI.
+Состояние на 09.12.2026. Общий менеджер находится в SDK `Vitex.Messages`, а PostgreSQL-реализация и привязка к коллекторам — в `TrackNet.Gps/Messaging`. SDK не зависит от TrackNet, ASP.NET или PostgreSQL. Текущие ссылки Messages/Automate — **0.1.0-alpha.3**; локальная проверка использует собранные NuGet, не ProjectReference. SDK alpha.3 опубликован 09.12.2026; CI и локальному NuGet нужен доступ к приватному реестру. Локальные `.local/automate-collector` — только артефакты проверки, не источник кода для CI.
 
 ## Границы ответственности
 
@@ -101,8 +101,8 @@ STATUS → общий JSON, Sync, `AutomateCommandSession : IDeviceCommandSessio
 после сохранения, неподтверждённые команды после обрыва не повторяются автоматически.
 Полные модельные адаптеры автомата и его WebSocket API не переносились. Подробности —
 в `vitex-device-sdk/docs/automate.md` и [сверке PDF](automate-v1.9-review.md).
-Отдельный сервис/порт автомата в TrackNet ещё не добавлен, пакеты локальной сборки
-`0.1.0-alpha.3` не опубликованы. Не заявлять, что GPS Legacy декодер уже реализует
+Отдельный [коллектор автомата](automate-collector.md) подключён к SDK; шесть пакетов
+`0.1.0-alpha.3` опубликованы 09.12.2026. Не заявлять, что GPS Legacy декодер уже реализует
 Automate v1.9. Известные capabilities чтения GPS/Proto2 не разрешают управление автоматом.
 
 ## Тесты

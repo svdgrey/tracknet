@@ -10,8 +10,9 @@
 Коллектор использует NuGet `Vitex.Automate` **0.1.0-alpha.3** и общий
 `Vitex.Messages` той же версии. Парсер/фрейминг/транзакции не скопированы в TrackNet.
 SDK находится в отдельном репозитории `vitex-device-sdk`.
-**Проверено локальными nupkg; alpha.3 ещё нужно опубликовать перед чистой CI-сборкой
-и выпуском образов.** Основной `NuGet.Config` продолжает использовать приватный GitHub Packages.
+**SDK alpha.3 опубликован 09.12.2026:** [workflow](https://github.com/svdgrey/vitex-device-sdk/actions/runs/48339295694)
+успешно выпустил все шесть пакетов. Основной `NuGet.Config` использует приватный GitHub Packages.
+Локальное скачивание из чистого кэша вернуло 401: требуется действующая авторизация NuGet с `read:packages`.
 Локальный источник `.local/automate-collector/NuGet.Config` — только артефакт проверки.
 
 По умолчанию сервис выключен. В профиле установки (`Settings`) или конфигурации AppHost:
