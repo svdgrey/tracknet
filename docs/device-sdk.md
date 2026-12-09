@@ -2,9 +2,7 @@
 
 Current working tree (2026-12-09): TrackNet references `Vitex.Transport` and
 `Vitex.Messages` version `0.1.0-alpha.2`; `Vitex.Protocol` is transitive.
-These packages have been built and tested locally but are **not yet published**.
-Publish SDK alpha.2 before clean CI restores or deployment. The last verified
-published version was alpha.1. TrackNet still uses PackageReference, not an SDK
+The Automate work does not change those references. TrackNet uses PackageReference, not an SDK
 checkout or external ProjectReference; `VitexDeviceSdkRoot` has been removed.
 
 The SDK repository is https://github.com/svdgrey/vitex-device-sdk, solution
@@ -20,6 +18,13 @@ The SDK also supplies Proto2/MQTT message adapters, but TrackNet has no MQTT
 collector and does not use `Vitex.Protocol.Messages` for GPS projection.
 The SDK's `docs/design.md`, `docs/messages.md`, `docs/message-delivery.md` and
 `docs/mqtt-messages.md` describe these separate boundaries.
+
+The SDK now also contains `Vitex.Automate`: separate Automate v1.9 framing/session,
+registration and raw STATUS mapping, plus an adapter to the same durable manager.
+See its `docs/automate.md` and [the final PDF review](automate-v1.9-review.md).
+All 82 SDK tests pass; six packages were locally verified as `0.1.0-alpha.3`.
+This local verification did not publish a release. There is no Automate collector
+service/port in TrackNet yet, and GPS Legacy/Proto2 decoding remains unchanged.
 
 ## Package source and authentication
 
