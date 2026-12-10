@@ -65,7 +65,9 @@ public sealed class GpsQualityDatabaseTests
                 """));
             Assert.Equal(GpsQualityTests.Now.UtcDateTime.AddTicks(30).Ticks,
                 ((DateTime)(await Scalar(source, "SELECT max(time) FROM position"))!).Ticks);
-            Assert.Equal(DBNull.Value, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
+            // The archived valid packet restores the map, without making its speed current.
+            Assert.Equal(50.5m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
+            Assert.Equal(DBNull.Value, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
             Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM pg_class WHERE relname LIKE 'position_y2028%'"));
 
             // Readers still return a gap for navigation and retain analog telemetry.
@@ -86,6 +88,77 @@ public sealed class GpsQualityDatabaseTests
             var withFix = await reader.ReadHistoryAsync(34, day, day.AddDays(1));
             Assert.Equal(4, withFix.Points.Count);
             Assert.Equal(0, withFix.Points[^1].Distance);
+        });
+
+    [ManagementDatabaseFact]
+    public Task InvalidGpsRetainsMapLocationButNotSpeedOrDistanceAcrossTheGap() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc,
+                qualityOptions: GpsQualityTests.Ukraine(), timeProvider: new Clock());
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var valid = new GpsRecord(GpsQualityTests.Now.AddMinutes(-2), 50.45m, 30.52m, 90, 12, 40, null);
+            await store.Save(device, [valid], default);
+            var raw = LegacyPacket.Decode(Convert.FromHexString(GpsQualityTests.ProductionFrame).AsSpan(3)).Position();
+            await store.Save(device, [raw, raw], default);
+            Assert.Equal(50.45m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
+            Assert.Equal(30.52m, await Scalar(source, "SELECT longitude FROM vehicle WHERE id=34"));
+            Assert.Equal(90, await Scalar(source, "SELECT direction FROM vehicle WHERE id=34"));
+            Assert.Equal(DBNull.Value, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
+            Assert.Equal(GpsQualityTests.Now.UtcDateTime.AddTicks(20).Ticks,
+                ((DateTime)(await Scalar(source, "SELECT latest_pos_time FROM vehicle WHERE id=34"))!).Ticks);
+            Assert.Equal(2L, await Scalar(source, "SELECT count(*) FROM position WHERE latitude IS NULL AND speed IS NULL AND distance=0"));
+
+            // An older archive must not replace the retained location.
+            await store.Save(device, [valid with { Time = valid.Time.AddMinutes(-1), Latitude = 49 }], default);
+            Assert.Equal(50.45m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
+
+            // A no-fix packet also retains the map, but does not assert that the car stopped.
+            await store.Save(device, [valid with { Time = GpsQualityTests.Now.AddSeconds(30), Satellites = 0 }], default);
+            Assert.Equal(50.45m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
+            Assert.Equal(DBNull.Value, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
+
+            // Do not calculate a straight-line distance from the retained (stale) point.
+            await store.Save(device, [valid with { Time = GpsQualityTests.Now.AddMinutes(1), Latitude = 50.46m }], default);
+            Assert.Equal(50.46m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
+            Assert.Equal(40, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
+            Assert.Equal(0, await Scalar(source, "SELECT distance FROM position ORDER BY time DESC LIMIT 1"));
+            await store.Save(device, [valid with { Time = GpsQualityTests.Now.AddMinutes(2), Latitude = 50.47m }], default);
+            Assert.True((int)(await Scalar(source, "SELECT distance FROM position ORDER BY time DESC LIMIT 1"))! > 1000);
+        });
+
+    [ManagementDatabaseFact]
+    public Task MissingMapLocationRecoversOnlyFromUsableHistory() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc,
+                qualityOptions: GpsQualityTests.Ukraine(), timeProvider: new Clock());
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var raw = LegacyPacket.Decode(Convert.FromHexString(GpsQualityTests.ProductionFrame).AsSpan(3)).Position();
+            await store.Save(device, [raw], default);
+            Assert.Equal(DBNull.Value, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
+
+            await using var seed = source.CreateCommand("""
+                INSERT INTO position(time,mobile_id,latitude,longitude,speed,direction,sattelits,distance) VALUES
+                  ('2026-12-01',34,50.4,30.5,20,45,8,0),
+                  ('2026-12-02',34,50.5,30.6,20,90,8,0),
+                  ('2026-12-03',34,12,77,210,90,8,0),
+                  ('2026-12-04',34,50.6,30.7,20,90,0,0),
+                  ('2028-12-01',34,50.7,30.8,20,90,8,0);
+                """);
+            await seed.ExecuteNonQueryAsync();
+            await store.Save(device, [raw], default);
+            Assert.Equal(50.5m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
+            Assert.Equal(30.6m, await Scalar(source, "SELECT longitude FROM vehicle WHERE id=34"));
+            Assert.Equal(DBNull.Value, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
+
+            // A spoofed cached point from an older collector is repaired too.
+            await using var clear = source.CreateCommand("UPDATE vehicle SET latitude=12, longitude=77 WHERE id=34");
+            await clear.ExecuteNonQueryAsync();
+            await store.Save(device, [raw], default);
+            Assert.Equal(50.5m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
         });
 
     [ManagementDatabaseFact]

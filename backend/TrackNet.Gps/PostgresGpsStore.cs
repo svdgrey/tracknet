@@ -16,6 +16,7 @@ public sealed partial class PostgresGpsStore(
     TimeProvider? timeProvider = null) : IGpsStore
 {
     private readonly GpsQualityPolicy qualityPolicy = new(qualityOptions);
+    private readonly GpsQualityOptions qualitySettings = qualityOptions ?? new();
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
     public async Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct)
@@ -207,13 +208,13 @@ public sealed partial class PostgresGpsStore(
         var hasFixAndSpeed = record.Satellites > 0 && record.Speed.HasValue;
         var distance = hasFixAndSpeed ? record.DistanceMeters ?? 0 : 0;
         await using var command = Command(connection, transaction, """
-            SELECT latest_pos_time, latitude, longitude
+            SELECT latest_pos_time, latitude, longitude, speed
             FROM public.vehicle
             WHERE id = @vehicle
             """, ("vehicle", vehicleId));
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct) || reader.IsDBNull(0)
-            || reader.IsDBNull(1) || reader.IsDBNull(2) || !hasFixAndSpeed)
+            || reader.IsDBNull(1) || reader.IsDBNull(2) || reader.IsDBNull(3) || !hasFixAndSpeed)
         {
             return distance;
         }
@@ -265,16 +266,16 @@ public sealed partial class PostgresGpsStore(
         await command.ExecuteNonQueryAsync(ct);
     }
 
-    private static async Task UpdateLatestPosition(
+    private async Task UpdateLatestPosition(
         NpgsqlConnection connection, NpgsqlTransaction transaction,
         int vehicleId, DateTime time, GpsRecord record, CancellationToken ct)
     {
         await using var command = Command(connection, transaction, """
             UPDATE public.vehicle
-            SET latitude = CASE WHEN @sat > 0 THEN @lat ELSE NULL END,
-                longitude = CASE WHEN @sat > 0 THEN @lon ELSE NULL END,
+            SET latitude = CASE WHEN @sat > 0 THEN @lat ELSE latitude END,
+                longitude = CASE WHEN @sat > 0 THEN @lon ELSE longitude END,
                 speed = CASE WHEN @sat > 0 THEN NULLIF(@speed, -1) ELSE NULL END,
-                direction = @direction,
+                direction = CASE WHEN @sat > 0 THEN @direction ELSE direction END,
                 latest_pos_time = @time
             WHERE id = @id AND (latest_pos_time IS NULL OR latest_pos_time < @time)
             """,
@@ -286,6 +287,7 @@ public sealed partial class PostgresGpsStore(
             ("direction", record.Direction),
             ("sat", record.Satellites));
         await command.ExecuteNonQueryAsync(ct);
+        await RestoreLastKnownPosition(connection, transaction, vehicleId, ct);
     }
 
     private async Task UpdateModuleTimestamp(

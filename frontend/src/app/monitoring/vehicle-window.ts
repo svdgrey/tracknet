@@ -84,10 +84,11 @@ export class VehicleWindow {
     const v=this.vehicle;this.info.replaceChildren();const name=document.createElement('b');name.textContent=v.displayName??v.name;this.info.append(name);
     if(this.group){const group=document.createElement('div');group.textContent=`Група: ${this.group}`;this.info.append(group);}
     this.state.replaceChildren();const status=document.createElement('div');status.append('Статус: ');const value=document.createElement('span');
-    value.textContent=v.moduleState!==true?'Не в мережі':(v.speed??0)>0?'Рухається':'Стоит';value.style.color=v.moduleState!==true?'grey':(v.speed??0)>0?'green':'orange';status.append(value);this.state.append(status);
+    value.textContent=v.moduleState!==true?'Не в мережі':v.speed===null?'Немає достовірних даних руху':v.speed>0?'Рухається':'Стоїть';value.style.color=v.moduleState!==true || v.speed===null?'grey':v.speed>0?'green':'orange';status.append(value);this.state.append(status);
+    if(v.speed===null && v.latitude!==null && v.longitude!==null){const location=document.createElement('div');location.textContent='Останні відомі координати. Актуальне положення не підтверджено.';this.state.append(location);}
     if(v.speed!==null && v.speed!==undefined){const speed=document.createElement('div');speed.textContent=`Швидкість: ${v.speed} км/ч`;this.state.append(speed);}
     const time=document.createElement('div'),raw=v.latestPosTime;
-    time.textContent='Останнє оновлення: '+(raw?raw.slice(0,19).replace(/^(\d{4})-(\d{2})-(\d{2})T?/,'$3.$2.$1 ').trim():'відсутнє');this.state.append(time);this.popup.update();
+    time.textContent='Остання телеметрія: '+(raw?raw.slice(0,19).replace(/^(\d{4})-(\d{2})-(\d{2})T?/,'$3.$2.$1 ').trim():'відсутнє');this.state.append(time);this.popup.update();
   }
   private loadAddress():void {
     this.addressRequest?.unsubscribe();this.address.replaceChildren(document.createElement('br'),document.createTextNode('Адрес: визначається'));

@@ -31,6 +31,11 @@ public sealed class GpsHabitatArea
     public string? BottomRight { get; set; }
     private decimal south, north, west, east;
 
+    internal decimal MinimumLatitude => Enabled ? south : -90;
+    internal decimal MaximumLatitude => Enabled ? north : 90;
+    internal decimal MinimumLongitude => Enabled ? west : -180;
+    internal decimal MaximumLongitude => Enabled ? east : 180;
+
     public void Validate()
     {
         if (!Enabled) return;

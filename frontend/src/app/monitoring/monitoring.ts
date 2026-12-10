@@ -269,7 +269,7 @@ export class MonitoringPage {
     for (const row of rows) {
       const imageId = row.imageId >= 1 && row.imageId <= 8 ? row.imageId : 1;
       const frame = Math.max(1, Math.min(45, Math.round((row.direction ?? 0) / 8)));
-      const state = row.moduleState !== true ? 'off' : (row.speed ?? 0) > 0 ? 'move' : 'stay';
+      const state = row.moduleState !== true || row.speed === null ? 'off' : row.speed > 0 ? 'move' : 'stay';
       const icon=L.icon({iconUrl:`/assets/images/cars/${imageId}/${state}/${frame}.png`,iconSize:[50,50],iconAnchor:[25,25]});
       const groups=this.snapshot().groups.filter(g=>this.snapshot().memberships.some(m=>m.vehicleId===row.id && m.groupId===g.id));
       const group=groups[0]?.name;
