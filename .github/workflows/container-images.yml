@@ -282,6 +282,10 @@ jobs:
         env:
           IMAGE_VERSION: ${{ needs.verify.outputs.version }}
         with:
+          # Retry individual API requests after transient GitHub/network failures.
+          # Keep authentication, permission and missing-resource failures visible.
+          retries: 3
+          retry-exempt-status-codes: 400,401,403,404,422
           script: |
             const { run } = require(`${process.env.GITHUB_WORKSPACE}/scripts/cleanup-container-releases.cjs`);
             await run({ github, context, core, dryRun: false });
