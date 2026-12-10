@@ -36,9 +36,22 @@ public sealed class GeozoneStopReportTests
     [Fact] public void InvalidDataFailsExplicitlyAndCancellationIsPreserved()
     {
         Assert.Throws<ManagementException>(()=>GeozoneStopReport.Analyze(Vehicle,[],[new(1,"Bad","bad")]));
-        Assert.Throws<ManagementException>(()=>GeozoneStopReport.Analyze(Vehicle,[P(0) with {Speed=null}],[Zone()]));
         using var cts=new CancellationTokenSource();cts.Cancel();
         Assert.Throws<OperationCanceledException>(()=>GeozoneStopReport.Analyze(Vehicle,[],[Zone()],cts.Token));
+    }
+    [Fact] public void UnreliableGpsBreaksStopsAndPreservesKnownSegments()
+    {
+        var invalid = P(300) with { Speed=null, Latitude=null, Longitude=null };
+        var empty = GeozoneStopReport.Analyze(Vehicle,[invalid],[Zone()]);
+        Assert.Empty(empty.Rows);
+        Assert.Equal(1,empty.Quality.InvalidPoints);
+        var result = GeozoneStopReport.Analyze(Vehicle,
+            [P(0,20),P(60),invalid,P(600,20),P(660),P(1200,20),P(1260)],[Zone()]);
+        var stop = Assert.Single(result.Rows);
+        Assert.Equal(Day.AddSeconds(660),stop.Begin);
+        Assert.Equal(Day.AddSeconds(1200),stop.End);
+        Assert.Equal(1,result.Quality.InvalidPoints);
+        Assert.Equal(1,result.Quality.Gaps);
     }
     [Fact] public void ExcelUsesOldStopColumnsWithoutAddingAnAddressThatNeverExisted()
     {

@@ -54,7 +54,7 @@ jobs:
         run: |
           $env:NuGetPackageSourceCredentials_vitexSdk = "Username=$env:SDK_USERNAME;Password=$env:SDK_TOKEN;ValidAuthenticationTypes=Basic"
           dotnet test tests/TrackNet.Api.Tests/TrackNet.Api.Tests.csproj -c Release --logger 'trx;LogFileName=backend.trx' --results-directory outputs/test-results
-          if ($LASTEXITCODE -ne 0) { throw 'Backend tests or private SDK package restore failed. See docs/container-images.md for SDK access setup.' }
+          if ($LASTEXITCODE -ne 0) { throw 'Backend restore, build or tests failed. Check the errors above; for private SDK authentication errors see docs/container-images.md.' }
       - name: Release manifest tests
         shell: pwsh
         run: |

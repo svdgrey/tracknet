@@ -49,14 +49,14 @@ public sealed class GeozoneStopReport(TrackNetDbContext db, PositionReader posit
     {
         ct.ThrowIfCancellationRequested();
         if((long)points.Count*zones.Count>5_000_000)throw TooLarge();
-        var geometry=new LegacyReportZones(zones);var stops=LegacyStopReport.Analyze(vehicle,points).Rows;var rows=new List<ZoneStopRow>();
+        var geometry=new LegacyReportZones(zones);var analysis=LegacyStopReport.Analyze(vehicle,points);var stops=analysis.Rows;var rows=new List<ZoneStopRow>();
         foreach(var zone in zones)foreach(var stop in stops){
             ct.ThrowIfCancellationRequested();
             if(!geometry.Contains(zone.Id,stop.Latitude,stop.Longitude))continue;
             if(rows.Count>=20000)throw TooLarge();
             rows.Add(new(vehicle,new(zone.Id,zone.Name),stop.Begin,stop.End,stop.DurationSeconds,stop.Latitude,stop.Longitude,false,false));
         }
-        return new(rows.ToArray(),new(vehicle,points.Count,0,0),[]);
+        return new(rows.ToArray(),new(vehicle,points.Count,analysis.Total.InvalidPoints,analysis.Total.Gaps),[]);
     }
     public static string Bounds(ZoneStopRow row) => row.OpenStart && row.OpenEnd ? "Початок і кінець невідомі" : row.OpenStart ? "Початок невідомий" : row.OpenEnd ? "Кінець невідомий" : "За GPS-точками";
     public static byte[] Excel(ZoneStopReportData report, CancellationToken ct = default)
