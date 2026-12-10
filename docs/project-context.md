@@ -15,6 +15,12 @@
 
 ## Устройство решения
 
+Дополнение 10.12.2026: cleanup GHCR учитывает Releases, чья сборка не дошла до
+публикации. Отсутствующий тег разрешён только при отсутствии во всех восьми packages
+и отсутствии assets images.json/images.env/images.sha256. Частичные публикации и
+пропавшие образы релиза с манифестом всё ещё блокируют удаление. Сбой cleanup не
+отменяет успешную публикацию образов/last. Подробности: [container-images](container-images.md).
+
 Дополнение 10.12.2026: API явно ссылается на Microsoft.Bcl.Cryptography 10.0.16,
 исправляющий GHSA-jhxf-6qff-p2jg. Транзитивная версия 10.0.2 приходит через
 OpenIdConnect → IdentityModel.Tokens и блокирует CI с NU1903. Не отключать NuGet audit

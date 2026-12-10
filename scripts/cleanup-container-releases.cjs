@@ -77,19 +77,36 @@ async function run({ github, context, core, dryRun = true, inspect }) {
   const releasePlan = selectReleases(releases, currentReleaseId, currentReleaseId ? 5 : 4);
   const account = await github.rest.users.getByUsername({ username: owner });
   const prefix = account.data.type === 'Organization' ? 'orgs' : 'users';
-  const plans = [];
+  const inventories = [];
   for (const service of services) {
     const packageName = `${repo.toLowerCase()}/${service}`;
     const path = `/${prefix}/${encodeURIComponent(owner)}/packages/container/${encodeURIComponent(packageName)}/versions`;
     const versions = await github.paginate(`GET ${path}`, { per_page: 100 });
-    let retainedTags = releasePlan.retained.map(r => r.tag_name);
+    if (!versions.length) throw new Error('Empty package; refusing cleanup.');
+    inventories.push({ service, packageName, path, versions });
+  }
+  // Publishing a GitHub Release starts the build; it does not prove that images
+  // were published. A failed restore can leave a Release with no image at all.
+  // Only skip missing tags when every package agrees and no release manifest
+  // was attached. Partial publications and missing successful images still fail.
+  const unbuiltReleases = releasePlan.retained.filter(release => {
+    if (!Array.isArray(release.assets)) throw new Error('Missing release asset inventory; refusing cleanup.');
+    const hasManifest = release.assets.some(asset => ['images.json', 'images.env', 'images.sha256'].includes(asset.name));
+    const tag = release.tag_name.replace(/^v/, '');
+    return !hasManifest && !inventories.some(inventory => inventory.versions.some(version => tagsOf(version).includes(tag)));
+  });
+  for (const release of unbuiltReleases) core.info(`Release has no published images or manifest: ${release.tag_name}; no image tag required.`);
+  const releasesWithImages = releasePlan.retained.filter(release => !unbuiltReleases.includes(release));
+  const plans = [];
+  for (const { service, packageName, path, versions } of inventories) {
+    let retainedTags = releasesWithImages.map(r => r.tag_name);
     if (service === 'automate') {
       // Releases published before this new package existed cannot require its image.
       // Still protect any such release that was rebuilt with an Automate image later.
       const metadata = await github.request(`GET ${path.replace(/\/versions$/, '')}`);
       const created = Date.parse(metadata.data.created_at);
       if (!Number.isFinite(created)) throw new Error('Invalid Automate package creation date.');
-      retainedTags = releasePlan.retained.filter(release => Date.parse(release.published_at) >= created
+      retainedTags = releasesWithImages.filter(release => Date.parse(release.published_at) >= created
         || versions.some(version => tagsOf(version).includes(release.tag_name.replace(/^v/, ''))))
         .map(release => release.tag_name);
     }

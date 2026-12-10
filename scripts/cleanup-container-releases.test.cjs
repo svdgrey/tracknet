@@ -4,7 +4,7 @@ const { selectReleases, planImages, run } = require('./cleanup-container-release
 const digest = n => `sha256:${n.toString(16).padStart(64, '0')}`;
 const version = (n, tags) => ({ id: n, name: digest(n), created_at: new Date(2026, 0, n).toISOString(), metadata: { container: { tags } } });
 const leaf = { schemaVersion: 2, config: {}, layers: [] };
-const releases = Array.from({ length: 8 }, (_, n) => ({ id: n + 1, tag_name: `v1.0.${n + 1}`, draft: false, published_at: new Date(2026, 0, n + 1).toISOString() }));
+const releases = Array.from({ length: 8 }, (_, n) => ({ id: n + 1, tag_name: `v1.0.${n + 1}`, draft: false, assets: [], published_at: new Date(2026, 0, n + 1).toISOString() }));
 
 test('retains five by publication date, preserves current rerun and drafts', () => {
   const plan = selectReleases([...releases, { id: 99, draft: true }], 8);
@@ -76,6 +76,59 @@ test('dry run is read-only; all eight plans must pass before delete; scoped API 
     // A missing image for a release after package creation still blocks all deletion.
     github.request = async () => ({ data: { created_at: new Date(2026, 0, 6).toISOString() } });
     await assert.rejects(run({ ...args, context: { ...args.context, payload: {} } }), /missing or ambiguous/);
+  } finally {
+    if (saved === undefined) delete process.env.IMAGE_VERSION; else process.env.IMAGE_VERSION = saved;
+  }
+});
+
+test('failed release with no images does not block cleanup; partial or previously published images stay protected', async () => {
+  const saved = process.env.IMAGE_VERSION;
+  process.env.IMAGE_VERSION = '1.0.8';
+  try {
+    let assets = [];
+    let partial = false;
+    let ambiguous = false;
+    let missingInventory = false;
+    const deletions = [];
+    const github = {
+      rest: {
+        repos: { listReleases: 'releases', deleteRelease: async args => deletions.push(`release:${args.release_id}`) },
+        users: { getByUsername: async () => ({ data: { type: 'User' } }) }
+      },
+      paginate: async route => {
+        if (route === 'releases') return releases.map(r => r.id === 7 ? { ...r, assets: missingInventory ? undefined : assets } : r);
+        const versions = releases.filter(r => r.id !== 7 || (partial && route.includes('frontend')))
+          .map(r => version(r.id, [r.tag_name.slice(1), ...(r.id === 8 ? ['last'] : [])]));
+        if (ambiguous) versions.push(version(20, ['1.0.8']));
+        return versions;
+      },
+      request: async route => route.startsWith('GET ')
+        ? { data: { created_at: new Date(2026, 0, 1).toISOString() } } : deletions.push(route)
+    };
+    const args = { github, context: { repo: { owner: 'example', repo: 'tracknet' }, payload: { release: { id: 8 } } }, core: { info() {} }, inspect: async () => leaf };
+    const preview = await run(args);
+    assert.equal(deletions.length, 0);
+    assert.deepEqual(preview.releasePlan.retained.map(r => r.id), [8, 7, 6, 5, 4]);
+    assert.ok(preview.plans.every(p => p.retained.length === 5 && p.retained.includes(8)));
+    await run({ ...args, dryRun: false });
+    assert.ok(deletions.length > 0);
+    deletions.length = 0;
+    // A tag in even one package means partial publication, not a failed restore.
+    partial = true;
+    await assert.rejects(run({ ...args, dryRun: false }), /missing or ambiguous/);
+    partial = false;
+    // A published manifest must never silently lose its images.
+    for (const name of ['images.json', 'images.env', 'images.sha256']) {
+      assets = [{ name }];
+      await assert.rejects(run({ ...args, dryRun: false }), /missing or ambiguous/);
+    }
+    assets = [];
+    ambiguous = true;
+    await assert.rejects(run({ ...args, dryRun: false }), /missing or ambiguous/);
+    ambiguous = false;
+    missingInventory = true;
+    await assert.rejects(run({ ...args, dryRun: false }), /asset inventory/);
+    assert.equal(deletions.length, 0);
   } finally {
     if (saved === undefined) delete process.env.IMAGE_VERSION; else process.env.IMAGE_VERSION = saved;
   }
