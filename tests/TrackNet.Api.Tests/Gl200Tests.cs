@@ -42,20 +42,30 @@ public sealed class Gl200Tests
         Assert.Equal(type == "GTSOS" ? 64 : 0, p.LegacyInputs.Inputs);
     }
     [Theory]
-    [InlineData("count")][InlineData("imei")][InlineData("coords")][InlineData("time")][InlineData("type")][InlineData("suffix")][InlineData("overflow")]
+    [InlineData("count")][InlineData("imei")][InlineData("time")][InlineData("type")][InlineData("suffix")][InlineData("overflow")]
     public void RejectsMalformedBeforeAnySideEffects(string kind)
     {
         var message = kind switch
         {
             "count" => Position.Replace(",0,0,1,1,", ",0,0,2,1,"),
             "imei" => Position.Replace("135790246811220", "invalid"),
-            "coords" => Position.Replace("121.354335", "181.0"),
             "time" => Position.Replace("20090214013254", "20090230013254"),
             "type" => Position.Replace("GTFRI", "GTUNKNOWN"),
             "suffix" => Position[..^1],
             _ => Position + new string('A', Gl200Packet.MaxLength)
         };
         Assert.Throws<InvalidDataException>(() => Gl200Packet.Parse(message));
+    }
+
+    [Fact]
+    public void UnreliableCoordinatesKeepPeripheralTelemetry()
+    {
+        var raw = Assert.Single(Gl200Packet.Parse(Position.Replace("121.354335", "181.0")).Positions);
+        var saved = new GpsQualityPolicy().Evaluate(raw, DateTimeOffset.UtcNow);
+        Assert.Contains("coordinate-range", saved.Quality!.Reasons);
+        Assert.Equal(raw.Telemetry, saved.Telemetry);
+        Assert.Equal(raw.LegacyInputs, saved.LegacyInputs);
+        Assert.Equal(181m, saved.Quality.Longitude);
     }
     [Fact]
     public async Task FramingSupportsCoalescingAndRejectsTruncationAndUnboundedFrames()

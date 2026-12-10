@@ -1,0 +1,91 @@
+using Microsoft.Extensions.Configuration;
+using System.Globalization;
+
+namespace TrackNet.Gps;
+
+public sealed class GpsQualityOptions
+{
+    public int MaxFutureSeconds { get; set; } = 86400;
+    public int? MaxSpeedKmh { get; set; }
+    public GpsHabitatArea HabitatArea { get; set; } = new();
+
+    public static GpsQualityOptions Read(IConfiguration configuration)
+    {
+        var options = configuration.GetSection("Gps:Quality").Get<GpsQualityOptions>() ?? new();
+        options.Validate();
+        return options;
+    }
+
+    public void Validate()
+    {
+        if (MaxFutureSeconds is < 0 or > 86400 || MaxSpeedKmh is < 1 or > 65535)
+            throw new InvalidOperationException("Invalid Gps:Quality time/speed limits.");
+        HabitatArea.Validate();
+    }
+}
+
+public sealed class GpsHabitatArea
+{
+    public bool Enabled { get; set; }
+    public string? TopLeft { get; set; }
+    public string? BottomRight { get; set; }
+    private decimal south, north, west, east;
+
+    public void Validate()
+    {
+        if (!Enabled) return;
+        (north, west) = Corner(TopLeft);
+        (south, east) = Corner(BottomRight);
+        if (south >= north || west >= east)
+            throw new InvalidOperationException("Gps:Quality:HabitatArea requires a top-left and bottom-right corner (latitude,longitude).");
+    }
+
+    public bool Contains(decimal latitude, decimal longitude) => !Enabled
+        || (latitude >= south && latitude <= north && longitude >= west && longitude <= east);
+
+    private static (decimal Latitude, decimal Longitude) Corner(string? text)
+    {
+        var parts = text?.Split(',', StringSplitOptions.TrimEntries);
+        if (parts?.Length != 2
+            || !decimal.TryParse(parts[0], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var latitude)
+            || !decimal.TryParse(parts[1], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var longitude)
+            || latitude is < -90 or > 90 || longitude is < -180 or > 180)
+            throw new InvalidOperationException("GPS habitat corner must contain latitude,longitude with a decimal point.");
+        return (latitude, longitude);
+    }
+}
+
+/// <summary>Navigation quality does not determine whether device telemetry is accepted.</summary>
+public sealed class GpsQualityPolicy
+{
+    private readonly GpsQualityOptions options;
+
+    public GpsQualityPolicy(GpsQualityOptions? options = null)
+    {
+        this.options = options ?? new();
+        this.options.Validate();
+    }
+
+    public GpsRecord Evaluate(GpsRecord record, DateTimeOffset receivedAt)
+    {
+        var reasons = new List<string>();
+        if (record.Time < new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero)
+            || record.Time > receivedAt.AddSeconds(options.MaxFutureSeconds)) reasons.Add("device-time");
+        if (record.Latitude is < -90 or > 90 || record.Longitude is < -180 or > 180)
+            reasons.Add("coordinate-range");
+        else if (!options.HabitatArea.Contains(record.Latitude, record.Longitude)) reasons.Add("outside-habitat");
+        if (record.Satellites is < 0 or > 255) reasons.Add("satellites");
+        if (record.Direction is < 0 or > 360) reasons.Add("direction");
+        if (record.Speed is < 0 or > 65535 || (options.MaxSpeedKmh is int max && record.Speed > max)) reasons.Add("speed");
+        if (record.DistanceMeters is < 0) reasons.Add("distance");
+        if (reasons.Count == 0) return record;
+
+        return record with
+        {
+            Time = receivedAt, Latitude = 0, Longitude = 0, Speed = null,
+            Direction = 0, Satellites = 0, DistanceMeters = 0,
+            Quality = new(false, reasons.ToArray(), record.Time, record.Latitude, record.Longitude,
+                record.Direction, record.Satellites, record.Speed, record.DistanceMeters)
+        };
+    }
+}

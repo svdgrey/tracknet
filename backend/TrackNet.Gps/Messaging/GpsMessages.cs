@@ -13,7 +13,8 @@ internal static class GpsMessages
         var key = CollectorMessaging.DeviceKey(protocol, device.ModuleId);
         var data = JsonSerializer.SerializeToElement(new { vehicleId = device.VehicleId, position = record }, MessageProtocol.Json);
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key + "\n" + data.GetRawText()));
-        // No receive timestamp in the identity/payload: retransmissions must be byte-equivalent.
+        // Valid GPS retains stable device-time deduplication. Invalid GPS uses server
+        // time: a frozen device clock must not collapse separate peripheral events.
         return new(new Guid(hash.AsSpan(0, 16)), key, null, record.Time, null,
             [new EventMessage(new Guid(hash.AsSpan(16, 16)), "gps.position", data)]);
     }

@@ -1,0 +1,13 @@
+# For an existing nav deployment. Include explicitly with -f, or merge only these
+# environment entries into its existing compose.override.yaml.
+services:
+  vitex-legacy:
+    environment:
+      Gps__Quality__HabitatArea__Enabled: "${GPS_HABITAT_ENABLED:-false}"
+      Gps__Quality__HabitatArea__TopLeft: "${GPS_HABITAT_TOP_LEFT:-90,-180}"
+      Gps__Quality__HabitatArea__BottomRight: "${GPS_HABITAT_BOTTOM_RIGHT:--90,180}"
+  vitex-proto2:
+    environment:
+      Gps__Quality__HabitatArea__Enabled: "${GPS_HABITAT_ENABLED:-false}"
+      Gps__Quality__HabitatArea__TopLeft: "${GPS_HABITAT_TOP_LEFT:-90,-180}"
+      Gps__Quality__HabitatArea__BottomRight: "${GPS_HABITAT_BOTTOM_RIGHT:--90,180}"

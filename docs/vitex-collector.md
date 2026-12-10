@@ -1,5 +1,10 @@
 # Приём GPS через Vitex Proto2
 
+С 10.12.2026 корректно декодированные, но недостоверные GPS сохраняются общей
+[политикой качества](gps-quality.md) с серверным временем и исходными значениями
+в JSON; область передаётся из .env. Нужна существующая таблица tracknet_gps_io,
+создаваемая scripts/sql/001-gps-io.sql. Ошибки структуры SDK остаются ошибками данных.
+
 `TrackNet.Collectors.VitexProto2` — отдельный процесс .NET 11 в Aspire, ресурс
 `vitex-proto2`. Использует независимые `Vitex.Protocol` / `Vitex.Transport`
 через NuGet-пакет `Vitex.Transport` (Protocol — транзитивно). Текущие изменения

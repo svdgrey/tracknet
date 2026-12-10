@@ -31,7 +31,6 @@ public static class Codec8
             if (priority > 2) throw new InvalidDataException("Invalid priority.");
             var longitude = unchecked((int)reader.Number(4)) / 10000000m; var latitude = unchecked((int)reader.Number(4)) / 10000000m;
             var altitude = (int)reader.Number(2); var angle = (int)reader.Number(2); var satellites = (int)reader.Number(1); var speed = (int)reader.Number(2);
-            if (latitude is < -90 or > 90 || longitude is < -180 or > 180 || angle > 360) throw new InvalidDataException("Invalid GPS coordinates.");
             var eventId = (int)reader.Number(width); var total = reader.Number(width);
             var values = new List<GpsIoValue>();
             var ids = new HashSet<int>();

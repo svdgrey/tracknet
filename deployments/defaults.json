@@ -1,4 +1,9 @@
 {
+  "Parameters": {
+    "gps-habitat-enabled": "false",
+    "gps-habitat-top-left": "90,-180",
+    "gps-habitat-bottom-right": "-90,180"
+  },
   "Images": { "Repository": "ghcr.io/svdgrey/tracknet", "Tag": "last" },
   "Database": { "UseContainer": true, "Name": "tracknet", "DataDirectory": "./data" },
   "Identity": { "UseContainer": true, "VolumeName": "identity-data" },

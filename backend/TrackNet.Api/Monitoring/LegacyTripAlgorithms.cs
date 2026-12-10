@@ -9,7 +9,8 @@ public static class LegacyTripAlgorithms
     // LegendStep.getMilage/getAverageSpeed iterate this exact sequence, not a sliced raw track.
     public static PositionPoint[][] Trips(IReadOnlyList<PositionPoint> points)
     {
-        if(points.Any(p=>p.Speed==null))throw new ManagementException(422,"У GPS-даних відсутня швидкість.");
+        if(points.Any(p=>p.Speed==null))
+            return KnownSegments(points).SelectMany(Trips).ToArray();
         var runs=new List<List<PositionPoint>>();List<PositionPoint>? run=null;
         foreach(var point in points){
             if(run==null||(run[0].Speed>4)!=(point.Speed>4)){run?.Add(point);run=[];runs.Add(run);}run.Add(point);
@@ -20,6 +21,20 @@ public static class LegacyTripAlgorithms
             else if(seconds>300)active=null;
         }
         return trips.Select(t=>t.ToArray()).ToArray();
+    }
+    public static IEnumerable<PositionPoint[]> KnownSegments(IReadOnlyList<PositionPoint> points)
+    {
+        var part = new List<PositionPoint>();
+        foreach (var point in points)
+        {
+            if (point.Speed == null)
+            {
+                if (part.Count > 0) yield return part.ToArray();
+                part.Clear();
+            }
+            else part.Add(point);
+        }
+        if (part.Count > 0) yield return part.ToArray();
     }
     // Java's report uses the explicit +N suffix only. An absent schedule selects midnight,
     // not an invented full workday. Returned upper bound is inclusive, as Java BETWEEN.
@@ -43,6 +58,9 @@ public static class LegacyTripAlgorithms
     }
     public static TripReportRow[] Events(ReportVehicle vehicle,IReadOnlyList<PositionPoint> points,DateTime from)
     {
+        if (points.Any(p => p.Speed == null))
+            return KnownSegments(points).SelectMany(part => Events(vehicle, part,
+                part[0].Time == points[0].Time ? from : part[0].Time)).ToArray();
         var rows=new List<TripReportRow>();var previous=from;
         foreach(var trip in Trips(points)){
             var first=trip[0];var last=trip[^1];

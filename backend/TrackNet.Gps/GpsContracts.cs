@@ -9,7 +9,14 @@ public sealed record GpsDeviceDetails(string Manufacturer, string? DeviceName, s
 }
 public sealed record GpsDevice(GpsIdentity Identity, int ModuleId, int? VehicleId);
 public sealed record GpsRecord(DateTimeOffset Time, decimal Latitude, decimal Longitude, int Direction, int Satellites, int? Speed,
-    int? DistanceMeters = null, GpsTelemetry? Telemetry = null, GpsLegacyInputs? LegacyInputs = null);
+    int? DistanceMeters = null, GpsTelemetry? Telemetry = null, GpsLegacyInputs? LegacyInputs = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public GpsQuality? Quality { get; init; }
+}
+// Raw navigation remains available even when it must not be used for maps or mileage.
+public sealed record GpsQuality(bool CoordinatesValid, string[] Reasons, DateTimeOffset DeviceTime,
+    decimal Latitude, decimal Longitude, int Direction, int Satellites, int? Speed, int? DistanceMeters);
 public sealed record GpsLegacyInputs(ushort State, byte Mask, byte Inputs, byte Outputs, byte Analog1, byte Analog2, byte Analog3);
 // Raw hexadecimal values retain byte width, signed representation and vendor-specific data.
 public sealed record GpsIoValue(int Id, string Hex);

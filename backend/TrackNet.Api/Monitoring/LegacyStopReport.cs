@@ -12,7 +12,21 @@ public static class LegacyStopReport
 {
     public static (TripReportRow[] Rows,TripReportTotal Total) Analyze(ReportVehicle vehicle,IReadOnlyList<PositionPoint> points)
     {
-        if(points.Any(p=>p.Speed is null))throw new ManagementException(422,"У GPS-даних відсутня швидкість. Неможливо відтворити розрахунок старого звіту.");
+        if (points.Any(p => p.Speed is null))
+        {
+            // Unknown navigation is a gap, never an invented stop or a bridge
+            // between trips. The original algorithm remains intact within each part.
+            var parts = LegacyTripAlgorithms.KnownSegments(points).Select(part => Analyze(vehicle, part)).ToArray();
+            var known = points.Where(p => p.Speed != null).ToArray();
+            return (parts.SelectMany(part => part.Rows).ToArray(), new(vehicle,
+                parts.Sum(p => p.Total.Trips), parts.Sum(p => p.Total.Stops),
+                parts.Sum(p => p.Total.TripSeconds), parts.Sum(p => p.Total.StopSeconds),
+                known.Sum(p => (long)p.Distance), points.Count, points.Count - known.Length,
+                points.Count(p => p.Speed == null),
+                known.Length == 0 ? 0 : known.Sum(p => (long)p.Speed!.Value) / known.Length,
+                known.Length == 0 ? 0 : known.Max(p => p.Speed),
+                parts.Sum(p => p.Total.FullTripSeconds ?? 0)));
+        }
         var runs=new List<(bool Move,int Start,int End)>();
         var start=0;
         for(var i=1;i<points.Count;i++)if((points[i].Speed>4)!=(points[start].Speed>4)){runs.Add((points[start].Speed>4,start,i));start=i;}

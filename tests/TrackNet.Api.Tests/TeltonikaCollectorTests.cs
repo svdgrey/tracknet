@@ -111,7 +111,6 @@ public sealed class TeltonikaCollectorTests
     [InlineData("codec")]
     [InlineData("count")]
     [InlineData("io")]
-    [InlineData("angle")]
     [InlineData("truncated")]
     [InlineData("trailing")]
     public void RejectsMalformedPayload(string kind)
@@ -122,13 +121,23 @@ public sealed class TeltonikaCollectorTests
             case "codec": data[0] = 0x10; break;
             case "count": data[^1] = 2; break;
             case "io": data[27]++; break;
-            case "angle": data[21] = 0xff; break;
             case "truncated": data = data[..^2]; break;
             case "trailing": data = [..data, 0]; break;
         }
         uint crc = Codec8.Crc(data);
         if (kind == "crc") crc ^= 1;
         Assert.Throws<InvalidDataException>(() => Codec8.Decode(data, crc));
+    }
+
+    [Fact]
+    public void InvalidDirectionKeepsIoForQualityAssessment()
+    {
+        var data = Example[8..^4]; data[21] = 0xff;
+        var raw = Assert.Single(Codec8.Decode(data, Codec8.Crc(data)));
+        var saved = new GpsQualityPolicy().Evaluate(raw, DateTimeOffset.UtcNow);
+        Assert.Contains("direction", saved.Quality!.Reasons);
+        Assert.Equal(raw.Telemetry, saved.Telemetry);
+        Assert.Null(saved.Speed);
     }
 
     [Fact]

@@ -1,7 +1,12 @@
 {
   "Name": "nav",
   "Settings": {
-    "Parameters": { "public-origin": "https://nav.in.ua" },
+    "Parameters": {
+      "public-origin": "https://nav.in.ua",
+      "gps-habitat-enabled": "true",
+      "gps-habitat-top-left": "52.5,22.0",
+      "gps-habitat-bottom-right": "44.2,40.4"
+    },
     "Identity": { "VolumeName": "tracknet.apphost-c17646313d-identity-db-data" },
     "Collectors": {
       "LegacyTimeZone": "UTC",

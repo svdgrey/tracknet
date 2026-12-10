@@ -11,6 +11,18 @@ public class LegacyStopReportTests
  private static readonly DateTime Day=new(2026,11,20);
  private static readonly ReportVehicle Vehicle=new(135,"Авто","00123","ГАЗ-3307","АВМ","АК №1",Dept:"2 зм.");
  private static PositionPoint P(int second,int speed,int distance=100)=>new(Day.AddSeconds(second),135,0,50.45m,30.52m,speed,0,0,distance);
+ [Fact] public void UnreliableNavigationSplitsTripsWithoutInventingStopsOrSpeed()
+ {
+  var points = new[]{P(0,20),P(60,0),P(120,0) with {Speed=null,Latitude=null,Longitude=null,Distance=0},P(600,20),P(660,0)};
+  var result = LegacyStopReport.Analyze(Vehicle,points);
+  Assert.Empty(result.Rows);
+  Assert.Equal(2,result.Total.Trips);
+  Assert.Equal(1,result.Total.InvalidPoints);
+  Assert.Equal(120,result.Total.FullTripSeconds);
+  Assert.Equal(20,result.Total.MaxSpeed);
+  Assert.Equal(2,LegacyTripAlgorithms.Trips(points).Length);
+  Assert.DoesNotContain(LegacyTripAlgorithms.Events(Vehicle,points,Day),row=>row.Kind=="stop"&&row.DurationSeconds>0);
+ }
  [Fact] public void MatchesExecutedOriginalJavaOnOneHundredTracks()
  {
   using var stream=typeof(LegacyStopReportTests).Assembly.GetManifestResourceStream("TrackNet.Api.Tests.Fixtures.legacy-stop-java.json")!;

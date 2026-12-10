@@ -1,0 +1,105 @@
+using System.Text.Json;
+using TrackNet.Collectors.VitexLegacy;
+using TrackNet.Gps;
+using Xunit;
+
+namespace TrackNet.Api.Tests;
+
+public sealed class GpsQualityTests
+{
+    internal const string ProductionFrame = "D700299C12181B0E5D043BE81C030A04052341407C40429A19EBD200500C42E07703000000FB280C8C728436";
+    internal static readonly DateTimeOffset Now = new(2026, 12, 10, 7, 28, 53, TimeSpan.Zero);
+    internal static GpsQualityOptions Ukraine() => new()
+    {
+        HabitatArea = new() { Enabled = true, TopLeft = "52.5,22.0", BottomRight = "44.2,40.4" }
+    };
+    private static GpsRecord Position => new(Now.AddMinutes(-1), 50.45m, 30.52m, 90, 12, 40, 120,
+        new("fixture", 0, 0, 0, [new(1, "01")]), new(8192, 3, 1, 0, 11, 22, 33));
+
+    [Fact]
+    public void ProductionPacketKeepsPeripheralInputsAndOriginalGpsButUsesServerTime()
+    {
+        var raw = LegacyPacket.Decode(Convert.FromHexString(ProductionFrame).AsSpan(3)).Position();
+        var saved = new GpsQualityPolicy(Ukraine()).Evaluate(raw, Now);
+        Assert.Equal(Now, saved.Time);
+        Assert.Equal(raw.LegacyInputs, saved.LegacyInputs);
+        Assert.Equal(raw.Telemetry, saved.Telemetry);
+        Assert.Null(saved.Speed); Assert.Equal(0, saved.Satellites); Assert.Equal(0, saved.DistanceMeters);
+        Assert.NotNull(saved.Quality); Assert.False(saved.Quality.CoordinatesValid);
+        Assert.Equal(new[] { "device-time", "outside-habitat" }, saved.Quality.Reasons);
+        Assert.Equal(2028, saved.Quality.DeviceTime.Year);
+        Assert.Equal(raw.Latitude, saved.Quality.Latitude); Assert.Equal(raw.Longitude, saved.Quality.Longitude);
+        Assert.Equal(210, saved.Quality.Speed);
+        PostgresGpsStore.Validate(saved);
+    }
+
+    [Theory]
+    [InlineData(52.5, 22.0, true)]
+    [InlineData(44.2, 40.4, true)]
+    [InlineData(50.45, 30.52, true)]
+    [InlineData(52.50001, 30, false)]
+    [InlineData(44.19999, 30, false)]
+    [InlineData(50, 21.99999, false)]
+    [InlineData(50, 40.40001, false)]
+    public void RectangleIncludesEdgesAndRejectsOutside(double lat, double lon, bool valid)
+    {
+        var raw = Position with { Latitude = (decimal)lat, Longitude = (decimal)lon };
+        var saved = new GpsQualityPolicy(Ukraine()).Evaluate(raw, Now);
+        Assert.Equal(valid, saved.Quality == null);
+        if (valid) Assert.Same(raw, saved);
+        else Assert.Equal(Now, saved.Time);
+    }
+
+    [Theory]
+    [InlineData("50,30", "51,31")]
+    [InlineData("51,31", "50,30")]
+    [InlineData("51,30", "51,31")]
+    [InlineData("91,30", "50,31")]
+    [InlineData("51,30,0", "50,31")]
+    [InlineData(null, null)]
+    public void EnabledRectangleRejectsMissingReversedAndMalformedCorners(string? top, string? bottom)
+    {
+        var options = new GpsQualityOptions { HabitatArea = new() { Enabled = true, TopLeft = top, BottomRight = bottom } };
+        Assert.Throws<InvalidOperationException>(() => new GpsQualityPolicy(options));
+    }
+
+    [Fact]
+    public void DisabledAreaDoesNotInventARegionAndSpeedLimitIsOptional()
+    {
+        var india = Position with { Latitude = 12.03m, Longitude = 77.05m, Speed = 210 };
+        Assert.Same(india, new GpsQualityPolicy().Evaluate(india, Now));
+        var options = new GpsQualityOptions { MaxSpeedKmh = 160 };
+        Assert.Contains("speed", new GpsQualityPolicy(options).Evaluate(india, Now).Quality!.Reasons);
+        Assert.Null(new GpsQualityPolicy(options).Evaluate(Position, Now).Quality);
+    }
+
+    [Fact]
+    public void InvalidCalendarAndDirectionAreDataQualityNotTransportErrors()
+    {
+        var body = Convert.FromHexString(ProductionFrame)[5..^2];
+        body[4 + 4] = 99; // Month in the GPS payload, after UID.
+        var raw = LegacyPacket.Decode(LegacyPacket.Frame(156, 0x12, body).AsSpan(3)).Position();
+        Assert.Equal(DateTimeOffset.MinValue, raw.Time);
+        var saved = new GpsQualityPolicy().Evaluate(raw with { Direction = 65535 }, Now);
+        Assert.Contains("device-time", saved.Quality!.Reasons);
+        Assert.Contains("direction", saved.Quality.Reasons);
+        Assert.NotNull(saved.Telemetry);
+    }
+
+    [Theory]
+    [InlineData(50.45, 30.52)] // Kyiv
+    [InlineData(50.33, 30.68)] // Bortnychi
+    [InlineData(50.51111, 30.79)] // Brovary
+    [InlineData(50.35051, 30.95263)] // Boryspil
+    public void KvkRectangleCoversRequestedPlaces(double latitude, double longitude)
+    {
+        var policy = new GpsQualityPolicy(new() { HabitatArea = new() { Enabled = true, TopLeft = "50.65,30.20", BottomRight = "50.20,31.10" } });
+        Assert.Null(policy.Evaluate(Position with { Latitude = (decimal)latitude, Longitude = (decimal)longitude }, Now).Quality);
+    }
+
+    [Fact]
+    public void ValidGpsJsonDoesNotChangeWithOptionalQualityField()
+    {
+        Assert.DoesNotContain("Quality", JsonSerializer.Serialize(Position));
+    }
+}

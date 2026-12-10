@@ -27,21 +27,20 @@ public sealed class LegacyDiagnosticsTests
     }
 
     [Fact]
-    public async Task InvalidGpsReportsDecodedFieldsWithoutStoringOrAcknowledging()
+    public async Task UnreliableNavigationReachesStoreAndDoesNotDisconnectTheSession()
     {
         var original = Convert.FromHexString((string)VitexLegacyTests.Vectors.Last()[0]);
         var payload = original.AsSpan(5, original.Length - 7).ToArray();
         BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(4 + 18), 65535);
         var gps = LegacyPacket.Frame(128, 0x12, payload);
-        using var stream = new DeviceStream([..VitexLegacyTests.ConfigurationFrame(), ..gps]);
+        using var stream = new DeviceStream([..VitexLegacyTests.ConfigurationFrame(), ..gps, ..original]);
         var store = new Store();
         var logger = new CaptureLogger();
-        await Assert.ThrowsAsync<InvalidDataException>(() => new LegacySession(store, new(), logger).Run(stream, default));
-        Assert.Empty(store.Records);
-        Assert.Empty(stream.Sent);
-        Assert.Contains(logger.Entries, e => e.Level == LogLevel.Warning
-            && e.Text.Contains("direction 65535") && e.Text.Contains("latitude 50.5")
-            && e.Text.Contains("server UTC") && e.Text.Contains("version 4"));
+        await Assert.ThrowsAsync<EndOfStreamException>(() => new LegacySession(store, new(), logger).Run(stream, default));
+        Assert.Equal(2, store.Records.Count);
+        Assert.Equal(65535, store.Records[0].Direction);
+        var ack = LegacyPacket.Frame(128, 0, new byte[5]);
+        Assert.Equal(ack.Concat(ack), stream.Sent);
     }
 
     [Theory]

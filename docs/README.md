@@ -63,6 +63,8 @@
 
 ## Приём и датчики
 
+- [Недостоверный GPS, сохранение датчиков и область в .env](gps-quality.md)
+
 - [External Vitex Device SDK and shared message contracts](device-sdk.md)
 - [Общий менеджер сообщений, PostgreSQL inbox/outbox и границы протоколов](device-messaging.md)
 - [Queclink GL200](gl200-collector.md)

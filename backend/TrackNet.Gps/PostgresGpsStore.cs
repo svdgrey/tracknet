@@ -1,6 +1,7 @@
 using System.Text.Json;
 using Npgsql;
 using TrackNet.Gps.Messaging;
+using TrackNet.Gps.Tracing;
 using Vitex.Messages;
 
 namespace TrackNet.Gps;
@@ -10,8 +11,13 @@ public sealed partial class PostgresGpsStore(
     TimeZoneInfo legacyZone,
     bool createPartitions = true,
     string? messagingProtocol = null,
-    DeviceRegistrationScope registrationScope = DeviceRegistrationScope.Vehicles) : IGpsStore
+    DeviceRegistrationScope registrationScope = DeviceRegistrationScope.Vehicles,
+    GpsQualityOptions? qualityOptions = null,
+    TimeProvider? timeProvider = null) : IGpsStore
 {
+    private readonly GpsQualityPolicy qualityPolicy = new(qualityOptions);
+    private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
+
     public async Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct)
     {
         if (registrationScope != DeviceRegistrationScope.Vehicles)
@@ -21,7 +27,9 @@ public sealed partial class PostgresGpsStore(
         {
             throw new InvalidDataException("Invalid batch size.");
         }
-        foreach (var record in records)
+        var receivedAt = clock.GetUtcNow();
+        var accepted = records.Select(record => qualityPolicy.Evaluate(record, receivedAt)).ToArray();
+        foreach (var record in accepted)
         {
             Validate(record);
         }
@@ -31,7 +39,7 @@ public sealed partial class PostgresGpsStore(
         if (createPartitions && device.VehicleId.HasValue)
         {
             await VerifyAssignment(connection, null, device, ct);
-            await PrepareMonthTables(connection, records, ct);
+            await PrepareMonthTables(connection, accepted, ct);
         }
 
         await using var transaction = await connection.BeginTransactionAsync(ct);
@@ -44,8 +52,16 @@ public sealed partial class PostgresGpsStore(
             return;
         }
 
-        foreach (var record in records.OrderBy(record => record.Time))
+        var savedQuality = new List<object>();
+        var nextServerTime = receivedAt;
+        foreach (var index in Enumerable.Range(0, records.Length).OrderBy(i => accepted[i].Time))
         {
+            var record = accepted[index];
+            if (record.Quality != null)
+            {
+                record = record with { Time = await AvailableServerTime(connection, transaction, device.VehicleId.Value, nextServerTime, ct) };
+                nextServerTime = record.Time.AddTicks(10);
+            }
             await SavePosition(connection, transaction, device.VehicleId.Value, record, ct);
             if (messagingProtocol != null)
             {
@@ -53,9 +69,12 @@ public sealed partial class PostgresGpsStore(
                 await PostgresDeviceMessageStore.InsertIncoming(connection, transaction, packet,
                     MessageProtocol.Serialize(packet, incoming: true), ct);
             }
+            if (record.Quality != null) savedQuality.Add(new { time = record.Time, quality = record.Quality });
         }
         await UpdateModuleTimestamp(connection, transaction, device.ModuleId, ct);
         await transaction.CommitAsync(ct);
+        foreach (var quality in savedQuality)
+            DeviceTraceContext.Message("Телеметрію збережено: GPS недостовірний, використано час сервера", quality);
     }
 
     private static async Task VerifyAssignment(
@@ -88,11 +107,12 @@ public sealed partial class PostgresGpsStore(
         NpgsqlConnection connection, NpgsqlTransaction transaction,
         int vehicleId, GpsRecord record, CancellationToken ct)
     {
-        var time = ToPositionTime(record.Time);
+        var time = ToPositionTime(record.Time, preserveSubsecond: record.Quality != null);
         // Check IO even for repeated GPS points. Any conflict rolls back the whole packet.
-        if (record.Telemetry is { } telemetry)
+        if (record.Telemetry != null || record.Quality != null)
         {
-            await SaveTelemetry(connection, transaction, vehicleId, time, telemetry, ct);
+            var telemetry = record.Telemetry ?? new GpsTelemetry(messagingProtocol ?? "gps", 0, 0, 0, []);
+            await SaveTelemetry(connection, transaction, vehicleId, time, telemetry, record.Quality, ct);
         }
         if (await IsDuplicatePosition(connection, transaction, vehicleId, time, record, ct))
         {
@@ -105,11 +125,29 @@ public sealed partial class PostgresGpsStore(
         await UpdateLatestPosition(connection, transaction, vehicleId, time, record, ct);
     }
 
-    private DateTime ToPositionTime(DateTimeOffset timestamp)
+    private DateTime ToPositionTime(DateTimeOffset timestamp, bool preserveSubsecond = false)
     {
         var localTime = TimeZoneInfo.ConvertTime(timestamp, legacyZone).DateTime;
-        var wholeSeconds = localTime.Ticks - localTime.Ticks % TimeSpan.TicksPerSecond;
-        return new DateTime(wholeSeconds, DateTimeKind.Unspecified);
+        var precision = preserveSubsecond ? 10 : TimeSpan.TicksPerSecond; // PostgreSQL microseconds.
+        return new DateTime(localTime.Ticks - localTime.Ticks % precision, DateTimeKind.Unspecified);
+    }
+
+    private async Task<DateTimeOffset> AvailableServerTime(NpgsqlConnection connection, NpgsqlTransaction transaction,
+        int vehicleId, DateTimeOffset receivedAt, CancellationToken ct)
+    {
+        // Several peripheral events in one batch may have the same broken GPS time.
+        // Keep every event; do not collapse them into one legacy whole-second row.
+        var result = receivedAt.AddTicks(-(receivedAt.Ticks % 10));
+        // Leave whole-second timestamps available for valid legacy GPS packets.
+        if (result.Ticks % TimeSpan.TicksPerSecond == 0) result = result.AddTicks(10);
+        while (true)
+        {
+            await using var command = Command(connection, transaction,
+                "SELECT EXISTS(SELECT 1 FROM public.position WHERE mobile_id=@vehicle AND time=@time)",
+                ("vehicle", vehicleId), ("time", ToPositionTime(result, preserveSubsecond: true)));
+            if (await command.ExecuteScalarAsync(ct) is false) return result;
+            result = result.AddTicks(10);
+        }
     }
 
     private static async Task<bool> IsDuplicatePosition(
@@ -263,17 +301,19 @@ public sealed partial class PostgresGpsStore(
 
     private static async Task SaveTelemetry(
         NpgsqlConnection connection, NpgsqlTransaction transaction,
-        int vehicleId, DateTime time, GpsTelemetry telemetry, CancellationToken ct)
+        int vehicleId, DateTime time, GpsTelemetry telemetry, GpsQuality? quality, CancellationToken ct)
     {
         // Canonical order/casing makes repeats independent of IO grouping on the wire.
-        var payload = JsonSerializer.Serialize(new
+        var content = new Dictionary<string, object?>
         {
-            telemetry.EventId,
-            telemetry.Priority,
-            telemetry.Altitude,
-            Values = telemetry.Values.OrderBy(value => value.Id)
+            ["EventId"] = telemetry.EventId,
+            ["Priority"] = telemetry.Priority,
+            ["Altitude"] = telemetry.Altitude,
+            ["Values"] = telemetry.Values.OrderBy(value => value.Id)
                 .Select(value => new { value.Id, Hex = value.Hex.ToUpperInvariant() })
-        });
+        };
+        if (quality != null) content["GpsQuality"] = quality;
+        var payload = JsonSerializer.Serialize(content);
         await using var insert = Command(connection, transaction, """
             INSERT INTO public.tracknet_gps_io (mobile_id, time, source, payload)
             VALUES (@vehicle, @time, @source, CAST(@payload AS jsonb))

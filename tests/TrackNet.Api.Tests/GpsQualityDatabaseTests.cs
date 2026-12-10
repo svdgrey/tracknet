@@ -1,0 +1,130 @@
+using System.Buffers.Binary;
+using Npgsql;
+using TrackNet.Collectors.VitexLegacy;
+using TrackNet.Gps;
+using TrackNet.Gps.Messaging;
+using TrackNet.Data;
+using TrackNet.Api.Monitoring;
+using Xunit;
+
+namespace TrackNet.Api.Tests;
+
+[Collection("Database")]
+public sealed class GpsQualityDatabaseTests
+{
+    private sealed class Clock : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => GpsQualityTests.Now;
+    }
+
+    [ManagementDatabaseFact]
+    public Task SpoofedLegacyPacketsAreCommittedBeforeAckAndKeepSeparatePeripheralEvents() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            await new PostgresDeviceMessageStore(source).Initialize(default);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, messagingProtocol: "vitex-legacy",
+                qualityOptions: GpsQualityTests.Ukraine(), timeProvider: new Clock());
+            var session = new LegacySession(store, new());
+            var payload = Convert.FromHexString(GpsQualityTests.ProductionFrame)[5..^2];
+            BinaryPrimitives.WriteUInt32BigEndian(payload, 123);
+            var originalInput = payload[4 + 26];
+
+            await OtherCollectorRegistrationTests.Exchange(session.Run, async (stream, ct) =>
+            {
+                await stream.WriteAsync(VitexLegacyTests.ConfigurationFrame(), ct);
+                for (byte i = 0; i < 3; i++)
+                {
+                    // A -> B -> A with a frozen GPS clock are three distinct events.
+                    payload[4 + 26] = i == 1 ? (byte)(originalInput ^ 1) : originalInput;
+                    await stream.WriteAsync(LegacyPacket.Frame((byte)(150 + i), 0x12, payload), ct);
+                    var ack = new byte[12];
+                    await stream.ReadExactlyAsync(ack, ct);
+                    Assert.Equal(LegacyPacket.Frame((byte)(150 + i), 0, new byte[5]), ack);
+                    Assert.Equal((long)i + 1, await Scalar(source, "SELECT count(*) FROM position"));
+                    Assert.Equal((long)i + 1, await Scalar(source, "SELECT count(*) FROM tracknet_device_inbox"));
+                }
+                // The same socket must still accept a normal GPS packet.
+                var good = Convert.FromHexString((string)VitexLegacyTests.Vectors.Last()[0]);
+                await stream.WriteAsync(good, ct);
+                var lastAck = new byte[12];
+                await stream.ReadExactlyAsync(lastAck, ct);
+                Assert.Equal(LegacyPacket.Frame(128, 0, new byte[5]), lastAck);
+            });
+
+            Assert.Equal(4L, await Scalar(source, "SELECT count(*) FROM position"));
+            Assert.Equal(3L, await Scalar(source, "SELECT count(*) FROM position WHERE latitude IS NULL AND longitude IS NULL AND speed IS NULL AND distance=0"));
+            Assert.Equal(3L, await Scalar(source, "SELECT count(DISTINCT time) FROM position WHERE latitude IS NULL"));
+            Assert.Equal(2L, await Scalar(source, "SELECT count(DISTINCT digital_is) FROM position WHERE latitude IS NULL"));
+            Assert.Equal(3L, await Scalar(source, """
+                SELECT count(*) FROM tracknet_gps_io WHERE payload->'GpsQuality'->>'CoordinatesValid'='false'
+                  AND (payload->'GpsQuality'->>'Speed')::int=210
+                  AND payload->'GpsQuality'->'Reasons' ? 'outside-habitat'
+                  AND payload->'GpsQuality'->'Reasons' ? 'device-time'
+                  AND payload->'GpsQuality'->>'DeviceTime' LIKE '2028-%'
+                """));
+            Assert.Equal(GpsQualityTests.Now.UtcDateTime.AddTicks(30).Ticks,
+                ((DateTime)(await Scalar(source, "SELECT max(time) FROM position"))!).Ticks);
+            Assert.Equal(DBNull.Value, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
+            Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM pg_class WHERE relname LIKE 'position_y2028%'"));
+
+            // Readers still return a gap for navigation and retain analog telemetry.
+            var reader = new PositionReader(source);
+            var day = DateTime.SpecifyKind(GpsQualityTests.Now.Date, DateTimeKind.Unspecified);
+            var history = await reader.ReadHistoryAsync(34, day, day.AddDays(1));
+            Assert.Equal(3, history.Points.Count);
+            Assert.Equal(3, HistoryReader.Analyze(history.Points).InvalidPointCount);
+            Assert.Empty(HistoryReader.Analyze(history.Points).Tracks);
+            var last = await reader.ReadLastAsync(34, day.AddDays(1));
+            Assert.NotNull(last.Point); Assert.Null(last.Point.Latitude); Assert.NotNull(last.Point.Battery);
+
+            // First real fix after the gap cannot import a spoofed odometer jump.
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var valid = new GpsRecord(GpsQualityTests.Now.AddMinutes(1), 50.45m, 30.52m, 90, 12, 40, 90000);
+            await store.Save(device, [valid], default);
+            await store.Save(device, [valid], default); // Exact retransmission still succeeds.
+            var withFix = await reader.ReadHistoryAsync(34, day, day.AddDays(1));
+            Assert.Equal(4, withFix.Points.Count);
+            Assert.Equal(0, withFix.Points[^1].Distance);
+        });
+
+    [ManagementDatabaseFact]
+    public Task InvalidGpsAndIoRollBackTogetherOnStorageFailure() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, qualityOptions: GpsQualityTests.Ukraine(), timeProvider: new Clock());
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var raw = LegacyPacket.Decode(Convert.FromHexString(GpsQualityTests.ProductionFrame).AsSpan(3)).Position();
+            // This constraint simulates a failure after IO was written, before commit.
+            await using var alter = source.CreateCommand("ALTER TABLE position ADD CONSTRAINT test_fail CHECK (mobile_id <> 34)");
+            await alter.ExecuteNonQueryAsync();
+            await Assert.ThrowsAsync<PostgresException>(() => store.Save(device, [raw], default));
+            Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM position"));
+            Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM tracknet_gps_io"));
+        });
+
+    private static async Task Setup(NpgsqlDataSource source)
+    {
+        await using var command = source.CreateCommand("""
+            ALTER TABLE module ADD COLUMN update_time timestamp;
+            ALTER TABLE vehicle ADD COLUMN latest_pos_time timestamp,
+                ADD COLUMN latitude numeric, ADD COLUMN longitude numeric,
+                ADD COLUMN speed int, ADD COLUMN direction int;
+            INSERT INTO module(id,serial_no,state) VALUES(12,'123',false);
+            INSERT INTO vehicle(id,module_id) VALUES(34,12);
+            CREATE TABLE position(time timestamp, mobile_id int, state int, latitude numeric, longitude numeric,
+                speed int, direction int, sattelits int, distance int, digital_im int, digital_is int,
+                digital_os int, analog_is1 int, analog_is2 int, analog_is3 int);
+            CREATE TABLE tracknet_gps_io(mobile_id int, time timestamp, source text, payload jsonb,
+                PRIMARY KEY(mobile_id,time,source));
+            """);
+        await command.ExecuteNonQueryAsync();
+    }
+
+    private static async Task<object?> Scalar(NpgsqlDataSource source, string sql)
+    {
+        await using var command = source.CreateCommand(sql);
+        return await command.ExecuteScalarAsync();
+    }
+}

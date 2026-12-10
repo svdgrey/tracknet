@@ -24,7 +24,8 @@ $profileA = @{ Name=$nameA; Settings=@{
     Geocoding=@{UseContainer=$false;BaseUrl='http://geocoder-a:8080'}
 } }
 $profileB = @{ Name=$nameB; Settings=@{
-    Parameters=@{'public-origin'='https://b.example.invalid';'auth-authority'='https://login.example.invalid/realms/other'}
+    Parameters=@{'public-origin'='https://b.example.invalid';'auth-authority'='https://login.example.invalid/realms/other';
+        'gps-habitat-enabled'='true';'gps-habitat-top-left'='50.65,30.20';'gps-habitat-bottom-right'='50.20,31.10'}
     Frontend=@{Port=14401}; Database=@{UseContainer=$false}; Identity=@{UseContainer=$false}
     Collectors=@{LegacyTimeZone='Europe/Kyiv'; CreatePartitions=$false; VitexLegacy=@{Enabled=$true;Port=16085}}
     Routing=@{UseContainer=$false;BaseUrl='http://routing-b:5000'}
@@ -57,6 +58,10 @@ try {
     Assert ($b.services.'vitex-legacy'.ports[0].published -eq '16085') 'Wrong B collector port.'
     Assert ($a.services.'vitex-proto2'.environment.Gps__CreatePartitions -ieq 'true') 'Partition creation should default to true.'
     Assert ($b.services.'vitex-legacy'.environment.Gps__CreatePartitions -ieq 'false') 'Explicit partition creation opt-out was ignored.'
+    Assert ($a.services.'vitex-proto2'.environment.Gps__Quality__HabitatArea__Enabled -ieq 'false') 'A inherited another installation habitat.'
+    Assert ($b.services.'vitex-legacy'.environment.Gps__Quality__HabitatArea__Enabled -ieq 'true') 'B habitat was not enabled.'
+    Assert ($b.services.'vitex-legacy'.environment.Gps__Quality__HabitatArea__TopLeft -ceq '50.65,30.20') 'Top-left corner was not passed from .env.'
+    Assert ($b.services.'vitex-legacy'.environment.Gps__Quality__HabitatArea__BottomRight -ceq '50.20,31.10') 'Bottom-right corner was not passed from .env.'
     Assert (!$b.services.postgres -and !$b.services.identity -and !$b.services.osrm) 'External services unexpectedly added containers.'
     # Compose config escapes literal dollars for round-tripping its rendered model.
     Assert ($b.services.api.environment.ConnectionStrings__tracknet.Replace('$$','$') -ceq $connection) 'External database connection string changed.'

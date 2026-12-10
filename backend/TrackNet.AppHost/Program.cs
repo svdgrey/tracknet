@@ -200,6 +200,7 @@ var gl200 = gl200Enabled ? builder.AddDotnetProject("gl200", "../TrackNet.Collec
     .WithEndpoint(port: gl200Port, targetPort: gl200Port, name: "tcp", scheme: "tcp", isProxied: false)
     .WithHttpHealthCheck("/health") : null;
 
+GpsQualityConfiguration.Apply(builder, vitex, teltonika, legacy, gl200);
 var automate = AutomateCollector.Add(builder, publishing);
 
 // Runtime status is private to collectors; the API only reads authenticated snapshots.

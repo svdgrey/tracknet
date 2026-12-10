@@ -61,9 +61,9 @@ public sealed record Gl200Packet(string Imei, string Protocol, string Count, boo
             // No-fix reports may omit GPS fields. They still require an explicit GPS timestamp.
             decimal Read(int offset, decimal min, decimal max) => hdop == 0 && f[p + offset].Length == 0 ? 0 : Number(f[p + offset], min, max);
             var speed = (int)decimal.Floor(Read(1, 0, 999.9m));
-            var direction = hdop == 0 && f[p + 2].Length == 0 ? 0 : Integer(f[p + 2], 0, 359);
+            var direction = hdop == 0 && f[p + 2].Length == 0 ? 0 : Integer(f[p + 2], 0, 65535);
             var altitude = (int)Read(3, -99999.9m, 99999.9m);
-            var lon = Read(4, -180, 180); var lat = Read(5, -90, 90);
+            var lon = Read(4, decimal.MinValue, decimal.MaxValue); var lat = Read(5, decimal.MinValue, decimal.MaxValue);
             var time = Time(f[p + 6]);
             for (var cell = 7; cell <= 10; cell++) if (f[p + cell].Length != 0 && !Hex(f[p + cell], 4)) throw Invalid();
             if (f[p + 11] != "00") throw Invalid();
@@ -77,7 +77,7 @@ public sealed record Gl200Packet(string Imei, string Protocol, string Count, boo
             var telemetry = new GpsTelemetry("gl200", eventId, eventId == 4 ? 2 : 0, altitude, [new(0, Convert.ToHexString(Encoding.ASCII.GetBytes(raw)))]);
             var record = new GpsRecord(time, lat, lon, direction, satellites, hdop == 0 ? null : speed,
                 Telemetry: telemetry, LegacyInputs: new(state, inputs, inputs, 0, battery, 0, 0));
-            PostgresGpsStore.Validate(record); records.Add(record);
+            records.Add(record);
         }
         return new(f[2], f[1], f[^1], false, details, false, records.ToArray());
     }

@@ -122,7 +122,7 @@ public sealed class DeviceTraceTests
     }
 
     [Fact]
-    public void RejectedLegacyPositionPreservesFieldsAndValidationError()
+    public void UnreliableLegacyPositionRemainsDecodedForQualityAssessmentAtStorage()
     {
         var payload = new byte[37]; BinaryPrimitives.WriteUInt32BigEndian(payload, 404426333);
         var gps = payload.AsSpan(4); gps[0] = 4;
@@ -130,11 +130,11 @@ public sealed class DeviceTraceTests
         BinaryPrimitives.WriteSingleBigEndian(gps[9..], 12.03f); BinaryPrimitives.WriteSingleBigEndian(gps[13..], 77.05f);
         gps[17] = 210; gps[20] = 12;
         var wire = LegacyPacket.Frame(175, 0x12, payload);
-        Assert.Throws<InvalidDataException>(() => LegacyPacket.Decode(wire.AsSpan(3)));
+        Assert.Equal(2099, LegacyPacket.Decode(wire.AsSpan(3)).Position().Time.Year);
         var json = JsonSerializer.SerializeToElement(LegacyTrace.Inspect(wire, true).Fields, DeviceTraceHub.Json);
-        Assert.Contains("Invalid legacy GPS", json.GetProperty("decodeError").GetString());
+        Assert.Equal(JsonValueKind.Null, json.GetProperty("decodeError").ValueKind);
         Assert.Equal(210, json.GetProperty("decoded").GetProperty("speed").GetInt32());
-        Assert.False(json.GetProperty("decoded").GetProperty("validated").GetBoolean());
+        Assert.Contains("2099", json.GetProperty("decoded").GetProperty("time").GetString());
     }
 
     [Fact]

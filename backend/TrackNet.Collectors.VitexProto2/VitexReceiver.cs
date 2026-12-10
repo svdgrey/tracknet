@@ -88,7 +88,6 @@ public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connect
         {
             var point = Blocks.ReadNavigation(gps[0]);
             record = new(Blocks.ReadTime(times[0]), (decimal)point.Latitude, (decimal)point.Longitude, point.Angle, point.Satellites, point.Speed, distances.Length == 0 ? null : distances[0].UInt16());
-            PostgresGpsStore.Validate(record);
         }
         catch (Exception ex) when (ex is ArgumentException or ProtocolException or InvalidDataException or OverflowException)
         { return [..errors, new(0x25, OperationError.Failed)]; }

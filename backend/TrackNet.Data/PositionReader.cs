@@ -63,12 +63,16 @@ public sealed class PositionReader(NpgsqlDataSource source)
         while (await reader.ReadAsync(cancellationToken))
         {
             if (points.Count == limit) return new(points, true);
+            var distance = reader.GetInt32(8);
+            // The incoming interval after unknown navigation cannot contribute
+            // mileage. Keep the raw stored interval intact for repeat detection.
+            if (points.Count > 0 && (points[^1].Latitude == null || points[^1].Longitude == null)) distance = 0;
             points.Add(new(reader.GetDateTime(0), reader.GetInt32(1), reader.GetInt32(2),
                 reader.IsDBNull(3) ? null : reader.GetDecimal(3),
                 reader.IsDBNull(4) ? null : reader.GetDecimal(4),
                 reader.IsDBNull(5) ? null : reader.GetInt32(5),
                 reader.IsDBNull(6) ? null : reader.GetInt32(6),
-                reader.IsDBNull(7) ? null : reader.GetInt32(7), reader.GetInt32(8)));
+                reader.IsDBNull(7) ? null : reader.GetInt32(7), distance));
         }
         return new(points, false);
     }

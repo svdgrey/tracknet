@@ -115,24 +115,18 @@ public sealed record LegacyPacket(byte Number, byte Type, uint Uid, byte[] Paylo
         var state=BinaryPrimitives.ReadUInt16BigEndian(p[1..]);
         DateTimeOffset time;
         try { time=new(2000+p[3],p[4],p[5],p[6],p[7],p[8],TimeSpan.Zero); }
-        catch(ArgumentOutOfRangeException ex) { throw new InvalidDataException("Invalid GPS time.",ex); }
+        // An unusable GPS calendar must not discard peripheral inputs. The raw six
+        // bytes remain in telemetry; the writer replaces this sentinel with server time.
+        catch(ArgumentOutOfRangeException) { time = DateTimeOffset.MinValue; }
         var lat=p[0]==2?Degrees(p[9..]):Float(p[9..]);
         var lon=p[0]==2?Degrees(p[13..]):Float(p[13..]);
         var speed=p[17];var direction=BinaryPrimitives.ReadUInt16BigEndian(p[18..]);var satellites=p[20];
         var distance=p[0]==4?Float(p[21..]):BinaryPrimitives.ReadUInt16BigEndian(p[22..]);
-        if(distance<0 || distance>int.MaxValue) throw new InvalidDataException("Invalid distance.");
+        var distanceMeters = distance < 0 || distance > int.MaxValue ? -1 : (int)distance;
         var io=p[0]==4?25:24;
         var inputs=new GpsLegacyInputs(state,p[io],p[io+1],p[io+2],p[io+3],p[io+4],p[io+5]);
         var telemetry=new GpsTelemetry("vitex-legacy",state,0,0,[new(0,Convert.ToHexString(p))]);
-        var record=new GpsRecord(time,lat,lon,direction,satellites,speed,(int)distance,telemetry,inputs);
-        try { PostgresGpsStore.Validate(record); }
-        catch (InvalidDataException ex)
-        {
-            // Safe decoded fields only: no raw packet, configuration or credentials.
-            throw new InvalidDataException(FormattableString.Invariant(
-                $"Invalid legacy GPS record: version {p[0]}, UTC {time:O}, server UTC {DateTimeOffset.UtcNow:O}, latitude {lat}, longitude {lon}, direction {direction}, satellites {satellites}, speed {speed}, distance {distance}."), ex);
-        }
-        return record;
+        return new GpsRecord(time,lat,lon,direction,satellites,speed,distanceMeters,telemetry,inputs);
     }
     private static decimal Float(ReadOnlySpan<byte> p)
     {
