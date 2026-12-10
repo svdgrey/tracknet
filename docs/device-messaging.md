@@ -36,7 +36,7 @@ MQTT-адаптер SDK умеет переводить VITEX MQTT 3.1 в общ
 
 ## PostgreSQL
 
-`AddCollectorMessaging` регистрирует миграцию, завершающуюся **до запуска TCP listener**. SQL встроен из `backend/TrackNet.Gps/Messaging/Schema.sql`; создаются только новые таблицы/индексы, старые таблицы не переписываются. Проверено на PostgreSQL 17; SQL очереди использует `SKIP LOCKED` и `hashtextextended`, поэтому не рассчитан на PostgreSQL 9.4.
+`AddCollectorMessaging` подключает [общие миграции](database-migrations.md), завершающиеся **до запуска TCP listener**. SQL очереди встроен из `scripts/sql/005-device-messaging.sql` в TrackNet.Data; отдельного DDL в store больше нет. Проверено на PostgreSQL 17; очередь использует `SKIP LOCKED` и `hashtextextended`, поэтому не рассчитана на PostgreSQL 9.4.
 
 - `tracknet_device_outbox`: JSONB запроса, UUID команды, получатель, срок ожидания подключения, состояние, число попыток, token/срок блокировки обработчика, код ошибки.
 - `tracknet_device_inbox`: JSONB входящего события/ответа, UUID, время получения, lease, время обработки.

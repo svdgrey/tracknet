@@ -89,7 +89,9 @@ Database preparation (before starting API or collectors):
   docker compose --env-file ENV_FILE up -d postgres
 
 PostgreSQL 17 initializes ./data next to docker-compose.yaml. Restore the legacy
-database and apply the required TrackNet schema updates separately. A dump file
+database first. API and collectors apply versioned TrackNet schema migrations
+automatically before accepting requests/devices; inspect tracknet_schema_migration
+and startup logs to verify the update. A dump file
 is not a PostgreSQL data directory. This bundle does not contain database data.
 
 Configure an HTTPS reverse proxy for the public origin, forwarding all paths

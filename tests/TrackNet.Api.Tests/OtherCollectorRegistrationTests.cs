@@ -12,6 +12,13 @@ namespace TrackNet.Api.Tests;
 [Collection("Database")]
 public sealed class OtherCollectorRegistrationTests
 {
+    internal static string ConnectionString(NpgsqlDataSource source) => new NpgsqlConnectionStringBuilder(
+        Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION"))
+    {
+        Database = new NpgsqlConnectionStringBuilder(source.ConnectionString).Database,
+        Pooling = false
+    }.ConnectionString;
+
     internal static async Task Database(Func<NpgsqlDataSource, Task> test)
     {
         var settings = new NpgsqlConnectionStringBuilder(Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION")) { Pooling = false };

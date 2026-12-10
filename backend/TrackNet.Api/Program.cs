@@ -4,6 +4,7 @@ using TrackNet.Api;
 using TrackNet.ServiceDefaults;
 using Microsoft.EntityFrameworkCore;
 using TrackNet.Data;
+using TrackNet.Data.Migrations;
 using TrackNet.Api.Authentication;
 using TrackNet.Api.Users;
 using TrackNet.Api.Vehicles;
@@ -16,6 +17,7 @@ using TrackNet.Api.Reports;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.AddServiceDefaults();
+builder.Services.AddTrackNetMigrations(services => services.GetRequiredService<LegacyDatabase>().Source);
 builder.Services.AddProblemDetails();
 builder.AddTrackNetAuthentication();
 builder.Services.AddVehicleReading();

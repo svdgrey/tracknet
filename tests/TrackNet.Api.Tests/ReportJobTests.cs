@@ -59,12 +59,8 @@ public sealed class ReportJobTests
  }
  private sealed class MutableDirectory:IUserDirectory {public CurrentUser? User;public Task<CurrentUser?> FindEnabledAsync(int id,CancellationToken ct)=>Task.FromResult(User);}
  [ManagementDatabaseFact]
- public async Task PersistentQueueRecoversCheckpointsFencesWorkersCancelsAndKeepsFiles(){
-  var connection=Environment.GetEnvironmentVariable("TRACKNET_TEST_CONNECTION")!;var schema="reports_test_"+Guid.NewGuid().ToString("N");
-  await using var admin=NpgsqlDataSource.Create(connection);
-  await using(var cmd=admin.CreateCommand($"CREATE SCHEMA {schema}"))await cmd.ExecuteNonQueryAsync();
-  try{
-   var testConnection=new NpgsqlConnectionStringBuilder(connection){SearchPath=schema}.ConnectionString;
+ public Task PersistentQueueRecoversCheckpointsFencesWorkersCancelsAndKeepsFiles() => OtherCollectorRegistrationTests.Database(async source => {
+   var testConnection=OtherCollectorRegistrationTests.ConnectionString(source);
    var config=new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string,string?>{{"ConnectionStrings:tracknet",testConnection}}).Build();
    await using var database=new LegacyDatabase(config);var store=new ReportJobStore(database);var request=new ReportRequest("combined",[1,2],"2026-11-01","2026-11-01",[]);
    var id=Guid.NewGuid();await store.Create(id,100,request,"fingerprint",default);await store.Create(id,100,request,"fingerprint",default);Assert.Single(await store.List(100,0,default));
@@ -107,8 +103,7 @@ public sealed class ReportJobTests
    Assert.Null(await store.Claim(Guid.NewGuid(),default));
    var claims=Enumerable.Range(0,4).Select(_=>Guid.NewGuid()).ToArray();foreach(var job in claims)await store.Create(job,100,request,"fingerprint",default);
    var workers=await Task.WhenAll(Enumerable.Range(0,4).Select(_=>store.Claim(Guid.NewGuid(),default)));Assert.Equal(4,workers.Select(j=>j!.Id).Distinct().Count());
-  }finally{await using var drop=admin.CreateCommand($"DROP SCHEMA {schema} CASCADE");await drop.ExecuteNonQueryAsync();}
- }
+ });
  private sealed class PausingEngine:IReportJobEngine {
   public bool Pause=true;public readonly List<int> Calculated=[];public readonly TaskCompletionSource SecondStarted=new(TaskCreationOptions.RunContinuationsAsynchronously);
   public Task Verify(ReportJob job,CancellationToken ct)=>Task.CompletedTask;

@@ -4,4 +4,14 @@
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" PrivateAssets="all" />
   </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <EmbeddedResource Include="../../scripts/sql/add-module-device-details.sql" LogicalName="TrackNet.Data.Migrations.module-device-details.sql" />
+    <EmbeddedResource Include="../../scripts/sql/add-module-accept-data.sql" LogicalName="TrackNet.Data.Migrations.module-accept-data.sql" />
+    <EmbeddedResource Include="../../scripts/sql/001-gps-io.sql" LogicalName="TrackNet.Data.Migrations.gps-io.sql" />
+    <EmbeddedResource Include="../../scripts/sql/002-fuel-calibration.sql" LogicalName="TrackNet.Data.Migrations.fuel-calibration.sql" />
+    <EmbeddedResource Include="../../scripts/sql/003-report-jobs.sql" LogicalName="TrackNet.Data.Migrations.report-jobs.sql" />
+    <EmbeddedResource Include="../../scripts/sql/004-server-sessions.sql" LogicalName="TrackNet.Data.Migrations.server-sessions.sql" />
+    <EmbeddedResource Include="../../scripts/sql/005-device-messaging.sql" LogicalName="TrackNet.Data.Migrations.device-messaging.sql" />
+  </ItemGroup>
 </Project>

@@ -187,7 +187,11 @@ public sealed class AuthenticationTests
     {
         var directory = new Directory();
         directory.User = directory.User! with { Rights = JsonSerializer.Deserialize<JsonElement>("{\"map\":{\"view\":true},\"vehicles\":{\"view\":true,\"edit\":true},\"users\":{}}") };
-        await using var factory = Create(directory).WithWebHostBuilder(b => b.ConfigureAppConfiguration((_, c) => c.AddInMemoryCollection(new Dictionary<string,string?> { ["ConnectionStrings:tracknet"] = "Host=127.0.0.1;Port=1;Database=unused;Username=test" })));
+        // Supply the endpoint's DbContext without configuring a live database:
+        // startup migrations must not be bypassed for real configured connections.
+        await using var factory = Create(directory).WithWebHostBuilder(b => b.ConfigureServices(services =>
+            services.AddScoped(_ => new TrackNetDbContext(new DbContextOptionsBuilder<TrackNetDbContext>()
+                .UseNpgsql("Host=127.0.0.1;Port=1;Database=unused;Username=test").Options))));
         using var client = Client(factory);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PutAsJsonAsync("/api/vehicles/1/fuel-calibration", new { version="none", curves=Array.Empty<object>() })).StatusCode);
     }

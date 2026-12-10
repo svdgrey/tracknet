@@ -1,24 +1,14 @@
 using Npgsql;
 using NpgsqlTypes;
 using Vitex.Messages;
+using TrackNet.Data.Migrations;
 
 namespace TrackNet.Gps.Messaging;
 
 /// <summary>Durable queues. PostgreSQL's clock and lease tokens fence concurrent collectors.</summary>
 public sealed class PostgresDeviceMessageStore(NpgsqlDataSource source) : IDeviceMessageStore
 {
-    public async Task Initialize(CancellationToken ct)
-    {
-        await using var connection = await source.OpenConnectionAsync(ct);
-        await using var transaction = await connection.BeginTransactionAsync(ct);
-        await using (var guard = new NpgsqlCommand("SELECT pg_advisory_xact_lock(827463921)", connection, transaction))
-            await guard.ExecuteNonQueryAsync(ct);
-        using var stream = typeof(PostgresDeviceMessageStore).Assembly.GetManifestResourceStream("TrackNet.Gps.Messaging.Schema.sql")!;
-        using var reader = new StreamReader(stream);
-        await using var command = new NpgsqlCommand(await reader.ReadToEndAsync(ct), connection, transaction);
-        await command.ExecuteNonQueryAsync(ct);
-        await transaction.CommitAsync(ct);
-    }
+    public Task Initialize(CancellationToken ct) => new DatabaseMigrator(source).ApplyAsync(ct);
 
     public async Task Enqueue(DevicePacket packet, DateTimeOffset expiresAt, CancellationToken ct)
     {

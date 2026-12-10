@@ -193,7 +193,9 @@ public sealed class ServerSessionTests(ITestOutputHelper output)
             await using var source = NpgsqlDataSource.Create(admin);
             await using var command = source.CreateCommand($"CREATE DATABASE {name}");
             await command.ExecuteNonQueryAsync();
-            return new TestDatabase(new NpgsqlConnectionStringBuilder(admin) { Database = name }.ConnectionString, admin, name);
+            var database = new TestDatabase(new NpgsqlConnectionStringBuilder(admin) { Database = name }.ConnectionString, admin, name);
+            await database.Execute("CREATE TABLE public.module(id integer PRIMARY KEY)");
+            return database;
         }
         public async Task<object?> Scalar(string sql)
         {

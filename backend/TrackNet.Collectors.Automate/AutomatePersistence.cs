@@ -2,25 +2,14 @@ using Npgsql;
 using TrackNet.Gps;
 using TrackNet.Gps.Messaging;
 using Vitex.Messages;
+using TrackNet.Data.Migrations;
 
 namespace TrackNet.Collectors.Automate;
 
 /// <summary>Stores controller messages only; never creates or writes GPS positions.</summary>
 public sealed class AutomatePersistence(NpgsqlDataSource source)
 {
-    public async Task Initialize(CancellationToken ct)
-    {
-        await using var connection = await source.OpenConnectionAsync(ct);
-        await using var transaction = await connection.BeginTransactionAsync(ct);
-        await using var command = new NpgsqlCommand("""
-            SELECT pg_advisory_xact_lock(174829, 1);
-            ALTER TABLE public.module ADD COLUMN IF NOT EXISTS manufacturer varchar(200);
-            ALTER TABLE public.module ADD COLUMN IF NOT EXISTS device_name varchar(200);
-            ALTER TABLE public.module ADD COLUMN IF NOT EXISTS accept_data boolean NOT NULL DEFAULT true;
-            """, connection, transaction);
-        await command.ExecuteNonQueryAsync(ct);
-        await transaction.CommitAsync(ct);
-    }
+    public Task Initialize(CancellationToken ct) => new DatabaseMigrator(source).ApplyAsync(ct);
 
     public async Task Receive(GpsDevice device, DevicePacket packet, TimeZoneInfo deviceZone, CancellationToken ct)
     {

@@ -1,6 +1,8 @@
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Vitex.Messages;
+using Npgsql;
+using TrackNet.Data.Migrations;
 
 namespace TrackNet.Gps.Messaging;
 
@@ -14,14 +16,8 @@ public static class CollectorMessaging
         services.AddSingleton<IDeviceMessageStore>(sp => sp.GetRequiredService<PostgresDeviceMessageStore>());
         services.AddSingleton(sp => new DeviceMessageManager(sp.GetRequiredService<IDeviceMessageStore>(), options));
         // Finish additive migrations before the TCP listener accepts devices.
-        services.AddHostedService<InitializeQueue>();
+        services.AddTrackNetMigrations(sp => sp.GetRequiredService<NpgsqlDataSource>());
         return services;
-    }
-
-    private sealed class InitializeQueue(PostgresDeviceMessageStore store) : IHostedService
-    {
-        public Task StartAsync(CancellationToken ct) => store.Initialize(ct);
-        public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
     }
 
     public static DeviceCapabilities ReadCapabilities(string code) => new(

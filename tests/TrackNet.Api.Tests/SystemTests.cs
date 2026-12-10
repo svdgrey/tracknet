@@ -28,14 +28,10 @@ public sealed class SystemTests
     }
 
     [Fact]
-    public async Task UnavailableDatabaseReturnsSafeStatusWithoutCredentials()
+    public async Task UnavailableDatabaseBlocksStartupWithoutLeakingPassword()
     {
         await using var factory = Create("Host=127.0.0.1;Port=1;Database=tracknet;Username=test;Password=secret-test-only;Timeout=1");
-        using var client = factory.CreateClient();
-        var response = await (await client.GetAsync("/health")).Content.ReadAsStringAsync();
-        Assert.DoesNotContain("secret-test-only", response);
-        Assert.DoesNotContain("127.0.0.1", response);
-        var report = await factory.Services.GetRequiredService<HealthCheckService>().CheckHealthAsync();
-        Assert.Equal("unavailable", report.Entries["postgresql"].Description);
+        var error = Assert.ThrowsAny<Npgsql.NpgsqlException>(() => factory.CreateClient());
+        Assert.DoesNotContain("secret-test-only", error.ToString());
     }
 }

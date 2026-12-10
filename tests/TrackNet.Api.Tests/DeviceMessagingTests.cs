@@ -218,14 +218,13 @@ public sealed class DeviceMessagingTests
     {
         await using var db = await Database.Create();
         await db.Sql("""
-            CREATE TABLE module(id int primary key,serial_no text,imei text,accept_data bool,update_time timestamp);
-            INSERT INTO module VALUES(12,'123',null,true,null);
+            ALTER TABLE module ADD COLUMN serial_no text, ADD COLUMN imei text, ADD COLUMN update_time timestamp;
+            INSERT INTO module(id,serial_no,accept_data) VALUES(12,'123',true);
             CREATE TABLE mobile(module_id int);
             CREATE TABLE vehicle(id int primary key,module_id int,latest_pos_time timestamp,latitude numeric,longitude numeric,speed int,direction int);
             INSERT INTO vehicle(id,module_id) VALUES(34,NULL);
             CREATE TABLE position(time timestamp,mobile_id int,state int,latitude numeric,longitude numeric,speed int,direction int,sattelits int,distance int,digital_im int,digital_is int,digital_os int,analog_is1 int,analog_is2 int,analog_is3 int);
             CREATE TABLE position_y2026m1() INHERITS(position);
-            CREATE TABLE tracknet_gps_io(mobile_id int,time timestamp,source text,payload jsonb,PRIMARY KEY(mobile_id,time,source));
             """);
         var store = new PostgresGpsStore(db.Source, TimeZoneInfo.Utc, createPartitions: false, messagingProtocol: "vitex-legacy");
         var device = new GpsDevice(new(IdentityKind.SerialNumber, "123"), 12, 34);
@@ -298,6 +297,7 @@ public sealed class DeviceMessagingTests
             await using (var command = admin.CreateCommand("CREATE DATABASE " + name)) await command.ExecuteNonQueryAsync();
             var settings = new NpgsqlConnectionStringBuilder(connection) { Database = name, Pooling = false };
             var db = new Database(NpgsqlDataSource.Create(settings.ConnectionString), connection, name);
+            await db.Sql("CREATE TABLE public.module(id integer PRIMARY KEY)");
             await db.Store.Initialize(default);
             return db;
         }

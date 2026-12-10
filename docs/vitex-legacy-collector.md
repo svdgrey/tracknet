@@ -6,7 +6,7 @@ AskoIT — название старого коллектора первого �
 
 ## Включение
 
-Перед запуском явно примените `scripts/sql/001-gps-io.sql` к выбранной БД: полный GPS payload, включая топливо и исходные флаги, сохраняется в `tracknet_gps_io`, source `vitex-legacy`.
+Перед запуском приёмника [общий migrator](database-migrations.md) автоматически применяет необходимые изменения БД. Полный GPS payload, включая топливо и исходные флаги, сохраняется в `tracknet_gps_io`, source `vitex-legacy`. Ручное применение SQL не требуется.
 
 ```powershell
 $env:Collectors__VitexLegacy__Enabled = 'true'

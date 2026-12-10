@@ -1,8 +1,9 @@
 using Npgsql;
+using TrackNet.Data.Migrations;
 
 namespace TrackNet.Api.Authentication;
 
-// Only the new authentication tables are initialized here; legacy user tables are untouched.
+// Standalone stores use the same versioned migrations as service startup.
 public sealed class SessionDatabase(LegacyDatabase database)
 {
     private readonly SemaphoreSlim schemaLock = new(1);
@@ -18,26 +19,7 @@ public sealed class SessionDatabase(LegacyDatabase database)
         try
         {
             if (initialized) return;
-            await using var connection = await Source.OpenConnectionAsync(ct).ConfigureAwait(false);
-            await using var transaction = await connection.BeginTransactionAsync(ct).ConfigureAwait(false);
-            await using var command = new NpgsqlCommand("""
-                SELECT pg_advisory_xact_lock(732819, 1);
-                CREATE TABLE IF NOT EXISTS public.tracknet_auth_session (
-                    key_hash text PRIMARY KEY,
-                    ticket bytea NOT NULL,
-                    expires_at timestamptz NOT NULL,
-                    created_at timestamptz NOT NULL DEFAULT clock_timestamp()
-                );
-                CREATE INDEX IF NOT EXISTS tracknet_auth_session_expiry
-                    ON public.tracknet_auth_session(expires_at);
-                CREATE TABLE IF NOT EXISTS public.tracknet_data_protection_key (
-                    id bigserial PRIMARY KEY,
-                    friendly_name text NOT NULL,
-                    xml text NOT NULL
-                );
-                """, connection, transaction);
-            await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
-            await transaction.CommitAsync(ct).ConfigureAwait(false);
+            await new DatabaseMigrator(Source).ApplyAsync(ct).ConfigureAwait(false);
             initialized = true;
         }
         finally { schemaLock.Release(); }

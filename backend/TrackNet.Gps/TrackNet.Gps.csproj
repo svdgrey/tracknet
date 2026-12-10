@@ -4,6 +4,5 @@
   <ItemGroup><FrameworkReference Include="Microsoft.AspNetCore.App" /></ItemGroup>
   <ItemGroup>
     <PackageReference Include="Vitex.Messages" Version="0.1.0-alpha.3" />
-    <EmbeddedResource Include="Messaging/Schema.sql" />
   </ItemGroup>
 </Project>

@@ -12,6 +12,7 @@
 ## Начать здесь
 
 - [Контекст проекта для следующей сессии](project-context.md)
+- [Автоматические миграции БД и журнал версий](database-migrations.md)
 - [Сборка контейнеров и Docker Compose](docker-compose.md)
 - [GitHub Actions: образы в GHCR и обновления установок](container-images.md)
 - [Настройки нескольких установок и обновления](../deployments/README.md)

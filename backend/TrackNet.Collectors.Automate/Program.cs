@@ -24,7 +24,6 @@ public static class AutomateProgram
             services.GetRequiredService<NpgsqlDataSource>(), settings.DeviceTimeZone,
             createPartitions: false, registrationScope: DeviceRegistrationScope.AllModules));
         builder.Services.AddSingleton<AutomatePersistence>();
-        builder.Services.AddHostedService<InitializeRegistry>();
         builder.Services.AddCollectorMessaging();
         builder.Services.AddDeviceTracing(AutomateReceiver.Protocol,
             options.WireProfile == "Specification" ? TraceWireFormat.AutomateSpecification : TraceWireFormat.Automate,
@@ -44,11 +43,6 @@ public static class AutomateProgram
         app.Run();
     }
 
-    private sealed class InitializeRegistry(AutomatePersistence store) : IHostedService
-    {
-        public Task StartAsync(CancellationToken ct) => store.Initialize(ct);
-        public Task StopAsync(CancellationToken ct) => Task.CompletedTask;
-    }
 }
 
 public sealed class AutomateHealthCheck(NpgsqlDataSource source) : IHealthCheck
