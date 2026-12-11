@@ -7,6 +7,7 @@ internal static class SchemaCompatibility
 {
     private static readonly IReadOnlyDictionary<string, string[]> Keys = new Dictionary<string, string[]>
     {
+        ["tracknet_identity_user"] = ["id"],
         ["tracknet_gps_io"] = ["mobile_id", "time", "source"],
         ["tracknet_fuel_calibration"] = ["mobile_id"],
         ["report_job"] = ["id"],
@@ -18,6 +19,15 @@ internal static class SchemaCompatibility
     };
     private static readonly IReadOnlyDictionary<string, string> Columns = new Dictionary<string, string>
     {
+        ["tracknet_identity_user.id"] = "int4",
+        ["tracknet_identity_user.username"] = "varchar",
+        ["tracknet_identity_user.normalized_username"] = "varchar",
+        ["tracknet_identity_user.password_hash"] = "text",
+        ["tracknet_identity_user.security_stamp"] = "text",
+        ["tracknet_identity_user.concurrency_stamp"] = "text",
+        ["tracknet_identity_user.access_failed_count"] = "int4",
+        ["tracknet_identity_user.lockout_end"] = "timestamptz",
+        ["tracknet_identity_user.keycloak_id"] = "text",
         ["module.manufacturer"] = "varchar",
         ["module.device_name"] = "varchar",
         ["module.accept_data"] = "bool",

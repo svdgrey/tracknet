@@ -21,7 +21,7 @@ var publishing = builder.ExecutionContext.IsPublishMode;
 if (publishing && builder.Configuration.GetValue<bool>("Deployment:PullLatest"))
     compose.ConfigureComposeFile(file =>
     {
-        foreach (var name in new[] { "api", "frontend", "identity", "vitex-proto2", "vitex-legacy", "teltonika", "gl200", "automate" })
+        foreach (var name in new[] { "api", "frontend", "vitex-proto2", "vitex-legacy", "teltonika", "gl200", "automate" })
             if (file.Services.TryGetValue(name, out var service)) service.PullPolicy = "always";
     });
 if (publishing)
@@ -35,7 +35,7 @@ var api = builder.AddDotnetProject("api", "../TrackNet.Api/TrackNet.Api.csproj",
     .WithHttpHealthCheck("/alive")
     .WithEnvironment("Authentication__CookieName", builder.Configuration["Database:Name"] is string databaseName ? "tracknet-session-" + databaseName : "tracknet-session");
 
-var composeIdentity = publishing ? ComposeIdentity.Configure(builder, api) : null;
+if (publishing) api.WithEnvironment("Authentication__PublicOrigin", builder.AddParameter("public-origin"));
 
 if (builder.Configuration.GetValue("Routing:UseContainer", publishing))
 {
@@ -124,33 +124,6 @@ if (builder.Configuration.GetValue("Geocoding:UseContainer", publishing))
 }
 else if (!string.IsNullOrWhiteSpace(builder.Configuration["Geocoding:BaseUrl"]))
     api.WithEnvironment("Geocoding__BaseUrl", builder.Configuration["Geocoding:BaseUrl"]!);
-
-// Local development keeps its existing identity volume and localhost URLs.
-if (!publishing && builder.Environment.IsDevelopment() && builder.Configuration.GetValue("Identity:UseContainer", true))
-{
-    var adminPassword = builder.AddParameter("identity-admin-password", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
-    var clientSecret = builder.AddParameter("identity-client-secret", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
-    var managementSecret = builder.AddParameter("identity-management-secret", new GenerateParameterDefault { MinLength = 32, Special = false }, secret: true, persist: true);
-    var identity = builder.AddContainer("identity", "quay.io/keycloak/keycloak", "26.8.2")
-        .WithArgs("start-dev", "--import-realm")
-        .WithEnvironment("KC_BOOTSTRAP_ADMIN_USERNAME", "admin")
-        .WithEnvironment("KC_BOOTSTRAP_ADMIN_PASSWORD", adminPassword)
-        .WithEnvironment("TRACKNET_CLIENT_SECRET", clientSecret)
-        .WithEnvironment("TRACKNET_MANAGEMENT_SECRET", managementSecret)
-        .WithEnvironment("TRACKNET_PUBLIC_ORIGIN", "http://localhost:4200")
-        .WithEnvironment("KC_HOSTNAME", "http://localhost:18080")
-        .WithVolume(builder.Configuration["Identity:VolumeName"] ?? "tracknet-identity-data", "/opt/keycloak/data")
-        .WithBindMount("../../identity/realm", "/opt/keycloak/data/import", isReadOnly: true)
-        .WithBindMount("../../identity/themes/tracknet", "/opt/keycloak/themes/tracknet", isReadOnly: true)
-        .WithHttpEndpoint(port: 18080, targetPort: 8080)
-        .WithHttpHealthCheck("/realms/tracknet/.well-known/openid-configuration");
-    api.WithEnvironment("Authentication__Authority", "http://localhost:18080/realms/tracknet")
-        .WithEnvironment("Authentication__ClientId", "tracknet-web")
-        .WithEnvironment("Authentication__ClientSecret", clientSecret)
-        .WithEnvironment("Authentication__PublicOrigin", "http://localhost:4200")
-        .WithEnvironment("IdentityManagement__ClientSecret", managementSecret)
-        .WaitFor(identity);
-}
 
 var vitexEnabled = builder.Configuration.GetValue<bool>("Collectors:VitexProto2:Enabled");
 var vitexPort = builder.Configuration.GetValue("Collectors:VitexProto2:Port", 5028);
@@ -289,8 +262,6 @@ if (publishing)
         .WithHttpEndpoint(port: builder.Configuration.GetValue("Frontend:Port", 4200), targetPort: 8080)
         .WithExternalHttpEndpoints()
         .WaitFor(api);
-    if (composeIdentity is not null)
-        frontend.WithEnvironment("IDENTITY_URL", composeIdentity.GetEndpoint("http")).WaitFor(composeIdentity);
 }
 else
 {

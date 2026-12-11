@@ -11,7 +11,8 @@ public static class DatabaseMigrations
         Read(4, "fuel-calibration"),
         Read(5, "report-jobs"),
         Read(6, "server-sessions"),
-        Read(7, "device-messaging")
+        Read(7, "device-messaging"),
+        Read(8, "local-identity")
     });
 
     public static int CurrentVersion => All[^1].Version;

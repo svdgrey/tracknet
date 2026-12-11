@@ -6,11 +6,11 @@ param(
     [Parameter(Mandatory)][string] $RunUrl
 )
 $ErrorActionPreference = 'Stop'
-$services = @('api','frontend','identity','vitex-proto2','vitex-legacy','teltonika','gl200','automate')
+$services = @('api','frontend','vitex-proto2','vitex-legacy','teltonika','gl200','automate')
 $parts = @(Get-ChildItem -LiteralPath $InputDirectory -Filter '*.json' -File | ForEach-Object {
     Get-Content -LiteralPath $_.FullName -Raw | ConvertFrom-Json
 })
-if ($parts.Count -ne $services.Count) { throw 'A release requires all eight service images.' }
+if ($parts.Count -ne $services.Count) { throw 'A release requires all seven service images.' }
 $images = [ordered]@{}
 foreach ($service in $services) {
     $matches = @($parts | Where-Object service -CEQ $service)
@@ -34,4 +34,4 @@ $hashes = foreach ($file in 'images.env','images.json') {
     "$((Get-FileHash -LiteralPath (Join-Path $OutputDirectory $file) -Algorithm SHA256).Hash.ToLowerInvariant())  $file"
 }
 $hashes | Set-Content -LiteralPath (Join-Path $OutputDirectory 'images.sha256') -Encoding ascii
-Write-Host "Release ${Version}: eight images pinned by digest."
+Write-Host "Release ${Version}: seven images pinned by digest."

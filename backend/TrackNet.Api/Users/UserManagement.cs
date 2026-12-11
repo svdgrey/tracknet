@@ -14,7 +14,7 @@ public sealed class UserManagement(TrackNetDbContext db, IIdentityUsers identity
     private Task<UserView?> FindUser(int id, CancellationToken ct) => db.Principals.AsNoTracking().Where(p => p.Id == id)
         .Select(p => new UserView(p.Id, p.Username, p.Firstname, p.Lastname, p.Email, p.Enabled, p.GroupId)).SingleOrDefaultAsync(ct);
 
-    // Session-scoped database lock spans the durable disabled state and the remote operation.
+    // Session-scoped database lock spans the durable disabled state and the credential operation.
     // Unlike an in-process mutex it also protects multiple API instances. No schema additions.
     public async Task<T> Locked<T>(Func<Task<T>> action, CancellationToken ct)
     {
@@ -70,22 +70,22 @@ public sealed class UserManagement(TrackNetDbContext db, IIdentityUsers identity
         if (id != 0 && previous is null) throw new ManagementException(404, "Користувача не знайдено.");
         if (previous is not null) await CheckGroup(previous.GroupId, actor, ct);
 
-        // Persist an inaccessible account BEFORE touching the provider. A crash cannot leave an
-        // active half-updated account. Retry uses the returned DB id and immutable provider link.
+        // Persist an inaccessible account BEFORE changing credentials. A crash cannot leave an
+        // active half-updated account. Retry uses the returned DB id and immutable user ID.
         await using (var transaction = await db.Database.BeginTransactionAsync(ct))
         {
             if (id == 0)
             {
                 var authority = await db.UserAuthorities.Where(a => a.Name == "ROLE_USER").Select(a => a.Id).FirstAsync(ct);
                 var row = new Principal { Username = username, Firstname = input.Firstname, Lastname = input.Lastname, Email = input.Email,
-                    Enabled = false, GroupId = input.GroupId, AuthorityId = authority, Password = "!oidc:" + Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) };
+                    Enabled = false, GroupId = input.GroupId, AuthorityId = authority, Password = "!identity:" + Convert.ToHexString(RandomNumberGenerator.GetBytes(32)) };
                 db.Principals.Add(row);
                 await db.SaveChangesAsync(ct);
                 id = row.Id;
             }
             else
             {
-                var stamp = "!oidc:" + Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+                var stamp = "!identity:" + Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
                 await db.Principals.Where(p => p.Id == id).ExecuteUpdateAsync(set => set.SetProperty(p => p.Username, username)
                     .SetProperty(p => p.Firstname, input.Firstname).SetProperty(p => p.Lastname, input.Lastname).SetProperty(p => p.Email, input.Email)
                     .SetProperty(p => p.GroupId, input.GroupId).SetProperty(p => p.Enabled, false).SetProperty(p => p.Password, stamp), ct);
@@ -113,7 +113,7 @@ public sealed class UserManagement(TrackNetDbContext db, IIdentityUsers identity
         if (id == actor.Id) throw new ManagementException(409, "Неможливо видалити власний обліковий запис.");
         var user = await FindUser(id, ct) ?? throw new ManagementException(404, "Користувача не знайдено.");
         await CheckGroup(user.GroupId, actor, ct);
-        var stamp = "!oidc:" + Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
+        var stamp = "!identity:" + Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
         await db.Principals.Where(p => p.Id == id).ExecuteUpdateAsync(set => set.SetProperty(p => p.Enabled, false).SetProperty(p => p.Password, stamp), ct);
         try { await identity.DeleteAsync(id, ct); }
         catch (Exception ex) when (ex is ManagementException or HttpRequestException or OperationCanceledException)

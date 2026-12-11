@@ -3,7 +3,7 @@ $directory = Join-Path "$PSScriptRoot/../.local/image-release-tests" ([Guid]::Ne
 $inputPath = Join-Path $directory 'parts'
 $outputPath = Join-Path $directory 'release'
 New-Item -ItemType Directory -Force -Path $inputPath | Out-Null
-$services = @('api','frontend','identity','vitex-proto2','vitex-legacy','teltonika','gl200','automate')
+$services = @('api','frontend','vitex-proto2','vitex-legacy','teltonika','gl200','automate')
 $commit = 'a' * 40
 $digest = 'sha256:' + ('b' * 64)
 foreach ($service in $services) {
@@ -21,9 +21,9 @@ function Reject([string] $expected) {
 }
 Generate $outputPath
 $release = Get-Content "$outputPath/images.json" -Raw | ConvertFrom-Json
-if ($release.images.PSObject.Properties.Name.Count -ne 8) { throw 'Not all services are present.' }
+if ($release.images.PSObject.Properties.Name.Count -ne 7) { throw 'Not all services are present.' }
 $envLines = Get-Content "$outputPath/images.env"
-if (@($envLines | Where-Object {$_ -match '_IMAGE=ghcr.io/.+@sha256:[a-f0-9]{64}$'}).Count -ne 8) { throw 'Images are not pinned by digest.' }
+if (@($envLines | Where-Object {$_ -match '_IMAGE=ghcr.io/.+@sha256:[a-f0-9]{64}$'}).Count -ne 7) { throw 'Images are not pinned by digest.' }
 if ($envLines -notcontains 'API_PORT=8080') { throw 'Internal API port is missing.' }
 foreach ($line in Get-Content "$outputPath/images.sha256") {
     $hash,$file = $line -split '  ',2
@@ -41,5 +41,5 @@ $api.digest = $digest; $api.image = 'ghcr.io/other/tracknet/api'
 $api | ConvertTo-Json | Set-Content "$inputPath/api.json"
 Reject '*different release repositories*'
 Rename-Item -LiteralPath "$inputPath/api.json" -NewName 'api.excluded'
-Reject '*all eight*'
-Write-Host 'PASS: complete eight-image release, immutable references, checksums, partial/mixed/invalid releases rejected.'
+Reject '*all seven*'
+Write-Host 'PASS: complete seven-image release, immutable references, checksums, partial/mixed/invalid releases rejected.'

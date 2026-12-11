@@ -31,7 +31,7 @@ test('fails closed for missing last, missing retained versions or inspection err
   await assert.rejects(planImages([version(1, ['1.0.1', 'last'])], [], async () => { throw new Error('offline'); }, '1.0.1'), /offline/);
 });
 
-test('dry run is read-only; all eight plans must pass before delete; scoped API calls only', async () => {
+test('dry run is read-only; all seven plans must pass before delete; scoped API calls only', async () => {
   const saved = process.env.IMAGE_VERSION;
   process.env.IMAGE_VERSION = '1.0.8';
   try {
@@ -54,9 +54,9 @@ test('dry run is read-only; all eight plans must pass before delete; scoped API 
     assert.equal(deletions.length, 0);
     breakLastPackage = false;
     await run({ ...args, dryRun: false });
-    assert.equal(deletions.length, 3 + 8 * 3);
+    assert.equal(deletions.length, 3 + 7 * 3);
     assert.deepEqual(deletions.slice(0, 3), ['release:3', 'release:2', 'release:1']);
-    assert.ok(deletions.slice(3).every(route => /^DELETE \/users\/example\/packages\/container\/tracknet%2F(api|frontend|identity|vitex-proto2|vitex-legacy|teltonika|gl200|automate)\/versions\/[123]$/.test(route)));
+    assert.ok(deletions.slice(3).every(route => /^DELETE \/users\/example\/packages\/container\/tracknet%2F(api|frontend|vitex-proto2|vitex-legacy|teltonika|gl200|automate)\/versions\/[123]$/.test(route)));
     // Manual publication without a Release reserves a slot for last and retains
     // four Release versions, staying within five without dangling Release links.
     process.env.IMAGE_VERSION = '1.0.9';

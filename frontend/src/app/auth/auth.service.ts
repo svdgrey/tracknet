@@ -16,7 +16,11 @@ export class AuthService {
     return this.http.get<CurrentUser>('/api/auth/me').pipe(timeout(10000), tap(user => this.user.set(user)));
   }
 
-  login(): void { window.location.assign('/api/auth/login'); }
+  async login(username: string, password: string): Promise<void> {
+    await firstValueFrom(this.http.get('/api/auth/csrf').pipe(timeout(10000)));
+    await firstValueFrom(this.http.post('/api/auth/login', { username, password }).pipe(timeout(30000)));
+    await firstValueFrom(this.load());
+  }
 
   async logout(): Promise<void> {
     await firstValueFrom(this.http.get('/api/auth/csrf').pipe(timeout(10000)));

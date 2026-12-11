@@ -1,3 +1,7 @@
+> Обновление 11.12.2026: текущая авторизация — ASP.NET Core Identity в API, сессии в основной PostgreSQL.
+> Keycloak и identity-db больше не запускаются. Перед обновлением нужен [перенос пользователей](identity-migration.md).
+> Описания Keycloak/OIDC ниже — история предыдущей версии. Текущий контракт: [authentication.md](authentication.md).
+> Релиз содержит семь образов (без identity); старый identity package не очищается автоматически, оставлен для отката.
 # Сборка Docker Compose
 
 AppHost регистрирует `AddDockerComposeEnvironment("compose")` через
@@ -60,10 +64,6 @@ aspire do prepare-compose --environment production
 | `tracknet` | Только при `Database__UseContainer=false`: строка подключения к внешней БД, доступной **из контейнеров** |
 | `postgres-password` | Генерируется автоматически для PostgreSQL TrackNet; сохранять вместе с каталогом данных |
 | `public-origin` | Публичный HTTPS адрес TrackNet без пути и завершающего `/`, например `https://tracknet.example.com` |
-| `identity-client-secret` | Генерируется автоматически для OIDC-клиента `tracknet-web` |
-| `identity-management-secret` | Генерируется автоматически для service account клиента `tracknet-management` |
-| `identity-admin-password` | Генерируется автоматически; пароль начального администратора Keycloak `admin` |
-| `identity-db-password` | Генерируется автоматически для отдельной PostgreSQL учётных записей |
 | `collector-connection-key` | Генерируется автоматически, общий секрет API и коллекторов |
 
 Можно использовать `Parameters:<имя>` в конфигурации AppHost или переменные
@@ -72,44 +72,16 @@ aspire do prepare-compose --environment production
 `ConnectionStrings__tracknet`. `localhost` в контейнере означает сам контейнер,
 а не Docker-хост или другой сервер.
 
-По умолчанию Compose включает **production Keycloak** (`start --optimized`) и
-отдельную PostgreSQL `identity-db` с постоянным volume. Keycloak доступен через
-Nginx по `/identity` на том же публичном домене. `auth-authority` вычисляется как
-`<public-origin>/identity/realms/tracknet` и больше не запрашивается.
-HTTP-порты Keycloak и его БД не публикуются на хост; TLS завершается на внешнем
-reverse proxy перед frontend. Он должен передавать исходный путь, включая `/identity`.
-
-Образ `identity` содержит realm и старую тему входа. При первой инициализации
-импортируются `tracknet-web`, `tracknet-management`, его ограниченные роли
-`manage-users`, `view-users`, `query-users` и профиль с admin-only `tracknet_user_id`.
-Callback/logout URL подставляются из `public-origin`. Внешний домен должен быть
-доступен также из API-контейнера для OIDC metadata/token и Admin API.
-
-Обычные пользователи и их пароли **не копируются из legacy-БД автоматически**.
-Начальный `admin` — администратор Keycloak, а не созданный пользователь TrackNet.
-Для переноса всех пользователей из восстановленной старой БД выполните
-[production import](legacy-user-import.md): `python3 import_legacy_users.py`
-для проверки, затем `python3 import_legacy_users.py --apply` из папки Compose.
-Не запускать development-import против production. Старый локальный H2 volume
-тоже не переносится автоматически.
-
-Секреты нужно сохранять вместе с постоянным volume. При повторном старте Keycloak
-пропускает уже существующий realm: изменение env не меняет секреты клиентов или
-redirect URI в существующей БД. При смене домена/секретов их нужно согласованно
-обновить через Admin API/консоль, сохраняя учётные записи.
-
-Если нужен внешний провайдер, задать `Identity__UseContainer=false`: тогда вновь
-запрашиваются `auth-authority`, `identity-client-secret`, `identity-management-secret`,
-а сервисы `identity`/`identity-db` не добавляются.
+Авторизация работает в API через ASP.NET Core Identity. Keycloak/identity-db не создаются.
+При первом обновлении обязателен [перенос пользователей](identity-migration.md).
+Credentials, сессии и ключи Data Protection находятся в основной PostgreSQL.
 
 ## Что публикуется
 
 - API и включённые коллекторы — отдельные .NET Linux-образы.
-- Keycloak — отдельный образ `identity/Dockerfile`; realm/theme переносятся с
-  образом, без bind-mount исходников с машины разработчика.
 - Frontend — `frontend/Dockerfile`: `npm ci`, production Angular build,
   статические файлы в Nginx. SPA fallback поддерживает прямые ссылки на страницы.
-  `/api`, `/signin-oidc`, `/signout-callback-oidc` проксируются на API той же сети.
+  `/api` проксируется на API той же сети.
 - Frontend опубликован на порту `4200`; изменить через `Frontend__Port` в AppHost.
   Для production перед ним нужен HTTPS reverse proxy.
 - Коллекторы внутри контейнеров слушают `0.0.0.0`; их TCP-порты публикуются

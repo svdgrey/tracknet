@@ -1,6 +1,6 @@
 // Used by actions/github-script. Plan every package before deleting anything.
 const { execFileSync } = require('node:child_process');
-const services = ['api', 'frontend', 'identity', 'vitex-proto2', 'vitex-legacy', 'teltonika', 'gl200', 'automate'];
+const services = ['api', 'frontend', 'vitex-proto2', 'vitex-legacy', 'teltonika', 'gl200', 'automate'];
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const versionPattern = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const tagsOf = version => version.metadata?.container?.tags ?? [];

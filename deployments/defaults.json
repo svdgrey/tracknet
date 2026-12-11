@@ -6,7 +6,6 @@
   },
   "Images": { "Repository": "ghcr.io/svdgrey/tracknet", "Tag": "last" },
   "Database": { "UseContainer": true, "Name": "tracknet", "DataDirectory": "./data" },
-  "Identity": { "UseContainer": true, "VolumeName": "identity-data" },
   "Frontend": { "Port": 4200 },
   "Collectors": {
     "LegacyTimeZone": null, "CreatePartitions": true,

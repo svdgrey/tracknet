@@ -51,7 +51,7 @@ if ($registryImages) {
     $repository = [string]$settings.Images.Repository
     $tag = [string]$settings.Images.Tag
     if ($repository -cnotmatch '^ghcr\.io/[a-z0-9._-]+/[a-z0-9._-]+$' -or $tag -cnotmatch '^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$') { throw 'Invalid Images:Repository or Images:Tag.' }
-    foreach ($service in 'api','frontend','identity','vitex-proto2','vitex-legacy','teltonika','gl200','automate') {
+    foreach ($service in 'api','frontend','vitex-proto2','vitex-legacy','teltonika','gl200','automate') {
         $previous[$service.Replace('-','_').ToUpperInvariant() + '_IMAGE'] = "$repository/${service}:$tag"
     }
     $previous.API_PORT = '8080'
@@ -90,12 +90,6 @@ if (@($secrets.Keys | Where-Object { $_ -notin 'Parameters','ConnectionStrings' 
 $generated = @('collector-connection-key')
 if ($settings.Database.UseContainer) { $generated += 'postgres-password' }
 elseif (!$secrets.ConnectionStrings.tracknet -and !$secrets.Parameters.tracknet) { throw 'External database requires ConnectionStrings:tracknet in the secrets file.' }
-if ($settings.Identity.UseContainer) { $generated += 'identity-admin-password','identity-client-secret','identity-management-secret','identity-db-password' }
-else {
-    foreach ($key in 'auth-authority','identity-client-secret','identity-management-secret') {
-        if (!$settings.Parameters[$key] -and !$secrets.Parameters[$key]) { throw "External identity requires Parameters:$key." }
-    }
-}
 if ($settings.Geocoding.UseContainer -and !$settings.Geocoding.ExternalVolumeName) { $generated += 'geocoding-db-password' }
 $changed = $false
 foreach ($key in $generated) {

@@ -17,3 +17,4 @@ playwright-report/
 /outputs/
 **/aspire-output/
 **/*.secrets.json
+/migration/

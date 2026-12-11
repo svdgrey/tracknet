@@ -15,7 +15,8 @@ using TrackNet.Api.SavedRoutes;
 using TrackNet.Api.Catalogs;
 using TrackNet.Api.Reports;
 
-var builder = WebApplication.CreateBuilder(args);
+var importingUsers = args.Contains("--import-keycloak") || args.Contains("--import-legacy-users");
+var builder = WebApplication.CreateBuilder(importingUsers ? [] : args);
 builder.AddServiceDefaults();
 builder.Services.AddTrackNetMigrations(services => services.GetRequiredService<LegacyDatabase>().Source);
 builder.Services.AddProblemDetails();
@@ -36,8 +37,7 @@ builder.Services.AddSavedRoutes();
 builder.Services.AddRoadRouting();
 builder.Services.AddAddressSearch();
 builder.Services.AddScoped<UserManagement>();
-builder.Services.AddHttpClient<IIdentityUsers, KeycloakUsers>(client => client.Timeout = TimeSpan.FromSeconds(15))
-    .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
+builder.Services.AddScoped<IIdentityUsers, LocalIdentityUsers>();
 builder.Services.AddDbContext<TrackNetDbContext>((services, options) =>
     options.UseNpgsql(services.GetRequiredService<LegacyDatabase>().Source
         ?? throw new InvalidOperationException("ConnectionStrings:tracknet is not configured.")));
@@ -47,6 +47,12 @@ builder.Services.AddScoped(services => new PositionReader(
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>("postgresql");
 
 var app = builder.Build();
+if (importingUsers)
+{
+    Environment.ExitCode = await UserImportCommand.Run(app.Services, args);
+    await app.DisposeAsync();
+    return;
+}
 app.Use(async (context, next) =>
 {
     if (context.Request.Path.StartsWithSegments("/api") && context.Request.Method is "POST" or "PUT" &&
@@ -57,6 +63,7 @@ app.Use(async (context, next) =>
 app.UseExceptionHandler();
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseRateLimiter();
 app.MapTrackNetAuthentication();
 app.MapUserManagement();
 app.MapVehicleReading();

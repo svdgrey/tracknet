@@ -4,13 +4,13 @@ server {
     root /usr/share/nginx/html;
     index index.html;
 
-    # OIDC session chunks, Keycloak and temporary login cookies share this origin.
+    # Allow old cookies during the transition; new sessions use a short identifier.
     # proxy_buffer_size below controls responses, not incoming Cookie headers.
     client_header_buffer_size 1k;
     large_client_header_buffers 4 16k;
 
-    # Keep API and OIDC callbacks on the same public origin as Angular.
-    location ~ ^/(api(?:/|$)|signin-oidc$|signout-callback-oidc$) {
+    # Keep API requests on the same public origin as Angular.
+    location /api/ {
         proxy_pass ${API_URL};
         proxy_http_version 1.1;
         # Preserve SSE buffering control for an outer gateway as well.
@@ -19,26 +19,6 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         # Production public-origin is HTTPS; TLS terminates at the outer proxy.
         proxy_set_header X-Forwarded-Proto https;
-        proxy_buffer_size 16k;
-        proxy_buffers 8 16k;
-    }
-
-    location = /identity {
-        return 308 /identity/;
-    }
-
-    location /identity/ {
-        # Resolve after startup so a Keycloak restart does not require restarting Nginx.
-        resolver 127.0.0.11 valid=30s;
-        set $identity_upstream "${IDENTITY_URL}";
-        if ($identity_upstream = "") { return 404; }
-        proxy_pass $identity_upstream$request_uri;
-        proxy_http_version 1.1;
-        proxy_set_header Host $http_host;
-        proxy_set_header X-Forwarded-Host $http_host;
-        proxy_set_header X-Forwarded-Proto https;
-        proxy_set_header X-Forwarded-Port 443;
-        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_buffer_size 16k;
         proxy_buffers 8 16k;
     }

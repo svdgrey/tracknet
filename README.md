@@ -12,8 +12,7 @@
 
 - .NET SDK 11 (target framework — .NET 11), runtime ASP.NET Core 11.
 - Node.js 22.22.3+, 24.15+ или 26.x, npm.
-- Docker Desktop нужен для локального Keycloak и контейнерной тестовой PostgreSQL.
-  При внешних PostgreSQL и OIDC-провайдере можно отключить локальный Keycloak через `Identity__UseContainer=false`.
+- Docker Desktop нужен для контейнерной PostgreSQL и карт; авторизация работает внутри API.
 
 ## Запуск
 
@@ -25,27 +24,22 @@ npm --prefix frontend ci
 dotnet run --project backend/TrackNet.AppHost
 ```
 
-Angular: http://localhost:4200. Вход перенаправляет на Keycloak со старой формой TrackNet.
+Angular: http://localhost:4200. Вход выполняется локальной формой через ASP.NET Core Identity.
 Адрес Dashboard и ссылка входа выводятся в консоль Aspire. Без подключения БД health check
 покажет ошибку, войти в приложение нельзя: профиль и права читаются из PostgreSQL.
 После восстановления базы импортируйте тестовые identities по инструкции ниже.
 
 ## Вход и пользователи
 
-```powershell
-docker ps --format '{{.ID}} {{.Names}} {{.Image}}'
-./scripts/Import-DevelopmentUsers.ps1 -DatabaseContainer POSTGRES_ID -IdentityContainer IDENTITY_ID
-./scripts/Configure-DevelopmentManagement.ps1 -IdentityContainer IDENTITY_ID
-```
+После восстановления БД выполните [перенос пользователей](docs/identity-migration.md):
+экспорт Keycloak для существующей установки, либо явный импорт legacy-паролей для
+старой базы без Keycloak. Предварительная проверка ничего не меняет в пользователях;
+`--apply` переносит их одной транзакцией. ID, группы и видимость транспорта сохраняются.
 
-Для первоначальной тестовой копии импортировались 10 пользователей с исходными логинами и паролями.
-Это исторический результат, а не состав любой подключённой БД.
-Повторный импорт не сбрасывает credentials. Вход через Code + PKCE, сессия в HttpOnly cookie,
-выход завершает также сеанс Keycloak. [Подробности авторизации и проверки](docs/authentication.md).
-Раздел `/users` управляет пользователями, паролями, группами, правами и видимостью групп транспорта
-в интерфейсе TrackNet со старыми стилями. Сервер обращается к Keycloak через отдельную сервисную
-учётную запись; секреты не попадают в браузер. См. [управление пользователями](docs/user-management.md).
-
+Пароли хранит ASP.NET Core Identity в основной PostgreSQL. Сессии также на сервере,
+в HttpOnly cookie — короткий идентификатор. [Авторизация](docs/authentication.md).
+Раздел `/users` управляет профилями, паролями, группами, правами и видимостью транспорта
+без внешнего провайдера. [Управление пользователями](docs/user-management.md).
 Раздел `/vehicles` показывает транспорт и группы в прежних стилях. Проверка видимости
 выполняется в API для списка и запросов по ID. Есть поиск, сортировка и фильтр группы.
 Доступны [создание, редактирование и удаление транспорта и групп, фотографии](docs/vehicle-editing.md) с проверкой прав,
@@ -154,7 +148,7 @@ API слушает http://localhost:5173. Angular проксирует `/api` н
 - `backend/TrackNet.Data` — EF Core 11: модель существующей БД; Npgsql: ограниченные выборки истории GPS.
 - `backend/TrackNet.ServiceDefaults` — health checks, OpenTelemetry: логи, метрики, трассировка.
 - `frontend` — новый Angular standalone-проект с HttpClient и экраном состояния.
-- `identity` — конфигурация локального OIDC realm и оригинальная тема экрана входа.
+- `identity` — архив прежней конфигурации Keycloak для экспорта/отката; больше не запускается.
 - `tests/TrackNet.Api.Tests` — проверки API без БД и при недоступном подключении.
 
 Подробности маппинга, ограничения записи и работа со временем: [доступ к БД](docs/database-access.md).

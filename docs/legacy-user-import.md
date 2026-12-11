@@ -1,3 +1,7 @@
+> Обновление 11.12.2026: текущая авторизация — ASP.NET Core Identity в API, сессии в основной PostgreSQL.
+> Keycloak и identity-db больше не запускаются. Перед обновлением нужен [перенос пользователей](identity-migration.md).
+> Описания Keycloak/OIDC ниже — история предыдущей версии. Текущий контракт: [authentication.md](authentication.md).
+> Релиз содержит семь образов (без identity); старый identity package не очищается автоматически, оставлен для отката.
 # Перенос пользователей старой БД в Keycloak
 
 Восстановление TrackNet PostgreSQL не создаёт пользователей в отдельной БД Keycloak.

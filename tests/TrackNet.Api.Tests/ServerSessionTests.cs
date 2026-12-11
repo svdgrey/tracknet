@@ -4,7 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
-using Microsoft.AspNetCore.Authentication.OpenIdConnect;
+
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Hosting;
@@ -14,7 +14,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
-using Microsoft.IdentityModel.Protocols.OpenIdConnect;
+
 using Npgsql;
 using TrackNet.Api.Authentication;
 using Xunit;
@@ -61,11 +61,11 @@ public sealed class ServerSessionTests(ITestOutputHelper output)
         builder.AddTrackNetAuthentication();
         builder.Services.RemoveAll<IUserDirectory>();
         builder.Services.AddSingleton<IUserDirectory>(directory);
-        builder.Services.Configure<OpenIdConnectOptions>(AuthenticationExtensions.OidcScheme, options =>
-            options.Configuration = new OpenIdConnectConfiguration { EndSessionEndpoint = "https://identity.test/logout" });
+
         var app = builder.Build();
         app.UseAuthentication();
         app.UseAuthorization();
+        app.UseRateLimiter();
         app.MapTrackNetAuthentication();
         // Test-only login stands in for the validated OIDC callback, using the real cookie handler.
         app.MapGet("/test/login", async (HttpContext context) =>
@@ -87,7 +87,7 @@ public sealed class ServerSessionTests(ITestOutputHelper output)
     }
 
     [SessionDatabaseFact]
-    public async Task SmallCookieSurvivesApiReplacementAndLogoutRevokesItWithProviderHint()
+    public async Task SmallCookieSurvivesApiReplacementAndLogoutRevokesIt()
     {
         await using var database = await TestDatabase.Create();
         var directory = new Directory();
@@ -121,7 +121,7 @@ public sealed class ServerSessionTests(ITestOutputHelper output)
         authenticated.DefaultRequestHeaders.Add("X-XSRF-TOKEN", requestToken);
         var logout = await authenticated.PostAsync("/api/auth/logout", null);
         Assert.Equal(HttpStatusCode.Redirect, logout.StatusCode);
-        Assert.Contains("id_token_hint=" + LogoutToken, logout.Headers.Location!.ToString());
+        Assert.Equal("/login?loggedOut=1", logout.Headers.Location!.ToString());
         Assert.Equal(HttpStatusCode.Unauthorized, (await authenticated.GetAsync("/api/auth/me")).StatusCode);
         Assert.Equal(0L, await database.Scalar("SELECT count(*) FROM public.tracknet_auth_session"));
     }

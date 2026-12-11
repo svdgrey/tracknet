@@ -1,3 +1,7 @@
+> Обновление 11.12.2026: текущая авторизация — ASP.NET Core Identity в API, сессии в основной PostgreSQL.
+> Keycloak и identity-db больше не запускаются. Перед обновлением нужен [перенос пользователей](identity-migration.md).
+> Описания Keycloak/OIDC ниже — история предыдущей версии. Текущий контракт: [authentication.md](authentication.md).
+> Релиз содержит семь образов (без identity); старый identity package не очищается автоматически, оставлен для отката.
 # Контекст проекта для следующей сессии
 
 Сверено с кодом 04.12.2026, после коммита `085b5e0`. Это точка входа для разработчика/агента, а не заявление о полной готовности к production. При продолжении работы сначала прочитать этот файл, затем профильный документ и реализацию. Навигация: [индекс документации](README.md).
@@ -147,7 +151,7 @@ SDK alpha.3 опубликован; выпуск образов и провер�
 | Узел | Реализация и назначение |
 |---|---|
 | Оркестрация | `backend/TrackNet.AppHost/Program.cs`, Aspire 17 |
-| API | `backend/TrackNet.Api`, ASP.NET Core .NET 11; BFF cookie/OIDC, права и прикладные API |
+| API | `backend/TrackNet.Api`, ASP.NET Core .NET 11; ASP.NET Core Identity + серверные сессии, права и прикладные API |
 | Данные | `backend/TrackNet.Data`, EF Core 11 для существующей схемы; Npgsql для специализированных запросов истории |
 | Общая запись GPS | `backend/TrackNet.Gps`, привязка к транспорту, приём/дедупликация, IO и runtime presence |
 | Коллекторы | отдельные процессы Teltonika, Vitex Proto2, Vitex v1 (AskoIT), Queclink GL200 |
@@ -155,14 +159,14 @@ SDK alpha.3 опубликован; выпуск образов и провер�
 | Клиент | `frontend/src/app`, Angular 22.3, Optimus UI 2.1, Leaflet 1.9.4, Geoman Free 2.20.8 |
 | Проверки | `tests/TrackNet.Api.Tests`, другие проекты тестов в solution и `tests/browser` |
 
-Локально Angular слушает `localhost:4200`, API — `localhost:5173`; `/api` проксируется. Запуск и настройка — в корневом [README](../README.md). PostgreSQL может быть внешним или контейнерным (`Database:UseContainer`); локальный Keycloak — отдельный контейнер. OSRM и Nominatim можно подключить адресами либо запустить средствами AppHost. Публичный Nominatim не является fallback.
+Локально Angular слушает `localhost:4200`, API — `localhost:5173`; `/api` проксируется. Запуск и настройка — в корневом [README](../README.md). PostgreSQL может быть внешним или контейнерным (`Database:UseContainer`); авторизация размещена в API, отдельный Keycloak больше не запускается. OSRM и Nominatim можно подключить адресами либо запустить средствами AppHost. Публичный Nominatim не является fallback.
 
 Коллекторы по умолчанию выключены. В AppHost стандартные TCP-порты: Teltonika 5027, Proto2 5028, Vitex v1 5029, GL200 5030; локальный адрес приёма loopback, в Compose — 0.0.0.0. Для nav.in.ua использовать `scripts/Prepare-Compose.ps1 -Config deployments/nav.json`: включены только Askoit/Vitex v1 **10485** и Proto2 **10486**, timezone **UTC**, подтверждённый пользователем по старому серверу (`Etc/UTC`, старые коллекторы используют ToLocalTime). OSRM/Nominatim покрывают **всю Украину**, используют существующий `./osm/ukraine-latest.*`; OSRM закреплён по digest в скрипте, Nominatim остаётся **4.4 / PostgreSQL 14** с внешним volume **tracknet_nominatim-data**. Не обновлять этот volume до 5.3/PG16 и не запускать два Nominatim одновременно с одной БД. Общие настройки — `deployments/defaults.json`, профиль клиента — `deployments/<Name>.json`, отдельные игнорируемые секреты — `<Name>.secrets.json`. Выходной каталог `outputs/compose/<Name>`, окружение Aspire и постоянное имя Compose равны `Name`; добавление клиента не требует изменений Program.cs. `-ReuseImagesFrom` использует готовые образы без переноса чужих секретов. Старый Prepare-NavCompose — только совместимый вызов общего скрипта. Экспорт переносимого комплекта — `scripts/Export-ComposeBundle.ps1 -ComposeDirectory outputs/compose/nav`; данные БД/карт не входят в архив образов. Подготовка не запускает и не останавливает серверные сервисы.
 
 ## Состояние основных функций
 
 GitHub Actions `.github/workflows/container-images.yml` собирает восемь образов
-Linux amd64 (API/frontend/identity/пять коллекторов) при публикации GitHub Release
+Linux amd64 (API/frontend/пять коллекторов) при публикации GitHub Release
 или вручную. Обычный push кода/тега не публикует образы. После полного успеха `image-release/images.env` фиксирует
 digest всех образов; использовать его с `Prepare-Compose.ps1 -ReuseImagesFrom`
 для каждой установки. Секреты остаются локальными, автоматического деплоя нет.
@@ -183,7 +187,7 @@ VITEX_PACKAGES_TOKEN. Подробности: [container-images](container-image
 
 | Область | Текущее состояние / где продолжать |
 |---|---|
-| Вход и пользователи | OIDC Code + PKCE, HttpOnly cookie; права из PostgreSQL; управление через Keycloak service account. [Авторизация](authentication.md), [пользователи](user-management.md) |
+| Вход и пользователи | ASP.NET Core Identity; короткая HttpOnly cookie, сессии/credentials/права в основной PostgreSQL. [Авторизация](authentication.md), [пользователи](user-management.md) |
 | Транспорт | Группы, видимость, шаблон имени, редактор/фото, назначения модуля; выбор транспорта в деревьях должен использовать тот же шаблон. [Транспорт](vehicle-editing.md), [видимость](vehicle-visibility.md) |
 | Мониторинг | Последние позиции, дерево/счётчики, слежение, окно автомобиля, история с временем, геозоны, поиск адресов, печать и рулетка. [Текущий UI](current-ui.md), [мониторинг](monitoring.md) |
 | Геозоны | Дерево, splitter, Geoman, цвет, undo/redo, защита несохранённых изменений, zoom edit/preview. [Текущий UI](current-ui.md), [формат и API](geozones.md) |
@@ -223,7 +227,7 @@ VITEX_PACKAGES_TOKEN. Подробности: [container-images](container-image
 - Нет прямого PDF-экспорта отчётов: готовый XLSX и предусмотренные печатные представления. Microsoft Excel на сервере не используется.
 - Не заявлять полную поддержку протоколов: [Teltonika](teltonika-collector.md), [Proto2](vitex-collector.md), [Legacy](vitex-legacy-collector.md) описывают границы. Команды настройки/прошивки и аппаратная проверка не считаются готовыми по наличию TCP-тестов.
 - Полный production deployment и сквозная работа с физическими устройствами этой сверкой не проверялись. Не считать старые записи о тестах текущим прогоном.
-- Для контейнерной публикации AppHost использует Docker Compose (`prepare-compose`), frontend собирается в Nginx, коллекторы публикуют TCP-порты. PostgreSQL 17 TrackNet включён по умолчанию с bind mount `./data` относительно Compose YAML (переопределение `Database:DataDirectory`, внешний сервер — `Database:UseContainer=false`); legacy-бэкап/схема автоматически не восстанавливаются. Локальный запуск сохраняет прежний opt-in контейнера и named volume. По умолчанию включён production Keycloak с отдельной PostgreSQL/volume и прокси `/identity`; требуется публичный HTTPS origin. Внешний Keycloak опционален (`Identity:UseContainer=false`). Учётные записи из legacy/H2 автоматически не мигрируются. См. [docker-compose.md](docker-compose.md). Не путать подготовку образов с проверенным production-развёртыванием.
+- Для контейнерной публикации AppHost использует Docker Compose (`prepare-compose`), frontend собирается в Nginx, коллекторы публикуют TCP-порты. PostgreSQL 17 TrackNet включён по умолчанию с bind mount `./data` относительно Compose YAML (переопределение `Database:DataDirectory`, внешний сервер — `Database:UseContainer=false`); legacy-бэкап/схема автоматически не восстанавливаются. Локальный запуск сохраняет прежний opt-in контейнера и named volume. Keycloak и его БД исключены из Compose; до первого входа требуется явный перенос пользователей. См. [identity-migration.md](identity-migration.md) и [docker-compose.md](docker-compose.md). Не путать подготовку образов с проверенным production-развёртыванием.
 - `legacy-ui-audit.md`, `vehicle-ui-audit.md` и ранние разделы плана — история сверки. Старое «не перенесено» сверять с текущим кодом, а не превращать автоматически в задачу.
 
 ## Возобновление работы и проверки

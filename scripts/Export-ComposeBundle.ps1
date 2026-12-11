@@ -95,8 +95,8 @@ and startup logs to verify the update. A dump file
 is not a PostgreSQL data directory. This bundle does not contain database data.
 
 Configure an HTTPS reverse proxy for the public origin, forwarding all paths
-(including /identity) to frontend port 4200. The API container must also reach
-that public HTTPS origin. Set up/import TrackNet users in Keycloak separately.
+to frontend port 4200. Authentication runs in the API with ASP.NET Core Identity.
+Before first login, import users as described in docs/identity-migration.md.
 
 After the database and HTTPS are ready:
   docker compose --env-file ENV_FILE up -d
@@ -104,8 +104,8 @@ After the database and HTTPS are ready:
 
 Published ports are listed in ports.txt (taken from this exact Compose).
 Only expose ports for the protocols you use. PostgreSQL and collector status
-HTTP ports are internal. Identity data uses a separate named Docker volume.
-For updates keep ./data, the identity volume, the same Compose project name,
+HTTP ports are internal. Credentials and sessions use the main PostgreSQL DB.
+For updates keep ./data, the same Compose project name,
 and matching secrets. Do not use "down -v" for an ordinary update.
 
 Maps: transfer/reuse the directories referenced by OSRM and Nominatim bind mounts.

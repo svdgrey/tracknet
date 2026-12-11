@@ -3,6 +3,7 @@
   <ItemGroup>
     <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="11.0.0" />
     <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" PrivateAssets="all" />
+
   </ItemGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
@@ -13,5 +14,6 @@
     <EmbeddedResource Include="../../scripts/sql/003-report-jobs.sql" LogicalName="TrackNet.Data.Migrations.report-jobs.sql" />
     <EmbeddedResource Include="../../scripts/sql/004-server-sessions.sql" LogicalName="TrackNet.Data.Migrations.server-sessions.sql" />
     <EmbeddedResource Include="../../scripts/sql/005-device-messaging.sql" LogicalName="TrackNet.Data.Migrations.device-messaging.sql" />
+    <EmbeddedResource Include="../../scripts/sql/006-local-identity.sql" LogicalName="TrackNet.Data.Migrations.local-identity.sql" />
   </ItemGroup>
 </Project>

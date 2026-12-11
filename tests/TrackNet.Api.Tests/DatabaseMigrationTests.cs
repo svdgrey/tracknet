@@ -12,7 +12,7 @@ public sealed class DatabaseMigrationTests
     [Fact]
     public void CatalogContainsOnlyExplicitAdditiveScriptsWithStableChecksums()
     {
-        Assert.Equal(Enumerable.Range(1, 7), DatabaseMigrations.All.Select(m => m.Version));
+        Assert.Equal(Enumerable.Range(1, 8), DatabaseMigrations.All.Select(m => m.Version));
         foreach (var migration in DatabaseMigrations.All)
         {
             Assert.DoesNotMatch(@"(?im)^\s*(DELETE|UPDATE|DROP|TRUNCATE|BEGIN|COMMIT)\b", migration.Sql);
@@ -39,8 +39,8 @@ public sealed class DatabaseMigrationTests
             """);
         var rule = await Scalar(source, "SELECT pg_get_ruledef(oid) FROM pg_rewrite WHERE rulename='old_month_insert'");
         var results = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => new DatabaseMigrator(source).ApplyAsync()));
-        Assert.All(results, version => Assert.Equal(7, version));
-        Assert.Equal(7L, await Scalar(source, "SELECT count(*) FROM tracknet_schema_migration"));
+        Assert.All(results, version => Assert.Equal(8, version));
+        Assert.Equal(8L, await Scalar(source, "SELECT count(*) FROM tracknet_schema_migration"));
         Assert.Equal("404426333", await Scalar(source, "SELECT serial_no FROM module WHERE id=5"));
         Assert.Equal(true, await Scalar(source, "SELECT accept_data FROM module WHERE id=5"));
         Assert.Equal(5, await Scalar(source, "SELECT module_id FROM vehicle WHERE id=5"));
@@ -80,7 +80,7 @@ public sealed class DatabaseMigrationTests
         Assert.Equal("existing-key", await Scalar(source, "SELECT xml FROM tracknet_data_protection_key"));
         Assert.Equal("Queued", await Scalar(source, "SELECT state FROM tracknet_device_outbox"));
         Assert.Equal("keep", await Scalar(source, "SELECT fingerprint FROM report_job"));
-        Assert.Equal(7L, await Scalar(source, "SELECT count(*) FROM tracknet_schema_migration"));
+        Assert.Equal(8L, await Scalar(source, "SELECT count(*) FROM tracknet_schema_migration"));
     });
 
     [ManagementDatabaseFact]
@@ -88,16 +88,16 @@ public sealed class DatabaseMigrationTests
     {
         var migrator = new DatabaseMigrator(source);
         await migrator.ApplyAsync();
-        var bad = new DatabaseMigration(8,"test-upgrade","CREATE TABLE public.test_upgrade(id integer); SELECT 1/0;");
+        var bad = new DatabaseMigration(9,"test-upgrade","CREATE TABLE public.test_upgrade(id integer); SELECT 1/0;");
         var error = await Assert.ThrowsAsync<InvalidOperationException>(() => migrator.ApplyAsync([.. DatabaseMigrations.All, bad]));
-        Assert.Contains("migration 8", error.Message);
+        Assert.Contains("migration 9", error.Message);
         Assert.Equal(true, await Scalar(source, "SELECT to_regclass('public.test_upgrade') IS NULL"));
-        Assert.Equal(7, await Scalar(source, "SELECT max(version) FROM tracknet_schema_migration"));
+        Assert.Equal(8, await Scalar(source, "SELECT max(version) FROM tracknet_schema_migration"));
         var changed = DatabaseMigrations.All.ToArray();
         changed[0] = changed[0] with { Sql = changed[0].Sql + "\nSELECT 1;" };
         Assert.Contains("checksum", (await Assert.ThrowsAsync<InvalidOperationException>(() => migrator.ApplyAsync(changed))).Message);
         await migrator.ApplyAsync([.. DatabaseMigrations.All, bad with { Sql="CREATE TABLE public.test_upgrade(id integer);" }]);
-        Assert.Equal(8, await Scalar(source, "SELECT max(version) FROM tracknet_schema_migration"));
+        Assert.Equal(9, await Scalar(source, "SELECT max(version) FROM tracknet_schema_migration"));
         Assert.Contains("newer", (await Assert.ThrowsAsync<InvalidOperationException>(() => migrator.ApplyAsync())).Message);
     });
 
@@ -128,7 +128,7 @@ public sealed class DatabaseMigrationTests
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() => new DatabaseMigrator(source).ApplyAsync(cancel.Token));
             Assert.Equal(true, await Scalar(source, "SELECT to_regclass('tracknet_schema_migration') IS NULL"));
         }
-        Assert.Equal(7, await new DatabaseMigrator(source).ApplyAsync());
+        Assert.Equal(8, await new DatabaseMigrator(source).ApplyAsync());
     });
 
     [ManagementDatabaseFact]
