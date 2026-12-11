@@ -58,3 +58,5 @@ ClientId/ClientSecret и IdentityManagement настройки не исполь
 
 Исходные рекомендации: [ASP.NET Identity custom stores](https://learn.microsoft.com/aspnet/core/security/authentication/identity-custom-storage-providers),
 [Keycloak offline export](https://www.keycloak.org/server/importExport).
+
+Оформление /login восстановлено по старому TrackNet: оригинальный logo.png, компактная карточка, поля с подчёркиванием и тёмная кнопка входа. Кнопка гостевого входа удалена по запросу пользователя. Запросы Identity и серверные сессии не изменены.

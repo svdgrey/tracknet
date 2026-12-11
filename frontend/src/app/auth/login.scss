@@ -1,0 +1,74 @@
+// Login geometry and controls from the original TrackNet dark-blue theme.
+// Scoped to this page so the legacy theme cannot change other editors.
+.login-main { padding-top: 75px; }
+.login-content { padding: 16px; }
+.login-panel {
+  text-align: center;
+  width: 350px;
+  max-width: 100%;
+  min-height: 440px;
+  padding: 50px 20px;
+  margin: 100px auto 0;
+  border-radius: 2px;
+  box-shadow: 0 1px 3px #0003, 0 1px 1px #00000024, 0 2px 1px -1px #0000001f;
+
+  .ui-g-12 { padding: 25px 40px; }
+  img { max-width: 100%; }
+  form { width: 100%; }
+}
+.ui-inputtext {
+  width: 100%;
+  color: #212121;
+  background: transparent no-repeat;
+  background-image: linear-gradient(#3e464c, #3e464c), linear-gradient(#bdbdbd, #bdbdbd);
+  background-size: 0 2px, 100% 1px;
+  background-position: 50% 100%, 50% 100%;
+  transition: background-size .3s cubic-bezier(.64, .09, .08, 1);
+  border: 0;
+  border-radius: 0;
+  padding: 2px;
+  font: inherit;
+
+  &:focus { background-size: 100% 2px, 100% 1px; outline: none; }
+  &:disabled { border-bottom: 1px dotted; }
+}
+.ui-button {
+  width: 100%;
+  height: 2.25em;
+  padding: 0 1em;
+  border: 0;
+  border-radius: 3px;
+  background: #3e464c;
+  color: white;
+  font: inherit;
+  cursor: pointer;
+  box-shadow: 0 1px 2.5px #00000042, 0 1px 5px #00000029;
+  transition: background-color .3s;
+
+  &:enabled:hover { background: #2b3135; }
+  &:focus-visible { outline: 2px solid #556068; outline-offset: 2px; }
+  &:disabled { opacity: .6; cursor: default; }
+}
+.login-message {
+  position: fixed;
+  top: 20px;
+  right: 20px;
+  width: 300px;
+  max-width: calc(100vw - 32px);
+  padding: 14px;
+  background: #2196f3;
+  color: white;
+  box-shadow: 0 2px 5px #0004;
+  border-radius: 3px;
+
+  p { margin-bottom: 0; }
+}
+@media (max-width: 640px) {
+  .login-panel {
+    width: 300px;
+    padding: 40px 20px;
+    margin-top: 75px;
+
+    .ui-g-12 { padding: 20px; }
+  }
+}
