@@ -13,15 +13,16 @@ public static class LegacyHeartbeat
         if (interval <= TimeSpan.Zero || answerWaitTime <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
         while (true)
         {
-            var remaining = interval - transactions.IdleTime;
+            var remaining = interval - transactions.TimeSinceLastIncomingPacket;
             if (remaining > TimeSpan.Zero)
             {
                 await Task.Delay(remaining, ct);
-                continue; // Traffic during the delay postpones synchronization.
+                continue; // Only validated incoming packets postpone synchronization.
             }
-            // Once sent, ONLY its matching reply completes this request. GPS activity
-            // affects the next idle deadline, never the current request's answer deadline.
-            await transactions.SendAndWaitAsync(0x02, ReadOnlyMemory<byte>.Empty, 0x00, answerWaitTime, ct, alternativeType: 0x07);
+            // Any validated incoming packet proves the connection is alive, even if
+            // it is not a Sync ACK. The next probe waits for a new receive-idle interval.
+            await transactions.SendAndWaitAsync(0x02, ReadOnlyMemory<byte>.Empty, 0x00, answerWaitTime, ct,
+                alternativeType: 0x07, acceptIncomingActivity: true);
         }
     }
 }

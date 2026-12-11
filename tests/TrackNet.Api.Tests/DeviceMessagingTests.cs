@@ -155,17 +155,18 @@ public sealed class DeviceMessagingTests
     }
 
     [Fact]
-    public async Task LegacySyncTimeoutClosesSocketEvenWhenGpsPacketsArrive()
+    public async Task LegacyGpsConfirmsPendingSyncAndDoesNotDisconnectAfterOldAnswerDeadline()
     {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(40));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(50));
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var registry = new CollectorConnections();
         var server = Task.Run(async () =>
         {
             using var socket = await listener.AcceptTcpClientAsync(stop.Token);
-            await Assert.ThrowsAsync<TimeoutException>(() => new LegacySession(new GpsStore(), registry,
-                heartbeatOptions: new() { AnswerWaitTime = TimeSpan.FromMilliseconds(150) }).Run(socket.GetStream(), stop.Token));
+            try { await new LegacySession(new GpsStore(), registry,
+                heartbeatOptions: new() { AnswerWaitTime = TimeSpan.FromMilliseconds(150) }).Run(socket.GetStream(), stop.Token); }
+            catch (EndOfStreamException) { }
         });
         using var client = new TcpClient();
         await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, stop.Token);
@@ -176,12 +177,22 @@ public sealed class DeviceMessagingTests
         payload[9] = 1; // Device-provided TimeWait overrides the 150ms bootstrap setting.
         await stream.WriteAsync(LegacyPacket.Frame(1, 13, payload), stop.Token);
         Assert.Equal(2, (await ReadFrame(stream, stop.Token))[4]);
-        var elapsed = System.Diagnostics.Stopwatch.StartNew();
-        await stream.WriteAsync(Convert.FromHexString((string)VitexLegacyTests.Vectors.Last()[0]), stop.Token);
-        await ReadFrame(stream, stop.Token); // GPS ACK is not a SyncAnswer.
-        Assert.Equal(0, await stream.ReadAsync(new byte[1], stop.Token));
+        // TimeWait=1 plus five seconds grace: a STATUS after two seconds still works.
+        await Task.Delay(2000, stop.Token);
+        for (var i = 0; i < 4; i++)
+        {
+            await Task.Delay(400, stop.Token);
+            await stream.WriteAsync(Convert.FromHexString((string)VitexLegacyTests.Vectors.Last()[0]), stop.Token);
+            Assert.Equal(0, (await ReadFrame(stream, stop.Token))[4]); // Each GPS confirms liveness and receives ACK.
+            Assert.False(server.IsCompleted);
+        }
+        // No matching Sync ACK was sent. TimeWait plus grace after the last GPS must
+        // not disconnect: the next probe is due only after 30 seconds of silence.
+        await Task.Delay(6500, stop.Token);
+        Assert.False(server.IsCompleted);
+        Assert.True(registry.Snapshot().Any());
+        client.Close();
         await server;
-        Assert.True(elapsed.Elapsed >= TimeSpan.FromMilliseconds(700));
         Assert.Empty(registry.Snapshot());
     }
 

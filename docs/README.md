@@ -65,6 +65,8 @@
 ## Приём и датчики
 
 - [Недостоверный GPS, сохранение датчиков и область в .env](gps-quality.md)
+- [Сверка первого протокола трекера с документом v2.0](vitex-track-v2.0-audit.md)
+- [Первый протокол трекера v2.0 — исходный PDF](vitex-track-protocol-v2.0.pdf)
 
 - [External Vitex Device SDK and shared message contracts](device-sdk.md)
 - [Общий менеджер сообщений, PostgreSQL inbox/outbox и границы протоколов](device-messaging.md)

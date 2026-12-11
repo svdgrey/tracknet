@@ -50,7 +50,7 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
                         if (uid.HasValue && uid != packet.Uid) throw new InvalidDataException("Legacy UID changed during connection.");
                         uid = packet.Uid;
                     }
-                    transactions.ObserveIncomingPacket();
+                    transactions.ObserveIncomingPacket(packet);
                     var matched = packet.Type == 0x0d ? transactions.Expects(packet) : transactions.TryComplete(packet);
                     // Once registered, a stale configuration response must not mutate the session.
                     if (configured && packet.Type == 0x0d && packet.Number <= 127 && !matched) continue;
@@ -91,7 +91,7 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
                         transactions.TryComplete(packet);
                         if (heartbeat == null && syncSeconds > 0)
                             heartbeat = Watch(LegacyHeartbeat.Run(transactions, TimeSpan.FromSeconds(syncSeconds),
-                                answerWaitTime, lifetime.Token));
+                                packet.Settings().SyncAnswerTimeout, lifetime.Token));
                         if (commands == null && messages != null)
                             commands = Watch(messages.RunConnected(new LegacyCommandSession(device, store, transactions, answerWaitTime), lifetime.Token));
                     }
