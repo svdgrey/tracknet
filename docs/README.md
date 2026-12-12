@@ -26,7 +26,8 @@
 ## Доступ и управление
 
 - [Вход и управление пользователями](authentication.md)
-- [Перенос legacy-пользователей в production Keycloak](legacy-user-import.md)
+- [Перенос пользователей Киевводоканала из старой базы без Keycloak](identity-migration.md#старая-база-киевводоканала-без-keycloak)
+- [Историческая инструкция: перенос legacy-пользователей в Keycloak](legacy-user-import.md)
 - [Управление пользователями](user-management.md)
 - [Список транспорта и видимость](vehicle-visibility.md)
 - [Редактирование транспорта и групп](vehicle-editing.md)
