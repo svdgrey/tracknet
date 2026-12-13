@@ -132,6 +132,11 @@ Compose, а `Database__UseContainer=false` оставляет только вн�
 через `Database__UseContainer=true` и использует named volume. PostgreSQL Keycloak
 (`identity-db`) изолирован и по-прежнему хранит данные в своём named volume.
 
+При публикации Aspire задаёт `restart: unless-stopped` всем сгенерированным сервисам
+кроме `osrm`. Сервисы, остановленные вручную, останутся остановленными после
+перезапуска Docker. Для nginx из отдельного override-файла политика задаётся в самом
+override. Исключение OSRM из автоперезапуска не исключает его из `docker compose up`.
+
 OSRM/Nominatim в Compose включены по умолчанию (локально — по-прежнему opt-in).
 Для внешних сервисов задать `Routing:UseContainer=false` / `Geocoding:UseContainer=false`
 и соответствующие `BaseUrl`. Порты 5000/8080 доступны API внутри сети Compose,

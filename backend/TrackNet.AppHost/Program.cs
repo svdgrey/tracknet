@@ -18,6 +18,15 @@ var compose = builder.AddDockerComposeEnvironment("compose")
 if (builder.Configuration["Deployment:Name"] is string deploymentName)
     compose.ConfigureComposeFile(file => file.Name = deploymentName);
 var publishing = builder.ExecutionContext.IsPublishMode;
+if (publishing)
+    compose.ConfigureComposeFile(file =>
+    {
+        foreach (var (name, service) in file.Services)
+        {
+            if (name != "osrm")
+                service.Restart = "unless-stopped";
+        }
+    });
 if (publishing && builder.Configuration.GetValue<bool>("Deployment:PullLatest"))
     compose.ConfigureComposeFile(file =>
     {
