@@ -135,9 +135,14 @@ Compose, а `Database__UseContainer=false` оставляет только вн�
 При публикации Aspire задаёт `restart: unless-stopped` всем сгенерированным сервисам
 кроме `osrm`. Сервисы, остановленные вручную, останутся остановленными после
 перезапуска Docker. Для nginx из отдельного override-файла политика задаётся в самом
-override. Исключение OSRM из автоперезапуска не исключает его из `docker compose up`.
+override.
 
-OSRM/Nominatim в Compose включены по умолчанию (локально — по-прежнему opt-in).
+По умолчанию Aspire включает оба сервиса в YAML. Обычный `docker compose up -d`
+запускает Nominatim. OSRM получает профиль `routing` и запускается по запросу
+командой `docker compose up -d osrm` или вместе со всеми сервисами через
+`docker compose --profile routing up -d`. API сохраняет `Routing__BaseUrl`
+и запускается без зависимости от OSRM. Локальный запуск Aspire с включённым
+контейнером OSRM по-прежнему ждёт его готовности.
 Для внешних сервисов задать `Routing:UseContainer=false` / `Geocoding:UseContainer=false`
 и соответствующие `BaseUrl`. Порты 5000/8080 доступны API внутри сети Compose,
 не публикуются на хост. По умолчанию OSRM читает `./maps/osrm/region.osrm*`,
@@ -187,9 +192,10 @@ docker stats --no-stream
 free -h
 ```
 
-Эта запись описывает фактическое состояние сервера. Профиль генерации `nav.json`
-не изменялся при остановке OSRM вручную: после повторной генерации Compose
-необходимо сохранить описанное разделение сервисов и проверить зависимости API.
+Для новых комплектов разделять файлы ради отключения OSRM уже не требуется.
+На сервере с несколькими Compose-файлами проверьте итоговую конфигурацию через
+`docker compose config --services` и `docker compose --profile routing config --services`.
+OSRM должен присутствовать только во втором списке.
 
 ### Исходные параметры подготовки комплекта
 

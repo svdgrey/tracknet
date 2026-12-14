@@ -23,7 +23,9 @@ if (publishing)
     {
         foreach (var (name, service) in file.Services)
         {
-            if (name != "osrm")
+            if (name == "osrm")
+                service.Profiles.Add("routing");
+            else
                 service.Restart = "unless-stopped";
         }
     });
@@ -70,7 +72,9 @@ if (builder.Configuration.GetValue("Routing:UseContainer", publishing))
             throw new InvalidOperationException("Prepare OSRM data first: scripts/Prepare-Osrm.ps1.");
         osrm.WithBindMount(data, "/data", isReadOnly: true);
     }
-    api.WithEnvironment("Routing__BaseUrl", osrm.GetEndpoint("http")).WaitFor(osrm);
+    api.WithEnvironment("Routing__BaseUrl", osrm.GetEndpoint("http"));
+    if (!publishing)
+        api.WaitFor(osrm);
 }
 else if (!string.IsNullOrWhiteSpace(builder.Configuration["Routing:BaseUrl"]))
     api.WithEnvironment("Routing__BaseUrl", builder.Configuration["Routing:BaseUrl"]!);
