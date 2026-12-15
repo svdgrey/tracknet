@@ -1,55 +1,54 @@
 #!/usr/bin/env bash
 set -euo pipefail
-cd /opt/tracknet
-base=(docker compose -f compose.db.yaml -f compose.preview.yaml -f compose.maps.yaml -f compose.collectors.yaml)
-dc=("${base[@]}" -f compose.gateway.yaml)
-mode=${1:---ssh}
-case "$mode" in
-  --demo-http) dc+=(-f compose.demo-http.yaml) ;;
-  --ssh) ;;
-  *) echo "Usage: $0 [--ssh|--demo-http]" >&2; exit 2 ;;
-esac
-"${dc[@]}" config -q
-"${dc[@]}" config --format json | python3 -c '
-import json,sys
+cd "$(dirname "$0")/.."
+[[ $# == 0 ]] || { echo "Configure the gateway in .env and run without arguments" >&2; exit 2; }
+# Use the same COMPOSE_FILE, project and profiles as ordinary Compose commands.
+settings=$(docker compose config --format json | python3 -c '
+import json,sys,re
 s=json.load(sys.stdin)["services"]
-assert not s["frontend"].get("ports") and not s["api"].get("ports")
-assert all(not s[k].get("ports") for k in ("postgres","ua-nominatim","ua-osrm"))
-ports={(p["host_ip"],str(p["published"])) for p in s["gateway"]["ports"]}
-expected={("127.0.0.1","18420")}
-if sys.argv[1]=="--demo-http":
-    expected.add(("192.168.99.56","80"))
-    assert s["api"]["environment"]["Authentication__RequireHttps"]=="false"
-    assert s["gateway"]["environment"]["TRACKNET_PROXY_PROTO"]=="http"
-assert ports==expected
-assert not s["frontend"].get("volumes")
-' "$mode"
-"${dc[@]}" pull gateway api frontend
-"${dc[@]}" run --rm --no-deps gateway nginx -t
-old_api=$(docker inspect -f '{{.Image}}' "$("${base[@]}" ps -q api)")
-old_web=$(docker inspect -f '{{.Image}}' "$("${base[@]}" ps -q frontend)")
-docker tag "$old_api" tracknet/kvk-api:before-gateway
-docker tag "$old_web" tracknet/kvk-frontend:before-gateway
+for name in ("api","frontend","tiles","osrm","ua-osrm","nominatim","ua-nominatim","postgres"):
+    if s.get(name,{}).get("ports"):
+        sys.exit(name+" must not publish host ports")
+g=s["gateway"]
+e=g["environment"]
+host=e["PUBLIC_HOST"]
+if not re.fullmatch(r"[a-z0-9.-]+",host): sys.exit("Set PUBLIC_HOST to a lowercase hostname")
+port, = g["ports"]
+bind=port["host_ip"]
+if e["TLS_TERMINATION"]=="proxy" and bind!="127.0.0.1":
+    sys.exit("The HTTP listener behind a TLS proxy must bind to 127.0.0.1")
+if e["HTTPS_ENABLED"] != s["api"]["environment"]["Authentication__RequireHttps"]:
+    sys.exit("Cookie policy mismatch")
+if bind=="0.0.0.0": bind="127.0.0.1"
+scheme="https" if e["TLS_TERMINATION"]=="gateway" and e["HTTPS_ENABLED"]=="true" else "http"
+print(scheme,host,port["published"],bind)
+')
+read -r scheme host port bind <<<"$settings"
+docker compose pull gateway api frontend
+docker compose run --rm --no-deps gateway nginx -t
+# Keep the previous local images for recovery without changing the database or providers.
+tag=before-gateway-$(date +%s)
+for service in api frontend; do
+  old=$(docker compose ps -q "$service")
+  if [[ -n $old ]]; then
+    docker tag "$(docker inspect -f '{{.Image}}' "$old")" "ghcr.io/svdgrey/tracknet/$service:$tag"
+  fi
+done
 rollback() {
   trap - EXIT
-  echo "Gateway checks failed, restoring previous web containers"
-  "${dc[@]}" stop gateway || true
-  "${base[@]}" -f - up -d --no-deps --pull never api frontend <<'YAML'
-services:
-  api:
-    image: tracknet/kvk-api:before-gateway
-  frontend:
-    image: tracknet/kvk-frontend:before-gateway
-YAML
+  echo "Gateway checks failed. Stopping the listener and restoring previous web images if available." >&2
+  docker compose stop gateway || true
+  if docker image inspect "ghcr.io/svdgrey/tracknet/api:$tag" "ghcr.io/svdgrey/tracknet/frontend:$tag" >/dev/null 2>&1; then
+    TRACKNET_WEB_VERSION="$tag" docker compose up -d --no-deps --pull never api frontend
+  fi
 }
 trap rollback EXIT
-"${dc[@]}" up -d --no-deps --pull never api frontend
-"${dc[@]}" up -d --no-deps --pull never --force-recreate gateway
-url=http://127.0.0.1:18420
+docker compose up -d --no-deps --pull never api frontend
+docker compose up -d --no-deps --pull never --force-recreate gateway
 check() {
   local code
-  code=$(curl -sS --max-time 15 -o /dev/null -w '%{http_code}' "$url$1") || return 1
-  [[ "$code" == "$2" ]] || { echo "$1 HTTP $code, expected $2"; return 1; }
+  code=$(curl --noproxy "*" --resolve "$host:$port:$bind" -sS --max-time 15 -o /dev/null -w '%{http_code}' "$scheme://$host:$port$1") || return 1
+  [[ "$code" == "$2" ]] || { echo "$1 HTTP $code, expected $2" >&2; return 1; }
   echo "$1 HTTP $code"
 }
 for i in {1..40}; do
@@ -60,22 +59,15 @@ check /api/auth/csrf 204
 check / 200
 check /login 200
 check /api/auth/me 401
-check /api/docs/ 401
-check /api/openapi/v1.json 401
-check /tiles/unknown 404
+check /api/docs/ 200
+check /api/openapi/scalar.json 200
+check /api/openapi/v1.json 200
+check /api/monitoring/config 401
+check /api/monitoring/tiles/12/2395/1370.png 401
+check /tiles/12/2395/1370.png 404
+check /osrm/route 404
+check /nominatim/search 404
 check /internal/connections 404
-curl -fsS --max-time 25 "$url/tiles/12/2395/1370.png" | python3 -c 'import sys; b=sys.stdin.buffer.read(); assert b.startswith(b"\x89PNG\r\n\x1a\n") and len(b)>1000'
-echo "Kyiv PNG OK"
-if [[ "$mode" == --demo-http ]]; then
-  url=http://192.168.99.56
-  check / 200
-  check /api/docs/ 401
-  curl -fsS -D - -o /dev/null "$url/api/auth/csrf" | python3 -c '
-import sys
-cookies=[line.lower() for line in sys.stdin if line.lower().startswith("set-cookie:")]
-assert len(cookies)==2 and all("; secure" not in line for line in cookies)
-print("HTTP CSRF cookies OK")'
-fi
 trap - EXIT
-"${dc[@]}" ps gateway frontend api
+docker compose ps gateway frontend api
 echo "Gateway ready"

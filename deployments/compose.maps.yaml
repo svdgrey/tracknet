@@ -1,4 +1,4 @@
-# Overlay for kvk compose.db.yaml + compose.preview.yaml
+# Optional local providers for a prepared Ukraine dataset.
 x-common: &common
   networks: [aspire]
   logging:
@@ -9,6 +9,7 @@ x-common: &common
 
 services:
   tiles:
+    profiles: [tiles]
     <<: *common
     image: maptiler/tileserver-gl:v5.7.0
     restart: unless-stopped
@@ -17,25 +18,9 @@ services:
     volumes:
       - ./maps/tiles:/data:ro
       - /tracknet/osm/ukraine.mbtiles:/data/legacy.mbtiles:ro
-    ports:
-      - "127.0.0.1:1234:8080"
-
-  frontend:
-    volumes:
-      - ./maps/tiles/tracknet.conf.template:/etc/nginx/templates/default.conf.template:ro
-
-  api:
-    environment:
-      Map__Sources__0__Id: osm
-      Map__Sources__0__Name: "Україна · Локальна карта"
-      Map__Sources__0__Url: "/tiles/{z}/{x}/{y}.png"
-      Map__Sources__0__Attribution: "© OpenStreetMap contributors · OpenMapTiles · OSM Bright"
-      Map__Sources__0__AttributionUrl: https://www.openstreetmap.org/copyright
-      Map__Sources__0__MaxNativeZoom: "19"
-      Routing__BaseUrl: http://ua-osrm:5000
-      Geocoding__BaseUrl: http://ua-nominatim:8080
 
   ua-osrm:
+    profiles: [osrm]
     <<: *common
     image: ghcr.io/project-osrm/osrm-backend:v6.0.0
     restart: unless-stopped
@@ -45,6 +30,7 @@ services:
     command: ["osrm-routed", "--algorithm", "mld", "-t", "2", "/data/ukraine.osrm"]
 
   ua-nominatim:
+    profiles: [nominatim]
     <<: *common
     image: mediagis/nominatim:5.3
     restart: unless-stopped

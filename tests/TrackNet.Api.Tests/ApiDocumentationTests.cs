@@ -11,25 +11,31 @@ namespace TrackNet.Api.Tests;
 public sealed partial class AuthenticationTests
 {
     [Fact]
-    public async Task DocumentationRequiresSessionAndCoversEveryApiEndpoint()
+    public async Task PublicDocumentationCoversEveryApiEndpointWithoutGrantingAccess()
     {
         await using var factory = Create(new Directory()).WithWebHostBuilder(b =>
             b.UseSetting("Authentication:CookieName", "test-tracknet"));
-        using var anonymous = factory.CreateClient();
-        foreach (var url in new[] { "/api/docs/", "/api/docs-config.js", "/api/openapi/v1.json" })
-            Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync(url)).StatusCode);
-
-        using var client = Client(factory);
+        using var client = factory.CreateClient(new Microsoft.AspNetCore.Mvc.Testing.WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
         var redirect = await client.GetAsync("/api/docs");
         Assert.Equal("/api/docs/", new Uri(redirect.RequestMessage!.RequestUri!, redirect.Headers.Location!).AbsolutePath);
         var html = await client.GetStringAsync("/api/docs/");
         Assert.Contains("VITEX TRACKNET API Documentation", html);
         Assert.Contains("/api/docs-config.js", html);
-        Assert.Contains("api/openapi/v1.json", html);
+        Assert.Contains("api/openapi/scalar.json", html);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/docs/scalar.js")).StatusCode);
         var config = await client.GetStringAsync("/api/docs-config.js");
         Assert.Contains("customFetch", config);
         Assert.Contains("url: location.origin", config);
+        Assert.Contains("credentials: 'omit'", config);
+        Assert.DoesNotContain("document.cookie", config);
+        Assert.DoesNotContain("/api/auth/csrf", config);
+        using var scalar = JsonDocument.Parse(await client.GetStringAsync("/api/openapi/scalar.json"));
+        var schemes = scalar.RootElement.GetProperty("components").GetProperty("securitySchemes");
+        Assert.Equal("TrackNetApiKey", Assert.Single(schemes.EnumerateObject()).Name);
+        Assert.Equal("X-API-Key", schemes.GetProperty("TrackNetApiKey").GetProperty("name").GetString());
+        var operations = scalar.RootElement.GetProperty("paths");
+        Assert.DoesNotContain("TrackNetSession", operations.ToString());
+        Assert.Contains("Reference only", operations.GetProperty("/api/auth/login").GetProperty("post").GetProperty("description").GetString());
         var response = await client.GetAsync("/api/openapi/v1.json");
         var json = await response.Content.ReadAsStringAsync();
         Assert.True(response.IsSuccessStatusCode, json);
@@ -40,6 +46,9 @@ public sealed partial class AuthenticationTests
         Assert.Equal("cookie", scheme.GetProperty("in").GetString());
         Assert.Equal("test-tracknet", scheme.GetProperty("name").GetString());
         var paths = root.GetProperty("paths");
+        Assert.Contains("image/png", paths.GetProperty("/api/monitoring/tiles/{z}/{x}/{y}.png").ToString());
+        foreach (var url in new[] { "/api/auth/me", "/api/monitoring/config", "/api/monitoring/tiles/0/0/0.png" })
+            Assert.Equal(HttpStatusCode.Unauthorized, (await client.GetAsync(url)).StatusCode);
         var routes = factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.RoutePattern.RawText?.StartsWith("/api/") == true &&
                         !e.RoutePattern.RawText.StartsWith("/api/docs") && !e.RoutePattern.RawText.StartsWith("/api/openapi/"));
@@ -47,6 +56,7 @@ public sealed partial class AuthenticationTests
         {
             var path = Regex.Replace(route.RoutePattern.RawText!, ":(int|guid)", "").TrimEnd('/');
             Assert.True(paths.TryGetProperty(path, out var entry), path);
+            Assert.True(operations.TryGetProperty(path, out var scalarEntry), path);
             foreach (var method in route.Metadata.GetRequiredMetadata<HttpMethodMetadata>().HttpMethods)
             {
                 var op = entry.GetProperty(method.ToLowerInvariant());
@@ -58,6 +68,9 @@ public sealed partial class AuthenticationTests
                                  (!path.StartsWith("/api/auth/") || path == "/api/auth/me");
                 Assert.Equal(acceptsKey, op.TryGetProperty("security", out var security) &&
                     security.EnumerateArray().Any(s => s.TryGetProperty("TrackNetApiKey", out _)));
+                var scalarOp = scalarEntry.GetProperty(method.ToLowerInvariant());
+                Assert.Equal(acceptsKey, scalarOp.TryGetProperty("security", out var keys) &&
+                    keys.EnumerateArray().Any(s => s.TryGetProperty("TrackNetApiKey", out _)));
                 if (method != "GET")
                     Assert.Contains(op.GetProperty("parameters").EnumerateArray(),
                         p => p.GetProperty("name").GetString() == "X-XSRF-TOKEN" &&

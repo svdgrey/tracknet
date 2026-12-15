@@ -19,6 +19,18 @@ public static class MapSources
 {
     public static MapSourceConfig Read(IConfiguration configuration)
     {
+        // Gateway deployments expose only the authorized TrackNet URL, even with a legacy Sources array.
+        if (configuration["Map:TileUpstream"] is { } upstream)
+        {
+            if (string.IsNullOrWhiteSpace(upstream)) return new(null, []);
+            return new("osm", [new TileSource
+            {
+                Id = "osm", Name = configuration["Map:TileName"] ?? "OpenStreetMap",
+                Url = MapTiles.Path, Main = true, Opacity = 1,
+                Attribution = configuration["Map:Attribution"] ?? "© OpenStreetMap contributors",
+                AttributionUrl = "https://www.openstreetmap.org/copyright"
+            }]);
+        }
         var section=configuration.GetSection("Map:Sources");
         var sources=section.Get<TileSource[]>();
         if(sources==null) sources=[new(){Id="osm",Name="OpenStreetMap",Url=configuration["Map:TileUrl"]??"https://tile.openstreetmap.org/{z}/{x}/{y}.png",Attribution=configuration["Map:Attribution"]??"© OpenStreetMap contributors",AttributionUrl=configuration["Map:AttributionUrl"]??"https://www.openstreetmap.org/copyright"}];

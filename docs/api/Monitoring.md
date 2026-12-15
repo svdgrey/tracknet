@@ -36,6 +36,12 @@ List map tile sources
 
 Returns the default source and configured tile providers used by the monitoring map.
 
+## GET /api/monitoring/tiles/{z}/{x}/{y}.png
+
+Read a raster map tile
+
+Use the XYZ template returned by the map configuration. Zoom levels range from 0 to 19. Both coordinates must be integers from 0 through 2^z − 1. For example, request `/api/monitoring/tiles/12/2395/1370.png` for Kyiv. A successful response contains a PNG image. A missing or disabled tile returns 404. An invalid provider response returns 502 and a provider timeout returns 504.
+
 ## GET /api/monitoring/vehicles/{id}/history/address
 
 Resolve a historical position

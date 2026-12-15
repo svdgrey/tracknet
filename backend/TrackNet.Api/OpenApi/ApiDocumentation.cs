@@ -17,13 +17,17 @@ internal static class ApiDocumentation
 
     public static void AddApiDocumentation(this IServiceCollection services)
     {
-        services.AddOpenApi("v1", options =>
+        RegisterDocument(services, "v1");
+        RegisterDocument(services, "scalar");
+    }
+
+    private static void RegisterDocument(IServiceCollection services, string name)
+    {
+        services.AddOpenApi(name, options =>
         {
             options.ShouldInclude = api => api.RelativePath?.StartsWith("api/", StringComparison.Ordinal) == true;
             options.AddDocumentTransformer((document, context, _) =>
             {
-                var cookie = context.ApplicationServices.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
-                    .Get(AuthenticationExtensions.CookieScheme).Cookie.Name!;
                 document.Info.Title = Title;
                 // Resolve against the browser origin, including the public proxy or SSH tunnel port.
                 document.Servers = [new OpenApiServer { Url = "/" }];
@@ -45,13 +49,18 @@ internal static class ApiDocumentation
                     {
                         Type = SecuritySchemeType.ApiKey, In = ParameterLocation.Header, Name = ApiKeyHandler.Header,
                         Description = "Paste the full tn_live_ key without a Bearer prefix. A supplied key takes precedence over cookies."
-                    },
-                    [Session] = new OpenApiSecurityScheme
-                    {
-                        Type = SecuritySchemeType.ApiKey, In = ParameterLocation.Cookie, Name = cookie,
-                        Description = "ASP.NET Core Identity session. Sign in through TrackNet. The browser sends this cookie automatically."
                     }
                 };
+                if (name == "v1")
+                {
+                    var cookie = context.ApplicationServices.GetRequiredService<IOptionsMonitor<CookieAuthenticationOptions>>()
+                        .Get(AuthenticationExtensions.CookieScheme).Cookie.Name!;
+                    document.Components.SecuritySchemes[Session] = new OpenApiSecurityScheme
+                    {
+                        Type = SecuritySchemeType.ApiKey, In = ParameterLocation.Cookie, Name = cookie,
+                        Description = "ASP.NET Core Identity session for TrackNet clients."
+                    };
+                }
                 return Task.CompletedTask;
             });
             options.AddOperationTransformer(DescribeOperation);
@@ -60,15 +69,15 @@ internal static class ApiDocumentation
 
     public static void MapApiDocumentation(this WebApplication app)
     {
-        app.MapOpenApi(DocumentPath).RequireAuthorization().ExcludeFromDescription();
+        app.MapOpenApi(DocumentPath).AllowAnonymous().ExcludeFromDescription();
         app.MapGet("/api/docs-config.js", () => Results.Text(ScalarConfig, "text/javascript"))
-            .RequireAuthorization().ExcludeFromDescription();
+            .AllowAnonymous().ExcludeFromDescription();
         app.MapScalarApiReference("/api/docs", options => options.WithTitle(Title)
             .HideClientButton().DisableDefaultFonts()
-            .WithOpenApiRoutePattern(DocumentPath)
+            .WithOpenApiRoutePattern("/api/openapi/scalar.json")
             .WithJavaScriptConfiguration("/api/docs-config.js")
-            .AddPreferredSecuritySchemes(Session))
-            .RequireAuthorization().ExcludeFromDescription();
+            .AddPreferredSecuritySchemes(ApiKeyHandler.SchemeName))
+            .AllowAnonymous().ExcludeFromDescription();
     }
 
     private static Task DescribeOperation(OpenApiOperation operation, OpenApiOperationTransformerContext context, CancellationToken ct)
@@ -87,6 +96,8 @@ internal static class ApiDocumentation
                 (ok.Content ??= new Dictionary<string, IOpenApiMediaType>())[Excel] = Binary();
             if (path.EndsWith("/photo"))
                 ok.Content = new Dictionary<string, IOpenApiMediaType> { ["image/png"] = Binary(), ["image/jpeg"] = Binary() };
+            if (path.StartsWith("api/monitoring/tiles/"))
+                ok.Content = new Dictionary<string, IOpenApiMediaType> { ["image/png"] = Binary() };
             if (path.EndsWith("/trace/events"))
                 ok.Content = new Dictionary<string, IOpenApiMediaType>
                 {
@@ -97,14 +108,17 @@ internal static class ApiDocumentation
         void Error(string code, string description) =>
             operation.Responses[code] = new OpenApiResponse { Description = description };
 
+        var scalar = context.DocumentName == "scalar";
+        if (scalar && !acceptsKey) operation.Description += "\n\nReference only. This operation is unavailable with API keys.";
         if (protectedRoute)
         {
-            operation.Security = [new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(Session, context.Document)] = [] }];
+            if (!scalar)
+                operation.Security = [new OpenApiSecurityRequirement { [new OpenApiSecuritySchemeReference(Session, context.Document)] = [] }];
             if (acceptsKey)
             {
-                operation.Security.Add(new OpenApiSecurityRequirement
+                (operation.Security ??= []).Add(new OpenApiSecurityRequirement
                     { [new OpenApiSecuritySchemeReference(ApiKeyHandler.SchemeName, context.Document)] = [] });
-                if (write) operation.Description += "\n\nUse a write-enabled API key or a session with a CSRF token.";
+                if (write) operation.Description += scalar ? "\n\nUse a write-enabled API key." : "\n\nUse a write-enabled API key or a session with a CSRF token.";
             }
             Error("401", acceptsKey ? "Missing or invalid session or API key." : "Session missing, expired or revoked.");
             var policies = metadata.OfType<IAuthorizeData>().Select(a => a.Policy).Where(p => p != null).Distinct().ToArray();
@@ -144,7 +158,7 @@ internal static class ApiDocumentation
             Error("400", write ? "Invalid input or CSRF token." : "Invalid path or query parameters.");
         if (write)
         {
-            Header("X-XSRF-TOKEN", "Required for cookie authentication. Copy XSRF-TOKEN from GET /api/auth/csrf.", !acceptsKey);
+            if (!scalar) Header("X-XSRF-TOKEN", "Required for cookie authentication. Copy XSRF-TOKEN from GET /api/auth/csrf.", !acceptsKey);
             if (api.HttpMethod == "DELETE" && !path.EndsWith("/positions") &&
                 !path.StartsWith("api/management/") && !path.StartsWith("api/report-jobs/"))
                 Header("If-Match", "The opaque version from the latest read or deletion preview, sent unchanged.");
@@ -178,17 +192,13 @@ internal static class ApiDocumentation
             const url = new URL(request.url);
             if (url.origin !== location.origin || !url.pathname.startsWith('/api/'))
               throw new Error('Only same-origin TrackNet API requests are allowed.');
-            if (request.headers.has('X-API-Key')) {
-              request.headers.delete('X-XSRF-TOKEN');
-              return fetch(request, { credentials: 'omit', redirect: 'error', mode: 'same-origin' });
-            }
-            if (['POST', 'PUT', 'DELETE'].includes(request.method)) {
-              const response = await fetch('/api/auth/csrf', { cache: 'no-store', mode: 'same-origin' });
-              const token = document.cookie.split('; ').find(c => c.startsWith('XSRF-TOKEN='));
-              if (!response.ok || !token) throw new Error('Could not obtain a TrackNet CSRF token.');
-              request.headers.set('X-XSRF-TOKEN', decodeURIComponent(token.slice('XSRF-TOKEN='.length)));
-            }
-            return fetch(request, { credentials: 'same-origin', mode: 'same-origin' });
+            const schema = request.method === 'GET' && url.pathname === '/api/openapi/scalar.json';
+            if (!schema && !request.headers.get('X-API-Key')?.trim())
+              throw new Error('Enter a TrackNet API key in Authentication to test requests.');
+            if (schema) request.headers.delete('X-API-Key');
+            request.headers.delete('X-XSRF-TOKEN');
+            request.headers.delete('Authorization');
+            return fetch(request, { credentials: 'omit', redirect: 'error', mode: 'same-origin' });
           }
         };
         """;

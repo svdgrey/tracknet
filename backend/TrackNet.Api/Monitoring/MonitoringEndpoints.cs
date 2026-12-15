@@ -7,6 +7,13 @@ public static class MonitoringEndpoints
 {
     public static void AddMonitoring(this IServiceCollection services)
     {
+        services.AddSingleton<MapTiles>();
+        services.AddHttpClient(nameof(MapTiles), client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(25);
+            client.MaxResponseContentBufferSize = 2_000_000;
+            client.DefaultRequestHeaders.UserAgent.ParseAdd("TrackNet/1.0");
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false });
         services.AddScoped<MonitoringReader>();
         services.AddScoped<SensorReader>();
         services.AddScoped<FuelCalibration>();
@@ -24,6 +31,10 @@ public static class MonitoringEndpoints
     public static void MapMonitoring(this WebApplication app)
     {
         app.MapVehicleWindows();
+        var tiles = app.Services.GetRequiredService<MapTiles>();
+        app.MapGet(MapTiles.Path, tiles.Get).RequireAuthorization("map.read")
+            .AllowApiKeys().WithTags("Monitoring").Produces(200, contentType: "image/png")
+            .Produces(404).Produces(502).Produces(504);
         app.MapGet("/api/monitoring/vehicles/{id:int}/fuel-history", async (int id, int? sensor, string from, string to, decimal? minimumChangeLitres, FuelHistory history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";

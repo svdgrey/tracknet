@@ -8,7 +8,7 @@ cd /opt/tracknet
 exec 9>maps/geo.lock
 flock -n 9 || { echo "Map build already running"; exit 1; }
 trap 'echo "Failed at line $LINENO" >&2' ERR
-dc=(docker compose -f compose.db.yaml -f compose.preview.yaml -f compose.maps.yaml)
+dc=(docker compose --profile tiles --profile osrm --profile nominatim)
 (cd maps && sha256sum -c ukraine.sha256)
 test -s maps/tiles/ukraine.mbtiles
 mkdir -p maps/osrm maps/nominatim/postgres
@@ -29,7 +29,10 @@ build() {
 check_space() {
   (( $(df --output=avail -BG maps | tail -1 | tr -dc '0-9') >= $1 )) || { echo "Need $1 GiB available"; exit 1; }
 }
-# Only switch the frontend when TileServer GL serves a real PNG.
+# Run provider checks on the Docker bridge without publishing ports.
+ip() {
+  docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${dc[@]}" ps -q "$1")"
+}
 png() {
   curl -fsS --max-time 25 "$1" | python3 -c 'import sys; b=sys.stdin.buffer.read(); assert b.startswith(b"\x89PNG\r\n\x1a\n") and len(b)>1000'
 }
@@ -43,10 +46,8 @@ wait_for() {
 }
 echo "Starting Ukraine tiles"
 "${dc[@]}" up -d --no-deps tiles
-wait_for 150 png http://127.0.0.1:1234/styles/osm-bright/256/12/2395/1370.png
-"${dc[@]}" up -d --no-deps api frontend
-wait_for 90 png http://127.0.0.1:18420/tiles/12/2395/1370.png
-echo "TrackNet PNG OK"
+wait_for 150 png "http://$(ip tiles):8080/styles/osm-bright/256/12/2395/1370.png"
+echo "Tile renderer PNG OK"
 if [[ ${1:-} == --tiles-only ]]; then exit 0; fi
 if [[ ! -f maps/osrm/ready.sha256 ]]; then
   check_space 95
@@ -59,9 +60,6 @@ if [[ ! -f maps/osrm/ready.sha256 ]]; then
 fi
 cmp maps/ukraine.sha256 maps/osrm/ready.sha256
 "${dc[@]}" up -d --no-deps ua-osrm
-ip() {
-  docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$("${dc[@]}" ps -q "$1")"
-}
 route() {
   curl -fsS --max-time 10 "http://$(ip ua-osrm):5000/route/v1/driving/30.5234,50.4501;30.511,50.443?overview=false" |
     python3 -c 'import sys,json; d=json.load(sys.stdin); assert d["code"]=="Ok" and d["routes"][0]["distance"]>0'

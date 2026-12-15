@@ -1,9 +1,18 @@
-# Apply last, after the KVK database, preview, maps and collectors files.
+# Append to the installation's base files via COMPOSE_FILE in .env.
 services:
   api:
-    image: ghcr.io/svdgrey/tracknet/api:${TRACKNET_WEB_VERSION:-0.1.14}
+    image: ghcr.io/svdgrey/tracknet/api:${TRACKNET_WEB_VERSION:?Set TRACKNET_WEB_VERSION}
+    ports: !reset []
+    environment:
+      Authentication__RequireHttps: "${HTTPS_ENABLED:-true}"
+      Authentication__CookieName: "${SESSION_COOKIE_NAME:-tracknet-session}"
+      Map__TileUpstream: "${TILES_URL:-}"
+      Map__TileName: "${TILES_NAME:-OpenStreetMap}"
+      Map__Attribution: "${TILES_ATTRIBUTION:-© OpenStreetMap contributors}"
+      Routing__BaseUrl: "${OSRM_URL:-}"
+      Geocoding__BaseUrl: "${NOMINATIM_URL:-}"
   frontend:
-    image: ghcr.io/svdgrey/tracknet/frontend:${TRACKNET_WEB_VERSION:-0.1.14}
+    image: ghcr.io/svdgrey/tracknet/frontend:${TRACKNET_WEB_VERSION:?Set TRACKNET_WEB_VERSION}
     ports: !reset []
     volumes: !reset []
   gateway:
@@ -11,12 +20,16 @@ services:
     restart: unless-stopped
     networks: [aspire]
     ports:
-      - "127.0.0.1:18420:8080"
+      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-18420}:8080"
     environment:
-      NGINX_ENVSUBST_FILTER: "^TRACKNET_PROXY_PROTO$$"
-      TRACKNET_PROXY_PROTO: https
+      NGINX_ENVSUBST_FILTER: "^(PUBLIC_HOST|HTTPS_ENABLED|TLS_TERMINATION)$$"
+      PUBLIC_HOST: "${PUBLIC_HOST:?Set PUBLIC_HOST}"
+      HTTPS_ENABLED: "${HTTPS_ENABLED:-true}"
+      TLS_TERMINATION: "${TLS_TERMINATION:-gateway}"
     volumes:
       - ./gateway/default.conf:/etc/nginx/templates/default.conf.template:ro
+      - ./gateway/listeners:/etc/nginx/tracknet:ro
+      - ./certs:/etc/nginx/certs:ro
     logging:
       driver: json-file
       options:

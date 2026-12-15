@@ -76,8 +76,11 @@ public sealed class ApiKeyTests
             session.DefaultRequestHeaders.Add("X-XSRF-TOKEN", cookie.Split(';')[0].Split('=')[1]);
         }
         const string keys = "/api/management/api-keys";
+        Assert.Equal(HttpStatusCode.OK, (await session.GetAsync("/api/docs/")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await session.GetAsync("/api/monitoring/config")).StatusCode);
         await Csrf();
         (await session.PostAsJsonAsync("/api/auth/login", new LoginRequest("admin", "SamplePassword123"))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.OK, (await session.GetAsync("/api/monitoring/config")).StatusCode);
         var rights = Users.UserRights.Empty with { Map = new(true) };
         var input = new CreateApiKey("Test", 1, rights, []);
         Assert.Equal(HttpStatusCode.BadRequest, (await session.PostAsJsonAsync(keys, input)).StatusCode);
@@ -98,6 +101,8 @@ public sealed class ApiKeyTests
         Assert.Equal(HttpStatusCode.Unauthorized, (await session.GetAsync("/api/auth/me")).StatusCode);
         session.DefaultRequestHeaders.Remove("X-API-Key");
         anonymous.DefaultRequestHeaders.Add("X-API-Key", first.Secret);
+        Assert.Equal(HttpStatusCode.OK, (await anonymous.GetAsync("/api/monitoring/config")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("/api/monitoring/tiles/0/0/0.png")).StatusCode);
         var profile = (await anonymous.GetFromJsonAsync<CurrentUser>("/api/auth/me"))!;
         Assert.True(profile.Id < 0);
         Assert.Null(profile.GroupId);
