@@ -6,7 +6,7 @@ namespace TrackNet.Gps.Tracing;
 public sealed record DeviceTraceEvent(DateTimeOffset Time, int ModuleId, string Protocol,
     string Connection, string Direction, string Summary, JsonElement Packet);
 public sealed record PacketInspection(string Summary, object? Fields);
-public enum TraceWireFormat { Legacy, Proto2, Automate, AutomateSpecification, Teltonika, Gl200 }
+public enum TraceWireFormat { Legacy, Proto2, Automate, AutomateSpecification, Teltonika, Gl200, ITrackA1 }
 
 /// <summary>Live subscribers only. No replay, database writes, files or logging of packets.</summary>
 public sealed class DeviceTraceHub(string protocol, TraceWireFormat format,

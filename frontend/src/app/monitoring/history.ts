@@ -21,7 +21,7 @@ export class HistoryPanel {
   private readonly auth=inject(AuthService);
   private readonly router=inject(Router);
   private readonly routeDraft=inject(RouteHistoryDraft);
-  readonly canCreateRoute=computed(()=>(this.auth.user()?.rights['map'] as {edit?:boolean})?.edit===true);
+  readonly canCreateRoute=computed(()=>(this.auth.user()?.rights['routes'] as {edit?:boolean})?.edit===true);
   readonly openingRoute=signal(false);
   async createRoute():Promise<void>{
     const result=this.result(),tracks=this.paths().filter(part=>part.length);

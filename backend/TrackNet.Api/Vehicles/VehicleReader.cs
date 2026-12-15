@@ -14,8 +14,18 @@ public sealed class VehicleReader(TrackNetDbContext db)
     // The flag comes from the current database profile, never a client-supplied role or group id.
     private IQueryable<Principal> SystemUsers(int userId) => db.Principals.Where(p => p.Id == userId && p.Enabled && p.Group != null && p.Group.System);
 
+    private IQueryable<int> KeyGroups(int actor) => db.Database.SqlQuery<int>($"""
+        SELECT unnest(vehicle_group_ids) AS "Value" FROM public.tracknet_integration_key
+        WHERE actor_id = {actor} AND revoked_at IS NULL AND expires_at > now()
+        """);
+
     public IQueryable<VehicleGroup> VisibleGroups(int userId)
     {
+        if (userId < 0)
+        {
+            var ids = KeyGroups(userId);
+            return db.VehicleGroups.AsNoTracking().Where(g => ids.Contains(g.Id));
+        }
         var system = SystemUsers(userId);
         return db.VehicleGroups.AsNoTracking().Where(g => system.Any() ||
             db.VehicleGroupVisibilities.Any(access => access.UserId == userId && access.VehicleGroupId == g.Id));
@@ -23,6 +33,11 @@ public sealed class VehicleReader(TrackNetDbContext db)
 
     public IQueryable<Vehicle> VisibleVehicles(int userId)
     {
+        if (userId < 0)
+        {
+            var ids = KeyGroups(userId);
+            return db.Vehicles.AsNoTracking().Where(v => db.VehicleGroupLinks.Any(l => l.VehicleId == v.Id && ids.Contains(l.GroupId)));
+        }
         var system = SystemUsers(userId);
         return db.Vehicles.AsNoTracking().Where(v => system.Any() ||
             db.VehicleVisibilities.Any(access => access.UserId == userId && access.VehicleId == v.Id) ||

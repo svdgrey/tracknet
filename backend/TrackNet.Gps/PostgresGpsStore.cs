@@ -63,7 +63,7 @@ public sealed partial class PostgresGpsStore(
                 record = record with { Time = await AvailableServerTime(connection, transaction, device.VehicleId.Value, nextServerTime, ct) };
                 nextServerTime = record.Time.AddTicks(10);
             }
-            await SavePosition(connection, transaction, device.VehicleId.Value, record, ct);
+            record = await SavePosition(connection, transaction, device.VehicleId.Value, record, ct);
             if (messagingProtocol != null)
             {
                 var packet = GpsMessages.CreatePacket(messagingProtocol, device, record);
@@ -104,7 +104,7 @@ public sealed partial class PostgresGpsStore(
         }
     }
 
-    private async Task SavePosition(
+    private async Task<GpsRecord> SavePosition(
         NpgsqlConnection connection, NpgsqlTransaction transaction,
         int vehicleId, GpsRecord record, CancellationToken ct)
     {
@@ -115,15 +115,16 @@ public sealed partial class PostgresGpsStore(
             var telemetry = record.Telemetry ?? new GpsTelemetry(messagingProtocol ?? "gps", 0, 0, 0, []);
             await SaveTelemetry(connection, transaction, vehicleId, time, telemetry, record.Quality, ct);
         }
-        if (await IsDuplicatePosition(connection, transaction, vehicleId, time, record, ct))
+        if (await FindDuplicatePosition(connection, transaction, vehicleId, time, record, ct) is { } duplicate)
         {
-            return;
+            return duplicate;
         }
 
         var distance = await GetDistance(connection, transaction, vehicleId, time, record, ct);
         await EnsurePartition(connection, transaction, time, ct);
         await InsertPosition(connection, transaction, vehicleId, time, record, distance, ct);
         await UpdateLatestPosition(connection, transaction, vehicleId, time, record, ct);
+        return record;
     }
 
     private DateTime ToPositionTime(DateTimeOffset timestamp, bool preserveSubsecond = false)
@@ -151,7 +152,7 @@ public sealed partial class PostgresGpsStore(
         }
     }
 
-    private static async Task<bool> IsDuplicatePosition(
+    private static async Task<GpsRecord?> FindDuplicatePosition(
         NpgsqlConnection connection, NpgsqlTransaction transaction,
         int vehicleId, DateTime time, GpsRecord record, CancellationToken ct)
     {
@@ -164,15 +165,20 @@ public sealed partial class PostgresGpsStore(
         await using var reader = await command.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct))
         {
-            return false;
+            return null;
         }
+        // A1 reports an absolute odometer, checked in SaveTelemetry. A retry can
+        // arrive in a new session without the previous reading used for the delta.
+        // Reuse the committed delta for both comparison and message identity.
+        if (record.Telemetry?.Source == "itrack-a1" && !reader.IsDBNull(5))
+            record = record with { DistanceMeters = reader.GetInt32(5) };
         // Distinct UTC instants may share a legacy timestamp at DST fallback.
         // Never silently overwrite either a conflict or multiple stored rows.
         if (!MatchesPosition(reader, record) || await reader.ReadAsync(ct))
         {
             throw new InvalidDataException("Conflicting GPS timestamp.");
         }
-        return true;
+        return record;
     }
 
     private static bool MatchesPosition(NpgsqlDataReader reader, GpsRecord record)

@@ -88,6 +88,8 @@ jobs:
             project: TrackNet.Collectors.VitexLegacy
           - service: teltonika
             project: TrackNet.Collectors.Teltonika
+          - service: itrack-a1
+            project: TrackNet.Collectors.ITrackA1
           - service: gl200
             project: TrackNet.Collectors.Gl200
           - service: automate

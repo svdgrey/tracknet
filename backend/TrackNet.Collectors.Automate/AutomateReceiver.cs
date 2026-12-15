@@ -17,14 +17,14 @@ public sealed class AutomateReceiver(IDeviceRegistry registry, AutomatePersisten
         var sessionId = Guid.NewGuid().ToString("N")[..12];
         var settings = options.SessionOptions();
         await using var session = new AutomateSession(stream, settings);
-        using var connected = CancellationTokenSource.CreateLinkedTokenSource(ct, session.Disconnected);
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var connected = CancellationTokenSource.CreateLinkedTokenSource(lifetime.Token, session.Disconnected);
         GpsDevice? device = null;
         AutomateFrame? previousStatus = null;
         DevicePacket? previousPacket = null;
-        IDisposable? presence = null;
         logger.LogDebug("Automate {Session}: connected, profile {Profile}", sessionId, options.WireProfile);
 
-        var receiving = session.RunAsync(Register, ReceiveStatus, ct);
+        var receiving = session.RunAsync(Register, ReceiveStatus, lifetime.Token);
         var sending = Dispatch();
         try
         {
@@ -47,7 +47,6 @@ public sealed class AutomateReceiver(IDeviceRegistry registry, AutomatePersisten
             await session.DisposeAsync();
             foreach (var task in new[] { receiving, sending })
                 try { await task; } catch (Exception) { /* primary error handled above */ }
-            presence?.Dispose();
             logger.LogDebug("Automate {Session}, module {Module}: disconnected", sessionId, device?.ModuleId);
         }
 
@@ -85,7 +84,7 @@ public sealed class AutomateReceiver(IDeviceRegistry registry, AutomatePersisten
         async Task Dispatch()
         {
             await session.Registered.WaitAsync(connected.Token);
-            presence = connections.Connected(device!.ModuleId);
+            using var presence = await connections.ConnectedAsync(device!.ModuleId, lifetime);
             await messages.RunConnected(new AuthorizedCommands(new AutomateCommandSession(session), device, registry), connected.Token);
         }
     }

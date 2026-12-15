@@ -7,8 +7,12 @@ namespace TrackNet.Collectors.Teltonika;
 
 public sealed class TeltonikaSession(IGpsStore store, CollectorConnections? connections = null)
 {
+    private readonly CollectorConnections registry = connections ?? new();
+
     public async Task Run(Stream stream, CancellationToken ct)
     {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        ct = lifetime.Token;
         var length = new byte[2]; await Read(stream, length, ct);
         if (BinaryPrimitives.ReadUInt16BigEndian(length) != 15) { await stream.WriteAsync(new byte[] { 0 }, ct); return; }
         var identity = new byte[15]; await Read(stream, identity, ct);
@@ -16,7 +20,7 @@ public sealed class TeltonikaSession(IGpsStore store, CollectorConnections? conn
         var imei = Encoding.ASCII.GetString(identity);
         var accepted = await store.Register(new GpsIdentity(IdentityKind.Imei, imei), new("Teltonika", null, null, Imei: imei), ct); await stream.WriteAsync(new byte[] { accepted != null ? (byte)1 : (byte)0 }, ct);
         if (accepted == null) return;
-        using var presence = connections?.Connected(accepted.ModuleId);
+        using var presence = await registry.ConnectedAsync(accepted.ModuleId, lifetime);
         while (!ct.IsCancellationRequested)
         {
             var header = new byte[8]; await Read(stream, header, ct);

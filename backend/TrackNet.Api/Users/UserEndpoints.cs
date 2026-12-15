@@ -42,7 +42,33 @@ public static class UserEndpoints
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message, userId = ex.UserId }, statusCode: ex.Status); }
             catch (DbUpdateException) { return Results.Conflict(new { message = "Зміна конфліктує з даними. Оновіть список і повторіть спробу." }); }
         });
-        routes.MapGet("/users", async (UserManagement service, CancellationToken ct) => Results.Ok(await service.Users.ToArrayAsync(ct)));
+        var keys = routes.MapGroup("/api-keys");
+        keys.AddEndpointFilter(async (context, next) =>
+        {
+            var http = context.HttpContext;
+            var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
+            var db = http.RequestServices.GetRequiredService<TrackNetDbContext>();
+            if (!await db.UserGroups.AnyAsync(g => g.Id == actor.GroupId && g.System, http.RequestAborted))
+                return Results.Forbid();
+            return await next(context);
+        });
+        keys.MapGet("", async (ApiKeys service, CancellationToken ct) => Results.Ok(await service.List(ct)))
+            .WithTags("API keys").Produces<ApiKeyInfo[]>();
+        keys.MapPost("", async (CreateApiKey input, ApiKeys service, HttpContext http, CancellationToken ct) =>
+            Results.Ok(await service.Create(input, (CurrentUser)http.Items[typeof(CurrentUser)]!, ct)))
+            .WithTags("API keys").Produces<IssuedApiKey>();
+        keys.MapPut("/{keyId:guid}", async (Guid keyId, EditApiKey input, ApiKeys service, HttpContext http, CancellationToken ct) =>
+        {
+            await service.Update(keyId, input, (CurrentUser)http.Items[typeof(CurrentUser)]!, ct);
+            return Results.NoContent();
+        }).WithTags("API keys").Produces(204);
+        keys.MapDelete("/{keyId:guid}", async (Guid keyId, ApiKeys service, CancellationToken ct) =>
+        {
+            await service.Revoke(keyId, ct);
+            return Results.NoContent();
+        }).WithTags("API keys").Produces(204);
+        routes.MapGet("/users", async (UserManagement service, CancellationToken ct) => Results.Ok(await service.Users.ToArrayAsync(ct)))
+            .WithTags("User administration").Produces<UserView[]>();
         routes.MapGet("/options", async (TrackNetDbContext db, HttpContext http, CancellationToken ct) =>
         {
             var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
@@ -50,18 +76,24 @@ public static class UserEndpoints
             var vehicles = db.VehicleGroups.AsNoTracking();
             if (!groups.Any(g => g.Id == actor.GroupId && g.System))
                 vehicles = vehicles.Where(g => db.VehicleGroupVisibilities.Any(v => v.UserId == actor.Id && v.VehicleGroupId == g.Id));
-            return Results.Ok(new { groups = groups.Select(g => new { g.Id, g.Name, g.System, g.VehiclePattern, Rights = UserRights.Parse(g.Rights) }),
+            return Results.Ok(new { groups = groups.Select(g => new { g.Id, g.Name, g.System, g.VehiclePattern, Rights = UserRights.Parse(g.Rights, g.System) }),
                 vehicleGroups = await vehicles.OrderBy(g => g.Name).Select(g => new { g.Id, g.Name }).ToArrayAsync(ct) });
-        });
+        })
+            .WithTags("User administration").Produces<ManagementOptions>();
         routes.MapGet("/users/{id:int}/visibility", async (int id, TrackNetDbContext db, CancellationToken ct) =>
-            Results.Ok(await db.VehicleGroupVisibilities.Where(v => v.UserId == id).Select(v => v.VehicleGroupId).Distinct().ToArrayAsync(ct)));
+            Results.Ok(await db.VehicleGroupVisibilities.Where(v => v.UserId == id).Select(v => v.VehicleGroupId).Distinct().ToArrayAsync(ct)))
+            .WithTags("User administration").Produces<int[]>();
         routes.MapPut("/users/{id:int}", async (int id, UserEdit input, UserManagement service, HttpContext http, CancellationToken ct) =>
-            Results.Ok(new { id = await service.SaveUser(id, input, (CurrentUser)http.Items[typeof(CurrentUser)]!, ct) }));
+            Results.Ok(new { id = await service.SaveUser(id, input, (CurrentUser)http.Items[typeof(CurrentUser)]!, ct) }))
+            .WithTags("User administration").Produces<SavedId>();
         routes.MapDelete("/users/{id:int}", async (int id, UserManagement service, HttpContext http, CancellationToken ct) =>
-            { await service.DeleteUser(id, (CurrentUser)http.Items[typeof(CurrentUser)]!, ct); return Results.NoContent(); });
+            { await service.DeleteUser(id, (CurrentUser)http.Items[typeof(CurrentUser)]!, ct); return Results.NoContent(); })
+            .WithTags("User administration").Produces(204);
         routes.MapPut("/groups/{id:int}", async (int id, GroupEdit input, UserManagement service, HttpContext http, CancellationToken ct) =>
-            Results.Ok(new { id = await service.SaveGroup(id, input, (CurrentUser)http.Items[typeof(CurrentUser)]!, ct) }));
+            Results.Ok(new { id = await service.SaveGroup(id, input, (CurrentUser)http.Items[typeof(CurrentUser)]!, ct) }))
+            .WithTags("User administration").Produces<SavedId>();
         routes.MapDelete("/groups/{id:int}", async (int id, UserManagement service, HttpContext http, CancellationToken ct) =>
-            { await service.DeleteGroup(id, (CurrentUser)http.Items[typeof(CurrentUser)]!, ct); return Results.NoContent(); });
+            { await service.DeleteGroup(id, (CurrentUser)http.Items[typeof(CurrentUser)]!, ct); return Results.NoContent(); })
+            .WithTags("User administration").Produces(204);
     }
 }

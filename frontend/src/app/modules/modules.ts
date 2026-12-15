@@ -38,8 +38,11 @@ export class ModulesPage {
   readonly error = signal('');
   readonly rows = signal<Row[]>([]);
   readonly system = signal(false);
-  readonly canEdit = computed(() => this.system() && (this.auth.user()?.rights['vehicles'] as { edit?: boolean })?.edit === true);
-  readonly canDelete = computed(() => this.system() && (this.auth.user()?.rights['vehicles'] as { delete?: boolean })?.delete === true);
+  readonly canEdit = computed(() => (this.auth.user()?.rights['modules'] as { edit?: boolean })?.edit === true);
+  readonly canDelete = computed(() => {
+    const rights = this.auth.user()?.rights['modules'] as { view?: boolean; delete?: boolean } | undefined;
+    return rights?.view === true && rights.delete === true;
+  });
   readonly id = signal<number | null>(null);
   readonly card = signal<Card | null>(null);
   readonly data = signal<Fields>({ serialNo: '', imei: '', vehicleId: null, manufacturer: '', deviceName: '', acceptData: true });

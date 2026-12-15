@@ -1,5 +1,9 @@
 # Документация TrackNet
 
+Англоязычные тексты для Scalar находятся в [docs/api](api/). [Overview.md](api/Overview.md) содержит введение.
+В файлах разделов заголовок `## GET /api/vehicles` задаёт метод и путь, первый абзац — название операции, остальные — описание.
+После правок пересоберите TrackNet.Api. Документация доступна после входа по адресу `/api/docs`.
+
 Авторизация с 11.12.2026: [ASP.NET Core Identity](authentication.md), [перенос пользователей](identity-migration.md).
 
 Для восстановления контекста сначала прочитать [project-context](project-context.md).

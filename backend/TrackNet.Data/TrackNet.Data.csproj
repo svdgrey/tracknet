@@ -15,5 +15,7 @@
     <EmbeddedResource Include="../../scripts/sql/004-server-sessions.sql" LogicalName="TrackNet.Data.Migrations.server-sessions.sql" />
     <EmbeddedResource Include="../../scripts/sql/005-device-messaging.sql" LogicalName="TrackNet.Data.Migrations.device-messaging.sql" />
     <EmbeddedResource Include="../../scripts/sql/006-local-identity.sql" LogicalName="TrackNet.Data.Migrations.local-identity.sql" />
+    <EmbeddedResource Include="../../scripts/sql/007-api-keys.sql" LogicalName="TrackNet.Data.Migrations.api-keys.sql" />
+    <EmbeddedResource Include="../../scripts/sql/008-independent-keys.sql" LogicalName="TrackNet.Data.Migrations.independent-keys.sql" />
   </ItemGroup>
 </Project>

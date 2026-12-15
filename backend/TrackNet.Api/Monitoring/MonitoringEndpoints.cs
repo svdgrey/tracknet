@@ -39,7 +39,8 @@ public static class MonitoringEndpoints
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Results.Json(new { message = "Скоротіть період і повторіть запит." }, statusCode: 422); }
-        }).RequireAuthorization("map.read");
+        }).RequireAuthorization("map.read")
+            .AllowApiKeys().WithTags("Monitoring").Produces<FuelHistoryResult>();
         app.MapGet("/api/monitoring/vehicles/{id:int}/sensors", async (int id, SensorReader reader, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
@@ -53,7 +54,8 @@ public static class MonitoringEndpoints
                 return Results.Ok(result);
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
-        }).RequireAuthorization("map.read");
+        }).RequireAuthorization("map.read")
+            .AllowApiKeys().WithTags("Monitoring").Produces<SensorSnapshot>();
         app.MapGet("/api/reports/geozones", async (string from, string to, string vehicles, string zones, string? format, GeozoneReport reports, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
@@ -68,12 +70,13 @@ public static class MonitoringEndpoints
                 await reports.VerifyVehicles(actor.Id, report.Totals.Select(t => t.Vehicle).ToArray(), ct);
                 var current = await directory.FindEnabledAsync(actor.Id, ct);
                 if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
-                if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
+                if (!UserRights.Parse(current.Rights.GetRawText()).Geozones.View || !UserRights.Parse(current.Rights.GetRawText()).Reports.Edit) return Results.Forbid();
                 return file == null ? Results.Ok(report) : Results.File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"geozones-{from}-{to}.xlsx");
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Results.Json(new { message = "Формування триває надто довго. Скоротіть період або вибір транспорту." }, statusCode: 422); }
-        }).RequireAuthorization("map.read");
+        }).RequireAuthorization("reports.edit", "geozones.read")
+            .AllowApiKeys().WithTags("Reports").Produces<GeozoneReportData>();
         app.MapGet("/api/reports/geozone-stops", async (string from, string to, string vehicles, string zones, string? format, GeozoneStopReport reports, GeozoneReport access, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
@@ -88,12 +91,13 @@ public static class MonitoringEndpoints
                 await access.VerifyVehicles(actor.Id, report.Quality.Select(t => t.Vehicle).ToArray(), ct);
                 var current = await directory.FindEnabledAsync(actor.Id, ct);
                 if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
-                if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
+                if (!UserRights.Parse(current.Rights.GetRawText()).Geozones.View || !UserRights.Parse(current.Rights.GetRawText()).Reports.Edit) return Results.Forbid();
                 return file == null ? Results.Ok(report) : Results.File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"geozone-stops-{from}-{to}.xlsx");
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Results.Json(new { message = "Формування триває надто довго. Скоротіть період або вибір транспорту." }, statusCode: 422); }
-        }).RequireAuthorization("map.read");
+        }).RequireAuthorization("reports.edit", "geozones.read")
+            .AllowApiKeys().WithTags("Reports").Produces<ZoneStopReportData>();
         app.MapGet("/api/reports/trips", async (string from, string to, string vehicles, string? format, string? view, TripReport reports, GeozoneReport access, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
@@ -102,18 +106,20 @@ public static class MonitoringEndpoints
                 if (format is not (null or "json" or "xlsx")) throw new ManagementException(400, "Невідомий формат звіту.");
                 var vehicleIds = GeozoneReport.ParseIds(vehicles, 50);
                 var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
+                if (view == "summary" && !UserRights.Parse(actor.Rights.GetRawText()).Geozones.View) return Results.Forbid();
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct); deadline.CancelAfter(TimeSpan.FromSeconds(120));
                 var report = await reports.Read(actor.Id, from, to, vehicleIds, deadline.Token, view ?? "combined");
                 var file = format == "xlsx" ? TripReport.Excel(report, deadline.Token) : null;
                 await access.VerifyVehicles(actor.Id, report.Totals.Select(t => t.Vehicle).ToArray(), ct);
                 var current = await directory.FindEnabledAsync(actor.Id, ct);
                 if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
-                if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
+                if (!UserRights.Parse(current.Rights.GetRawText()).Reports.Edit) return Results.Forbid();
                 return file == null ? Results.Ok(report) : Results.File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"trips-{from}-{to}.xlsx");
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Results.Json(new { message = "Формування триває надто довго. Скоротіть період або вибір транспорту." }, statusCode: 422); }
-        }).RequireAuthorization("map.read");
+        }).RequireAuthorization("reports.edit")
+            .AllowApiKeys().WithTags("Reports").Produces<TripReportData>();
         app.MapGet("/api/reports/module-state", async (string at, string vehicles, string? format, ModuleStateReport reports, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             http.Response.Headers.CacheControl = "no-store";
@@ -128,23 +134,25 @@ public static class MonitoringEndpoints
                 await reports.Verify(actor.Id, report, ct);
                 var current = await directory.FindEnabledAsync(actor.Id, ct);
                 if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
-                if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
+                if (!UserRights.Parse(current.Rights.GetRawText()).Geozones.View || !UserRights.Parse(current.Rights.GetRawText()).Modules.View || !UserRights.Parse(current.Rights.GetRawText()).Reports.Edit) return Results.Forbid();
                 return file == null ? Results.Ok(report) : Results.File(file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", $"module-state-{report.At:yyyy-MM-dd-HHmmss}.xlsx");
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return Results.Json(new { message = "Формування триває надто довго. Скоротіть період або вибір транспорту." }, statusCode: 422); }
-        }).RequireAuthorization("map.read");
+        }).RequireAuthorization("reports.edit", "modules.read", "geozones.read")
+            .AllowApiKeys().WithTags("Reports").Produces<ModuleStateData>();
         var api = app.MapGroup("/api/monitoring").RequireAuthorization("map.read");
         api.AddEndpointFilter(async (context, next) => { context.HttpContext.Response.Headers.CacheControl = "no-store"; return await next(context); });
         api.MapGet("", async (MonitoringReader reader, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
-            var result = await reader.Read(actor.Id, ct);
+            var result = await reader.Read(actor.Id, ct, UserRights.Parse(actor.Rights.GetRawText()));
             var current = await directory.FindEnabledAsync(actor.Id, ct);
             if (current == null || current.SessionVersion != actor.SessionVersion) return Results.Unauthorized();
             if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
             return Results.Ok(result);
-        });
+        })
+            .AllowApiKeys().WithTags("Monitoring").Produces<MonitoringSnapshot>();
         api.MapGet("/vehicles/{id:int}/history", async (int id, string from, string to, string? fromTime, string? toTime, HistoryReader history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             try
@@ -159,7 +167,8 @@ public static class MonitoringEndpoints
                 return Results.Ok(result);
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
-        });
+        })
+            .AllowApiKeys().WithTags("Monitoring").Produces<HistoryResult>();
         api.MapGet("/vehicles/{id:int}/geozone-history", async (int id, string from, string to, int? zoneId, GeozoneHistoryReader history, IUserDirectory directory, HttpContext http, CancellationToken ct) =>
         {
             try {
@@ -170,10 +179,12 @@ public static class MonitoringEndpoints
                 if (!UserRights.Parse(current.Rights.GetRawText()).Map.View) return Results.Forbid();
                 return Results.Ok(result);
             } catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
-        });
+        })
+            .RequireAuthorization("geozones.read").AllowApiKeys().WithTags("Monitoring").Produces<ZoneHistoryResult>();
         api.MapGet("/config", (IConfiguration configuration, HttpContext http) => {
             http.Response.Headers.CacheControl = "no-store";
             return Results.Ok(MapSources.Read(configuration));
-        });
+        })
+            .AllowApiKeys().WithTags("Monitoring").Produces<MapSourceConfig>();
     }
 }

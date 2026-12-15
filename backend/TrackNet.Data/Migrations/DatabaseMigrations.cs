@@ -12,7 +12,9 @@ public static class DatabaseMigrations
         Read(5, "report-jobs"),
         Read(6, "server-sessions"),
         Read(7, "device-messaging"),
-        Read(8, "local-identity")
+        Read(8, "local-identity"),
+        Read(9, "api-keys"),
+        Read(10, "independent-keys")
     });
 
     public static int CurrentVersion => All[^1].Version;

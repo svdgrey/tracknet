@@ -28,7 +28,7 @@ export class GeozoneReportPage {
   private today(): string { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
   async options(): Promise<void> {
     try {
-      const data = await firstValueFrom(this.http.get<{ vehicles: Item[]; groups?:ReportItem[]; memberships?:ReportMembership[]; geozones: Item[] }>('/api/monitoring').pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
+      const data = await firstValueFrom(this.http.get<{ vehicles: Item[]; groups?:ReportItem[]; memberships?:ReportMembership[]; geozones: Item[] }>('/api/report-jobs/options').pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
       this.vehicles.set(data.vehicles); this.groups.set(data.groups ?? []); this.memberships.set(data.memberships ?? []); this.zones.set(data.geozones);
     } catch { this.error.set('Не вдалося завантажити доступний транспорт і геозони.'); }
   }

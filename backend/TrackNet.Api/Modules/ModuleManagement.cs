@@ -49,10 +49,11 @@ public sealed class ModuleManagement(TrackNetDbContext db, VehicleReader vehicle
     }
     public async Task<object> Read(int actor, int id, CancellationToken ct)
     {
-        await RequireSystem(actor, ct);
+        if (id == 0) await RequireSystem(actor, ct);
         var row = id == 0 ? new Module() : await Visible(actor).SingleOrDefaultAsync(m => m.Id == id, ct) ?? throw Missing();
         var online = connections == null ? [] : await connections.Read(ct);
         var assigned = id == 0 ? [] : await db.Vehicles.Where(v => v.ModuleId == id).OrderBy(v => v.Id).Select(v => v.Id).ToArrayAsync(ct);
+        if (assigned.Length > 1 && !await IsSystem(actor, ct)) throw Missing();
         return new { data = new ModuleFields(row.SerialNo, row.Imei, assigned.Length == 1 ? assigned[0] : null, row.Manufacturer, row.DeviceName, row.AcceptData),
             version = Token(actor, "edit", id, await Snapshot(row, ct)), state = row.AcceptData && online.Contains(row.Id), row.SwitchTime, row.UpdateTime, firmware = row.Version, row.Type,
             assignmentConflict = assigned.Length > 1,
@@ -60,7 +61,7 @@ public sealed class ModuleManagement(TrackNetDbContext db, VehicleReader vehicle
     }
     public async Task<int> Save(int actor, int id, ModuleUpdate input, CancellationToken ct)
     {
-        await RequireSystem(actor, ct);
+        if (id == 0) await RequireSystem(actor, ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         if (id != 0) await db.Database.ExecuteSqlAsync($"SELECT id FROM public.module WHERE id={id} FOR UPDATE", ct);
         var before = id == 0 ? new Module() : await Visible(actor).SingleOrDefaultAsync(m => m.Id == id, ct) ?? throw Missing();
@@ -86,21 +87,28 @@ public sealed class ModuleManagement(TrackNetDbContext db, VehicleReader vehicle
         }
         await tx.CommitAsync(ct); return id;
     }
-    private Task<bool> Assigned(int id, CancellationToken ct) => db.Database.SqlQuery<bool>($"SELECT EXISTS(SELECT 1 FROM public.mobile WHERE module_id={id}) AS \"Value\"").SingleAsync(ct);
+    private async Task<Module> DeletionTarget(int actor, int id, CancellationToken ct)
+    {
+        var visible = vehicles.VisibleVehicles(actor);
+        // Deletion detaches every vehicle, so visibility of just one assignment is insufficient.
+        return await Visible(actor).Where(m => m.Id == id &&
+            !db.Vehicles.Any(v => v.ModuleId == m.Id && !visible.Any(allowed => allowed.Id == v.Id)))
+            .SingleOrDefaultAsync(ct) ?? throw Missing();
+    }
+
     public async Task<object> Deletion(int actor, int id, CancellationToken ct)
     {
-        await RequireSystem(actor, ct);
-        var row = await Visible(actor).SingleOrDefaultAsync(m => m.Id == id, ct) ?? throw Missing();
+        var row = await DeletionTarget(actor, id, ct);
         if (await db.Database.SqlQuery<bool>($"""SELECT EXISTS(SELECT 1 FROM public.mobile WHERE module_id={id} AND tableoid <> 'public.vehicle'::regclass) AS "Value" """).SingleAsync(ct))
             throw new ManagementException(409, "Модуль призначено іншому типу об’єкта. Спочатку зніміть це призначення.");
         return new { name = row.SerialNo, version = Token(actor, "delete", id, await Snapshot(row, ct)) };
     }
     public async Task Delete(int actor, int id, string version, CancellationToken ct)
     {
-        await RequireSystem(actor, ct);
         await using var tx = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlAsync($"SELECT id FROM public.module WHERE id={id} FOR UPDATE", ct);
-        var row = await Visible(actor).SingleOrDefaultAsync(m => m.Id == id, ct) ?? throw Missing();
+        await db.Database.ExecuteSqlAsync($"SELECT id FROM public.vehicle WHERE module_id={id} ORDER BY id FOR UPDATE", ct);
+        var row = await DeletionTarget(actor, id, ct);
         Check(actor, "delete", id, await Snapshot(row, ct), version);
         if (await db.Database.SqlQuery<bool>($"""SELECT EXISTS(SELECT 1 FROM public.mobile WHERE module_id={id} AND tableoid <> 'public.vehicle'::regclass) AS "Value" """).SingleAsync(ct))
             throw new ManagementException(409, "Модуль призначено іншому типу об’єкта. Спочатку зніміть це призначення.");

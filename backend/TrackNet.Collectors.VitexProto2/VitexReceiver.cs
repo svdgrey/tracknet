@@ -9,6 +9,8 @@ namespace TrackNet.Collectors.VitexProto2;
 
 public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connections = null, DeviceMessageManager? messages = null)
 {
+    private readonly CollectorConnections registry = connections ?? new();
+
     public async Task Run(Stream stream, CancellationToken ct)
     {
         await using var connection = new PacketConnection(stream, leaveOpen: true);
@@ -28,9 +30,9 @@ public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connect
             return errors.Length == 0 ? AuthorizationResult.Accepted : AuthorizationResult.AcceptedDataRejected;
         }, ct);
         if (registered == null || device == null) return;
-        using var presence = connections?.Connected(device.ModuleId);
         await using IProtocolSession session = new ProtocolSession(connection, DeviceRegistration.Options(registered));
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        using var presence = await registry.ConnectedAsync(device.ModuleId, lifetime);
         var receive = session.RunAsync(async (packet, token) =>
         {
             var errors = await Process(device, packet, registrationPacket: false, token);

@@ -27,6 +27,7 @@ export class VehicleEditorPage {
   sections():string[]{return this.isGroup ? ['Основні дані'] : ['Основні дані','Водій і режим роботи','Модуль і групи','Класифікація','Вигляд і нотатки'];}
   closeEditor(visible:boolean):void{if(!visible&&!this.busy())this.cancel();}
   readonly auth = inject(AuthService);
+  moduleRights() { return this.auth.user()?.rights['modules'] as {view?:boolean;edit?:boolean} | undefined; }
   private readonly http = inject(HttpClient);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

@@ -3,10 +3,10 @@
     @if(canView('map')){<a routerLink="/monitoring" aria-label="Моніторинг" title="Моніторинг" routerLinkActive="current"><i class="pi pi-map" aria-hidden="true"></i></a>}
     @if(!isGuest()){
       @if(canView('vehicles')){<a routerLink="/catalog/brand" aria-label="Довідники" title="Довідники" [class.current]="catalogActive()"><i class="pi pi-book" aria-hidden="true"></i></a>}
-      @if(canView('map')){<a routerLink="/geozones" aria-label="Геозони" title="Геозони" routerLinkActive="current"><i class="pi pi-map-marker" aria-hidden="true"></i></a><a routerLink="/saved-routes" aria-label="Маршрути" title="Маршрути" routerLinkActive="current"><i class="pi pi-directions" aria-hidden="true"></i></a>}
+      @if(canView('geozones')){<a routerLink="/geozones" aria-label="Геозони" title="Геозони" routerLinkActive="current"><i class="pi pi-map-marker" aria-hidden="true"></i></a>}@if(canView('routes')){<a routerLink="/saved-routes" aria-label="Маршрути" title="Маршрути" routerLinkActive="current"><i class="pi pi-directions" aria-hidden="true"></i></a>}
       @if(canView('users')){<a routerLink="/users" aria-label="Користувачі" title="Користувачі" routerLinkActive="current"><i class="pi pi-users" aria-hidden="true"></i></a>}
-      @if(canView('vehicles')){<a routerLink="/vehicles" aria-label="Транспорт" title="Транспорт" routerLinkActive="current"><i class="pi pi-car" aria-hidden="true"></i></a><a routerLink="/modules" aria-label="GPS-модулі" title="GPS-модулі" routerLinkActive="current"><i class="pi pi-microchip" aria-hidden="true"></i></a>}
-      @if(canView('map')){<a routerLink="/reports" aria-label="Звіти" title="Звіти" routerLinkActive="current"><i class="pi pi-chart-bar" aria-hidden="true"></i></a>}
+      @if(canView('vehicles')){<a routerLink="/vehicles" aria-label="Транспорт" title="Транспорт" routerLinkActive="current"><i class="pi pi-car" aria-hidden="true"></i></a>}@if(canView('modules')){<a routerLink="/modules" aria-label="GPS-модулі" title="GPS-модулі" routerLinkActive="current"><i class="pi pi-microchip" aria-hidden="true"></i></a>}
+      @if(canView('reports')){<a routerLink="/reports" aria-label="Звіти" title="Звіти" routerLinkActive="current"><i class="pi pi-chart-bar" aria-hidden="true"></i></a>}
     }
   </nav>
   <header class="topbar clearfix legacy-topbar"><a routerLink="/" class="legacy-logo" aria-label="VITEX TRACK NET"></a>

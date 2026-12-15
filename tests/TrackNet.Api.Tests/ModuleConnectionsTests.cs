@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Sockets;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging.Abstractions;
 using TrackNet.Api.Modules;
@@ -9,13 +10,21 @@ namespace TrackNet.Api.Tests;
 public sealed class ModuleConnectionsTests
 {
     [Fact]
-    public void ConnectionsAreLocalAndRemainOnlineUntilLastSessionCloses()
+    public async Task ReplacementCancelsOnlyThePreviousOwner()
     {
         var registry = new CollectorConnections();
         Assert.Empty(registry.Snapshot());
-        var first = registry.Connected(12);
-        var second = registry.Connected(12);
-        using var other = registry.Connected(13);
+        using var old = new CancellationTokenSource();
+        using var current = new CancellationTokenSource();
+        using var unrelated = new CancellationTokenSource();
+        var first = await registry.ConnectedAsync(12, old);
+        using var other = await registry.ConnectedAsync(13, unrelated);
+        var second = await registry.ConnectedAsync(12, current);
+        Assert.True(old.IsCancellationRequested);
+        Assert.False(current.IsCancellationRequested);
+        Assert.False(unrelated.IsCancellationRequested);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => registry.ConnectedAsync(12, old).AsTask());
+        Assert.False(current.IsCancellationRequested);
         Assert.Equal(new[]{12,13}, registry.Snapshot());
         first.Dispose(); first.Dispose();
         Assert.Equal(new[]{12,13}, registry.Snapshot());
@@ -23,6 +32,25 @@ public sealed class ModuleConnectionsTests
         Assert.Equal(new[]{13}, registry.Snapshot());
         Assert.Empty(new CollectorConnections().Snapshot());
     }
+    [Fact]
+    public async Task DelayedCleanupCannotRemoveThirdConnection()
+    {
+        var registry = new CollectorConnections();
+        using var first = new CancellationTokenSource();
+        using var second = new CancellationTokenSource();
+        using var third = new CancellationTokenSource();
+        using var original = await registry.ConnectedAsync(12, first);
+        using var release = new ManualResetEventSlim();
+        using var callback = first.Token.Register(() => release.Wait(TimeSpan.FromSeconds(5)));
+        var pending = registry.ConnectedAsync(12, second).AsTask();
+        using var latest = await registry.ConnectedAsync(12, third);
+        release.Set();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => pending);
+        Assert.True(second.IsCancellationRequested);
+        Assert.False(third.IsCancellationRequested);
+        Assert.Equal(new[] { 12 }, registry.Snapshot());
+    }
+
     private sealed class Store : IGpsStore
     {
         public Task<GpsDevice?> Resolve(GpsIdentity identity, CancellationToken ct) => Task.FromResult<GpsDevice?>(new(identity, 42, null));
@@ -68,6 +96,76 @@ public sealed class ModuleConnectionsTests
         await server.WaitAsync(deadline.Token);
         Assert.Empty(registry.Snapshot());
     }
+    [Theory]
+    [InlineData("Proto2")]
+    [InlineData("Teltonika")]
+    [InlineData("Gl200")]
+    [InlineData("ITrackA1")]
+    public Task NewRegistrationReplacesOldSocket(string protocol)
+    {
+        var registry = new CollectorConnections();
+        var store = new Store();
+        Func<Stream, CancellationToken, Task> run = protocol switch
+        {
+            "Proto2" => new Collectors.VitexProto2.VitexReceiver(store, registry).Run,
+            "Gl200" => new Collectors.Gl200.Gl200Session(store, registry).Run,
+            "ITrackA1" => new Collectors.ITrackA1.ITrackA1Session(store, registry).Run,
+            _ => new Collectors.Teltonika.TeltonikaSession(store, registry).Run
+        };
+        return VerifyReconnect(registry, 42, run, async (stream, ct) =>
+        {
+            if (protocol == "Proto2")
+            {
+                await using var packets = new Vitex.Transport.PacketConnection(stream, leaveOpen: true);
+                await packets.SendAsync(new(1, Vitex.Protocol.PacketFlags.WaitAnswer,
+                    [Vitex.Protocol.Blocks.Registration(new(123, 0x21, 1, 1, 0))]), TimeSpan.FromSeconds(2), ct);
+                await packets.ReceiveAsync(TimeSpan.FromSeconds(2), ct);
+                return;
+            }
+            var (frame, size) = protocol switch
+            {
+                "Gl200" => (System.Text.Encoding.ASCII.GetBytes(Gl200Tests.Position), 11),
+                "ITrackA1" => (ITrackA1Tests.Frame(heartbeat: true), 6),
+                _ => ("\0\u000f123456789012345"u8.ToArray(), 1)
+            };
+            await stream.WriteAsync(frame, ct);
+            await stream.ReadExactlyAsync(new byte[size], ct);
+        });
+    }
+
+    internal static async Task VerifyReconnect(CollectorConnections registry, int moduleId,
+        Func<Stream, CancellationToken, Task> run, Func<Stream, CancellationToken, Task> register)
+    {
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var ct = deadline.Token;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var endpoint = (IPEndPoint)listener.LocalEndpoint;
+        async Task Serve()
+        {
+            using var socket = await listener.AcceptTcpClientAsync(ct);
+            try { await run(socket.GetStream(), ct); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+            catch (EndOfStreamException) { }
+        }
+        var first = Serve();
+        using var old = new TcpClient();
+        await old.ConnectAsync(endpoint, ct);
+        await register(old.GetStream(), ct);
+        while (registry.Snapshot().Length == 0) await Task.Delay(10, ct);
+        var second = Serve();
+        using var current = new TcpClient();
+        await current.ConnectAsync(endpoint, ct);
+        await register(current.GetStream(), ct);
+        await first.WaitAsync(ct);
+        Assert.Equal(0, await old.GetStream().ReadAsync(new byte[1], ct));
+        Assert.Equal(new[] { moduleId }, registry.Snapshot());
+        Assert.False(second.IsCompleted);
+        current.Close();
+        await second.WaitAsync(ct);
+        Assert.Empty(registry.Snapshot());
+    }
+
     private sealed class Handler : HttpMessageHandler
     {
         public bool Available = true;

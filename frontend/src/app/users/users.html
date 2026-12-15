@@ -8,15 +8,19 @@
             <p-tabs [value]="tab"><p-tablist>
               <p-tab value="users"  [class.active]="tab === 'users'" (click)="changeTab('users')">Користувачі</p-tab>
               <p-tab value="groups"  [class.active]="tab === 'groups'" (click)="changeTab('groups')">Групи користувачів</p-tab>
+              @if (canManageKeys()) { <p-tab value="keys" (click)="changeTab('keys')">API-ключі</p-tab> }
             </p-tablist></p-tabs>
             <div class="ui-tabview-panels"><div class="ui-tabview-panel ui-widget-content" role="tabpanel">
+              @if (tab === 'keys' && canManageKeys()) {
+                <app-user-api-keys [vehicleGroups]="options().vehicleGroups" [canCreate]="can('edit')" [canRevoke]="can('delete')" />
+              } @else {
               <div class="ui-datatable ui-widget"><div class="table-scroll">
                 <p-table ariaLabel="Користувачі та групи" [value]="$any(tab === 'users' ? sortedUsers() : options().groups)" [scrollable]="true" scrollHeight="flex" [pt]="{tableContainer:{tabindex:0}}"><ng-template #header><tr>
                     @if (tab === 'users') {
                       <th><button pButton (click)="sort('username')">Ім'я користувача</button></th><th><button pButton (click)="sort('lastname')">ПІБ</button></th><th><button pButton (click)="sort('email')">email</button></th><th>Група</th>
                     } @else { <th>Найменування групи</th><th>Шаблон для назви транспорту</th> }
                   </tr></ng-template><ng-template #body let-row><tr tabindex="0" [class.ui-state-highlight]="selected === row.id" [attr.aria-selected]="selected === row.id" (click)="selected = row.id" (keydown.enter)="selected = row.id" (keydown.space)="$event.preventDefault(); selected = row.id">
-                          @if(tab === 'users'){<td>{{ row.lastname }} {{ row.firstname }}</td><td>{{ row.email }}</td><td>{{ groupName(row.groupId) }}</td>
+                          @if(tab === 'users'){<td>{{ row.username }}</td><td>{{ row.lastname }} {{ row.firstname }}</td><td>{{ row.email }}</td><td>{{ groupName(row.groupId) }}</td>
                         } @else {<td>{{ row.name }}</td><td>{{ row.vehiclePattern }}</td>}</tr></ng-template><ng-template #emptymessage><tr><td colspan="4">Записів немає</td></tr></ng-template></p-table>
               </div><div class="ui-datatable-footer ui-widget-header actions">
                 @if (can('edit')) {
@@ -26,6 +30,7 @@
                 @if (can('delete')) { <button pButton class="ui-button ui-widget ui-state-default ui-corner-all" [disabled]="selected === null || protectedSelection() || busy()" (click)="confirmDelete = true"><span class="ui-button-text">Видалити</span></button> }
               </div></div>
               @if (selected !== null && protectedSelection()) { <p>Власний обліковий запис і системні групи захищено від змін у цьому розділі.</p> }
+              }
             </div></div>
           </div>
         </section></div></div>
@@ -61,8 +66,8 @@
                       <label for="pattern">Шаблон для назви транспорту<input pInputText id="pattern" name="pattern" [(ngModel)]="group.vehiclePattern" maxlength="200" /></label>
                     </div>
                     <div [hidden]="editorSection()!==1" class="editor-fields">
-                      <div class="rights-row"><div>Права на модулі</div><div>Перегляд</div><div>Редагування</div><div>Видалення</div></div>
-                      @for(module of modules;track module.key){<div class="rights-row"><div>{{module.label}}</div>@for(action of actions;track action){<p-toggleswitch [disabled]="formDisabled()" [ariaLabel]="module.label+' '+action" [name]="module.key+action" [(ngModel)]="group.rights[module.key][action]" />}</div>}
+                      <app-access-rights [rights]="group.rights" [disabled]="formDisabled()" />
+
                     </div>
                   }
                 </fieldset>

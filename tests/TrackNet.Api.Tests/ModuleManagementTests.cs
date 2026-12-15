@@ -94,7 +94,7 @@ public sealed class ModuleManagementTests
             var visible = Element(await service.List(actor.Id, default));
             Assert.False(visible.GetProperty("canManage").GetBoolean());
             Assert.Equal(id, Assert.Single(visible.GetProperty("items").EnumerateArray()).GetProperty("id").GetInt32());
-            Assert.Equal(403, (await Assert.ThrowsAsync<ManagementException>(() => service.Delete(actor.Id, id, "", default))).Status);
+            Assert.Equal(409, (await Assert.ThrowsAsync<ManagementException>(() => service.Delete(actor.Id, id, "", default))).Status);
             await service.Deletion(admin, id, default);
             Assert.Equal(400, (await Assert.ThrowsAsync<ManagementException>(() => service.Save(admin, 0, draft with { Data = new(prefix.ToUpperInvariant(), null, null) }, default))).Status);
             Assert.Equal(400, (await Assert.ThrowsAsync<ManagementException>(() => service.Save(admin, 0, draft with { Data = new(prefix + "bad", "invalid-imei", null) }, default))).Status);

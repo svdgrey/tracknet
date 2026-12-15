@@ -27,7 +27,7 @@ export class Home {
   readonly initials = computed(() => [this.auth.user()?.firstname, this.auth.user()?.lastname]
     .filter(Boolean).map(name => name!.trim()[0] ?? '').join('').toUpperCase() || '?');
   readonly isGuest = computed(() => this.auth.user()?.username === 'guest');
-  readonly canManage = computed(() => !this.isGuest() && ['users', 'vehicles', 'map'].some(section => this.canView(section)));
+  readonly canManage = computed(() => !this.isGuest() && ['users', 'vehicles', 'map', 'modules', 'reports', 'geozones', 'routes'].some(section => this.canView(section)));
 
   constructor() {
     this.router.events.pipe(takeUntilDestroyed()).subscribe(event => {

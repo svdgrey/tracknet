@@ -14,6 +14,19 @@ namespace TrackNet.Api.Tests;
 [Collection("Database")]
 public sealed class AutomateCollectorTests
 {
+    [ManagementDatabaseFact]
+    public Task RegistrationReplacesOldSocket() => Database(async (source, persistence, queue) =>
+    {
+        await Execute(source, "INSERT INTO module(id,serial_no,state) VALUES(12,'305419896',true)");
+        var connections = new CollectorConnections();
+        var receiver = Receiver(Registry(source), persistence, queue, connections);
+        await ModuleConnectionsTests.VerifyReconnect(connections, 12, receiver.Run, async (stream, ct) =>
+        {
+            await stream.WriteAsync(Encode(Register()), ct);
+            Assert.Equal(AutomatePacketType.Authorization, (await Reader(stream).ReadAsync(ct)).Type);
+        });
+    });
+
     [Fact]
     public void ClockAndControlModelMustBeExplicit()
     {

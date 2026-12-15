@@ -27,7 +27,7 @@ public sealed class ModuleTraceApiTests
     {
         public Task<CurrentUser?> FindEnabledAsync(int id, CancellationToken ct) => Task.FromResult<CurrentUser?>(
             new(42, "trace-admin", "Trace", "Admin", "ROLE_USER", 1,
-                JsonSerializer.SerializeToElement(new { map = new { }, users = new { }, vehicles = new { view = true, edit } })));
+                JsonSerializer.SerializeToElement(new { map = new { }, users = new { }, vehicles = new { view = true, edit }, modules = new { view = true, edit } })));
     }
     private sealed class Access(bool system = true) : IModuleTraceAccess
     {

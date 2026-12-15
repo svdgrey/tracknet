@@ -65,6 +65,10 @@ public sealed partial class VehicleEditor
             CheckVersion(actor, "delete-group", id, await GroupSnapshot(id, row.Name, ct), version);
             await db.Database.ExecuteSqlAsync($"DELETE FROM public.vehicle_group_link WHERE group_id = {id}", ct);
             await db.Database.ExecuteSqlAsync($"DELETE FROM public.vehicle_group_visibility WHERE vehicle_group_id = {id}", ct);
+            await db.Database.ExecuteSqlAsync($"""
+                UPDATE public.tracknet_integration_key SET vehicle_group_ids = array_remove(vehicle_group_ids, {id}),
+                    revision = revision + 1 WHERE {id} = ANY(vehicle_group_ids)
+                """, ct);
             await db.VehicleGroups.Where(g => g.Id == id).ExecuteDeleteAsync(ct);
         }
         else

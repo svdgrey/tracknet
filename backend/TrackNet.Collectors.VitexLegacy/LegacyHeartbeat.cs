@@ -8,21 +8,24 @@ public sealed class LegacyHeartbeatOptions
 
 public static class LegacyHeartbeat
 {
-    public static async Task Run(LegacyTransactions transactions, TimeSpan interval, TimeSpan answerWaitTime, CancellationToken ct)
+    public static async Task Run(LegacyTransactions transactions, TimeSpan interval, CancellationToken ct)
     {
-        if (interval <= TimeSpan.Zero || answerWaitTime <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
+        if (interval <= TimeSpan.Zero) throw new ArgumentOutOfRangeException(nameof(interval));
         while (true)
         {
-            var remaining = interval - transactions.TimeSinceLastIncomingPacket;
+            var remaining = interval - transactions.TimeSinceLastSentPacket;
             if (remaining > TimeSpan.Zero)
             {
                 await Task.Delay(remaining, ct);
-                continue; // Only validated incoming packets postpone synchronization.
+                continue; // Recheck after any server writes during the delay.
             }
-            // Any validated incoming packet proves the connection is alive, even if
-            // it is not a Sync ACK. The next probe waits for a new receive-idle interval.
-            await transactions.SendAndWaitAsync(0x02, ReadOnlyMemory<byte>.Empty, 0x00, answerWaitTime, ct,
-                alternativeType: 0x07, acceptIncomingActivity: true);
+            // No reply is required. Bound only the transport write and space
+            // successive probes even when the device stays completely silent.
+            using (var write = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                write.CancelAfter(TimeSpan.FromSeconds(30));
+                await transactions.SendSyncIfIdleAsync(interval, write.Token);
+            }
         }
     }
 }

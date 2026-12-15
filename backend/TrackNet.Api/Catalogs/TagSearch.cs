@@ -45,6 +45,7 @@ public static class TagSearchEndpoints
                 return Results.Ok(result);
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
-        }).RequireAuthorization();
+        }).RequireAuthorization()
+            .AllowApiKeys().WithTags("Catalogs").Produces<SearchTag[]>();
     }
 }

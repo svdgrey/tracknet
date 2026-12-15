@@ -1,0 +1,122 @@
+<div class="keys">
+  <div class="heading">
+    <h3>Ключі інтеграцій</h3>
+    <div class="buttons">
+      <button pButton [disabled]="busy()" (click)="load()">Оновити</button>
+      @if (canCreate()) { <button pButton [disabled]="busy()" (click)="open()">Створити ключ</button> }
+    </div>
+  </div>
+  @if (!editing && !pending() && error()) { <p role="alert">{{ error() }}</p> }
+  @if (busy()) { <p role="status">Зачекайте…</p> }
+  @for (key of keys(); track key.id) {
+    <article>
+      <div>
+        <strong>{{ key.name }}</strong>
+        <span class="status" [class.active]="!key.revokedAt && !expired(key)">
+          {{ key.revokedAt ? 'Відкликано' : expired(key) ? 'Термін минув' : 'Активний' }}
+        </span>
+        <p>{{ key.readOnly ? 'Лише GET' : 'За правами доступу' }} · Груп ТС — {{key.vehicleGroupIds.length}} · {{ key.createdAt | date:'dd.MM.yyyy' }} — {{ key.expiresAt | date:'dd.MM.yyyy HH:mm' }}</p>
+        <small>Останнє використання — {{ (key.lastUsedAt | date:'dd.MM.yyyy HH:mm') || 'ще не використовувався' }}</small>
+        <small>ID · {{ key.id }}</small>
+      </div>
+      @if (!key.revokedAt && !expired(key)) {
+        <div class="buttons">
+          @if (canCreate()) { <button pButton [disabled]="busy()" (click)="open(key)">Редагувати</button> }
+          @if (canRevoke()) { <button pButton [disabled]="busy()" (click)="pending.set(key)">Відкликати</button> }
+        </div>
+      }
+    </article>
+  } @empty { @if (!busy() && !error()) { <p>Ключів ще немає. Створіть окремий ключ для кожної інтеграції.</p> } }
+</div>
+@if (editing || pending()) {
+<p-dialog [header]="secret() ? 'API-ключ створено' : pending() ? 'Відкликання ключа' : id ? 'Редагування API-ключа' : 'Новий API-ключ'" [visible]="true"
+  (visibleChange)="!$event && close()" [modal]="true" [closable]="!busy() && !secret()"
+  [closeOnEscape]="!busy() && !secret()" [dismissableMask]="false" [draggable]="false"
+  [resizable]="false" [style]="{width: editing && !id && !secret() ? 'min(920px, 96vw)' : 'min(700px, 96vw)'}" appendTo="body">
+  <div class="keys">
+    @if (error()) { <p role="alert">{{ error() }}</p> }
+    @if (secret()) {
+      <section class="issued">
+        <h3>Скопіюйте ключ зараз</h3>
+        <p>Після закриття значення не можна буде переглянути повторно. Передавайте ключ у заголовку <code>X-API-Key</code> через HTTPS.</p>
+        <input pInputText aria-label="Новий API-ключ" readonly [value]="secret()" (focus)="$any($event.target).select()" />
+        <div class="buttons">
+          <button pButton (click)="copy()">{{ copied() ? 'Скопійовано' : 'Копіювати' }}</button>
+          <button pButton (click)="close()">Готово</button>
+        </div>
+      </section>
+    } @else if (pending(); as key) {
+      <section>
+        <h3>Відкликати ключ «{{ key.name }}»?</h3>
+        <p>Інтеграція втратить доступ із наступного запиту. Це рішення незворотне.</p>
+        <div class="buttons">
+          <button pButton [disabled]="busy()" (click)="pending.set(null); error.set('')">Скасувати</button>
+          <button pButton [disabled]="busy()" (click)="revoke(key)">Відкликати ключ</button>
+        </div>
+      </section>
+    } @else {
+      <form (ngSubmit)="submit()">
+        <div [class.wizard]="!id">
+          @if (!id) {
+            <nav class="steps" aria-label="Кроки створення ключа">
+              @for (label of steps; track label) {
+                <button type="button" [class.active]="step === $index" [attr.aria-current]="step === $index ? 'step' : null"
+                  [disabled]="busy() || ($index > 0 && !validDetails())" (click)="goTo($index)">
+                  <span class="step-number">{{ $index + 1 }}</span>{{ label }}
+                </button>
+              }
+            </nav>
+          }
+          <div class="fields" [class.step-content]="!id">
+            @if (!id) { <h2 aria-live="polite">{{ steps[step] }}</h2> }
+            @if (id || step === 0) {
+              <label>Назва інтеграції
+                <input pInputText name="name" [(ngModel)]="name" required maxlength="100" placeholder="Наприклад, ERP" [disabled]="busy()" />
+              </label>
+              @if (!id) {
+                <label>Термін дії у днях
+                  <input pInputText type="number" name="days" [(ngModel)]="days" required min="1" max="365" step="1" />
+                  <small [class.invalid]="!days || days < 1 || days > 365 || days % 1 !== 0">Вкажіть ціле число від 1 до 365.</small>
+                </label>
+              }
+            }
+            @if (id || step === 1) {
+              @if (id) { <h3>Права доступу</h3> }
+              <app-access-rights [integration]="true" [rights]="rights" [disabled]="busy()" />
+              <label class="mode"><p-checkbox [binary]="true" name="readOnly" [(ngModel)]="readOnly" [disabled]="busy()" /> Лише GET</label>
+              @if (readOnly) { <p class="note">Зміна даних і створення звітів у черзі заблоковані незалежно від вибраних прав.</p> }
+            }
+            @if (id || step === 2) {
+              <label><span id="key-visibility">Видимість груп ТС</span>
+                <p-multiselect [options]="vehicleGroups()" optionLabel="name" optionValue="id" [(ngModel)]="groupIds" name="visibility"
+                  ariaLabelledBy="key-visibility" [filter]="true" display="chip" placeholder="Без доступу до ТС" appendTo="body" [disabled]="busy()" />
+              </label>
+              <p class="note">Інтеграція бачитиме лише транспорт із вибраних груп. Якщо залишити список порожнім, жодне ТС не буде доступне.</p>
+            }
+            @if (!id && step === 3) {
+              <dl>
+                <dt>Інтеграція</dt><dd>{{ name.trim() }}</dd>
+                <dt>Термін дії</dt><dd>{{ days }} дн.</dd>
+                <dt>Режим</dt><dd>{{ readOnly ? 'Лише GET' : 'За правами доступу' }}</dd>
+                <dt>Права</dt><dd>
+                  @for (grant of grants(); track grant) { <div>{{ grant }}</div> }
+                  @empty { <strong>Жодного права не надано</strong> }
+                </dd>
+                <dt>Групи ТС</dt><dd>{{ selectedGroups() || 'Без доступу до ТС' }}</dd>
+              </dl>
+              <p class="note">Після створення скопіюйте ключ. Його значення буде показано лише один раз.</p>
+            }
+          </div>
+        </div>
+        <div class="wizard-footer">
+          <button pButton type="button" [disabled]="busy()" (click)="close()">Скасувати</button>
+          <div class="footer-actions">
+            @if (!id && step > 0) { <button pButton type="button" [disabled]="busy()" (click)="goTo(step - 1)">Назад</button> }
+            <button pButton type="submit" [disabled]="busy() || !validDetails()">{{ id ? 'Зберегти' : step === steps.length - 1 ? 'Створити ключ' : 'Далі' }}</button>
+          </div>
+        </div>
+      </form>
+    }
+  </div>
+</p-dialog>
+}

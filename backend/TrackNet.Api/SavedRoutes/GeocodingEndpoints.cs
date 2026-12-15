@@ -20,7 +20,7 @@ public static class GeocodingEndpoints
             http.Response.Headers.CacheControl = "no-store";
             try
             {
-                try { await antiforgery.ValidateRequestAsync(http); }
+                try { await antiforgery.ValidateBrowserRequestAsync(http); }
                 catch (AntiforgeryValidationException) { return Results.BadRequest(new { message = "Оновіть сторінку та повторіть спробу." }); }
                 var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
                 var result = await geocoder.Search(input, ct);
@@ -30,6 +30,7 @@ public static class GeocodingEndpoints
                 return Results.Ok(result);
             }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
-        }).RequireAuthorization("map.read");
+        }).RequireAuthorization("map.read")
+            .AllowApiKeys().WithTags("Geocoding").Produces<AddressResult[]>();
     }
 }

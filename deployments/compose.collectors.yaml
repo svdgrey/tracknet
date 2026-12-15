@@ -1,0 +1,50 @@
+# KVK overlay. Start with compose.db.yaml, compose.preview.yaml and compose.maps.yaml.
+services:
+  api:
+    env_file: ./collectors.env
+    environment:
+      Connections__Collectors__0: http://vitex-legacy:5189
+      Connections__Collectors__1: http://itrack-a1:5192
+  vitex-legacy:
+    image: tracknet/vitex-legacy:single-session
+    pull_policy: never
+    restart: unless-stopped
+    networks: [aspire]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: ./collectors.env
+    environment: &gps
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://0.0.0.0:5189
+      ConnectionStrings__tracknet: "Host=postgres;Port=5432;Username=postgres;Password=${POSTGRES_PASSWORD:?Missing POSTGRES_PASSWORD};Database=tracknet"
+      Gps__LegacyTimeZone: Europe/Kyiv
+      Gps__CreatePartitions: "true"
+      Gps__Quality__HabitatArea__Enabled: "${GPS_HABITAT_ENABLED:-false}"
+      Gps__Quality__HabitatArea__TopLeft: "${GPS_HABITAT_TOP_LEFT:-50.65,30.20}"
+      Gps__Quality__HabitatArea__BottomRight: "${GPS_HABITAT_BOTTOM_RIGHT:-50.20,31.10}"
+      Receiver__Address: 0.0.0.0
+      Receiver__Port: "20042"
+    ports:
+      - "192.168.99.56:20042:20042/tcp"
+    logging: &logging
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+  itrack-a1:
+    image: tracknet/itrack-a1:single-session
+    pull_policy: never
+    restart: unless-stopped
+    networks: [aspire]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file: ./collectors.env
+    environment:
+      <<: *gps
+      ASPNETCORE_URLS: http://0.0.0.0:5192
+      Receiver__Port: "20044"
+    ports:
+      - "192.168.99.56:20044:20044/tcp"
+    logging: *logging

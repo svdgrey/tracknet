@@ -26,17 +26,23 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
         Task<LegacyPacket>? configurationRequest = null;
         Task? heartbeat = null;
         Task? commands = null;
-        var lastReceived=DateTimeOffset.UtcNow;
+        var lastReceived = Environment.TickCount64;
         Task<LegacyPacket>? pending=null;
         uint? uid = null;
         var waiting = new List<LegacyPacket>();
         try
         {
-            while(!ct.IsCancellationRequested)
+            while(!lifetime.IsCancellationRequested)
             {
                 stage = "read";
                 pending ??= reader.Read(lifetime.Token);
-                if(await Task.WhenAny(pending,Task.Delay(TimeSpan.FromSeconds(1),lifetime.Token))==pending)
+                var remainingMs = timeout * 1000L - (Environment.TickCount64 - lastReceived);
+                if (timeout > 0 && remainingMs <= 0)
+                {
+                    log.LogWarning("Legacy {ConnectionId}: UID {Uid}, inactivity timeout after {Seconds}s", connectionId, uid, timeout);
+                    throw new IOException("Legacy device inactivity timeout.");
+                }
+                if (timeout == 0 || await Task.WhenAny(pending, Task.Delay((int)Math.Min(1000, remainingMs), lifetime.Token)) == pending)
                 {
                     var packet=await pending;pending=null;
                     currentPacket = packet;
@@ -50,7 +56,8 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
                         if (uid.HasValue && uid != packet.Uid) throw new InvalidDataException("Legacy UID changed during connection.");
                         uid = packet.Uid;
                     }
-                    transactions.ObserveIncomingPacket(packet);
+                    // Only a validated inbound frame from this device renews the receive deadline.
+                    lastReceived = Environment.TickCount64;
                     var matched = packet.Type == 0x0d ? transactions.Expects(packet) : transactions.TryComplete(packet);
                     // Once registered, a stale configuration response must not mutate the session.
                     if (configured && packet.Type == 0x0d && packet.Number <= 127 && !matched) continue;
@@ -75,8 +82,6 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
                             throw new InvalidDataException("Legacy synchronization timings changed; reconnect to apply them.");
                         answerWaitTime = reportedWait;
                         (timeout, syncSeconds) = reportedConfiguration; configured = true;
-                        if (syncSeconds > 0 && answerWaitTime <= TimeSpan.Zero)
-                            throw new InvalidDataException("Legacy TimeWait must be positive when synchronization is enabled.");
                         log.LogDebug("Legacy {ConnectionId}: registered UID {Uid}, module {ModuleId}, vehicle {VehicleId}, inactivity {TimeoutSeconds}s, sync {SyncSeconds}s, buffered {Buffered}",
                             connectionId, uid, device.ModuleId, device.VehicleId, timeout, syncSeconds, waiting.Count);
                         stage = "save-buffered";
@@ -85,13 +90,12 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
                         foreach (var held in waiting)
                             if (held.Number > 0x7f) await Acknowledge(held);
                         waiting.Clear();
-                        presence ??= connections.Connected(device.ModuleId);
+                        presence ??= await connections.ConnectedAsync(device.ModuleId, lifetime);
                         // Identity/registration and buffered persistence must succeed before a
                         // configuration command can be marked completed by its waiting worker.
                         transactions.TryComplete(packet);
                         if (heartbeat == null && syncSeconds > 0)
-                            heartbeat = Watch(LegacyHeartbeat.Run(transactions, TimeSpan.FromSeconds(syncSeconds),
-                                packet.Settings().SyncAnswerTimeout, lifetime.Token));
+                            heartbeat = Watch(LegacyHeartbeat.Run(transactions, TimeSpan.FromSeconds(syncSeconds), lifetime.Token));
                         if (commands == null && messages != null)
                             commands = Watch(messages.RunConnected(new LegacyCommandSession(device, store, transactions, answerWaitTime), lifetime.Token));
                     }
@@ -112,17 +116,8 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
                             await Save([packet.Position()]);
                         }
                     }
-                    lastReceived=DateTimeOffset.UtcNow;
                     stage = "ack";
                     if(packet.Number>0x7f && packet.Type is not (0x00 or 0x07) && (packet.Type != 0x12 || device != null)) await Acknowledge(packet);
-                }
-                var now=DateTimeOffset.UtcNow;
-                // With synchronization enabled, the heartbeat owns connection liveness.
-                // Otherwise a distance-only device could be dropped before its first Sync.
-                if((!configured || syncSeconds == 0) && (now-lastReceived).TotalSeconds>timeout)
-                {
-                    log.LogWarning("Legacy {ConnectionId}: UID {Uid}, inactivity timeout after {Seconds}s", connectionId, uid, timeout);
-                    throw new IOException("Legacy device inactivity timeout.");
                 }
                 if(uid==null) continue;
                 if (configurationRequest is { IsCompleted: true })

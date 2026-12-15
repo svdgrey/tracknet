@@ -217,11 +217,18 @@ public sealed class TeltonikaCollectorTests
                 Assert.Contains(document.RootElement.GetProperty("Values").EnumerateArray(), v => v.GetProperty("Id").GetInt32() == 500 && v.GetProperty("Hex").GetString() == "AB00FF");
             }
             // IO is preserved without GPS fix, too.
-            var noFix = ExtendedFrame(Start.AddMinutes(3)); noFix[8 + 23] = 0; SetCrc(noFix);
+            var noFix = ExtendedFrame(Start.AddMinutes(3));
+            noFix[8 + 23] = 0;
+            BinaryPrimitives.WriteInt32BigEndian(noFix.AsSpan(8 + 15), 510000000);
+            SetCrc(noFix);
             await peer.Stream.WriteAsync(noFix, peer.Token);
             var noFixAck = new byte[4]; await peer.Stream.ReadExactlyAsync(noFixAck, peer.Token);
             Assert.Equal(1, BinaryPrimitives.ReadInt32BigEndian(noFixAck));
-            Assert.Null(await db.Vehicles.Where(v => v.Id == vehicle.Id).Select(v => v.Latitude).SingleAsync());
+            // The map retains the last valid fix even when a new packet reports different coordinates.
+            var latest = await db.Vehicles.Where(v => v.Id == vehicle.Id).Select(v => new { v.Latitude, v.Speed, v.LatestPosTime }).SingleAsync();
+            Assert.Equal(50m, latest.Latitude);
+            Assert.Null(latest.Speed);
+            Assert.Equal(Start.AddMinutes(3).DateTime, latest.LatestPosTime);
             Assert.Equal(4, await IoCount(db, vehicle.Id));
             var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);
             var device = (await store.Resolve(new(IdentityKind.Imei, module.Imei!), default))!;

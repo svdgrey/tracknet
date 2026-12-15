@@ -1,0 +1,69 @@
+# Overlay for kvk compose.db.yaml + compose.preview.yaml
+x-common: &common
+  networks: [aspire]
+  logging:
+    driver: json-file
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  tiles:
+    <<: *common
+    image: maptiler/tileserver-gl:v5.7.0
+    restart: unless-stopped
+    init: true
+    entrypoint: ["/bin/sh", "/data/start.sh"]
+    volumes:
+      - ./maps/tiles:/data:ro
+      - /tracknet/osm/ukraine.mbtiles:/data/legacy.mbtiles:ro
+    ports:
+      - "127.0.0.1:1234:8080"
+
+  frontend:
+    volumes:
+      - ./maps/tiles/tracknet.conf.template:/etc/nginx/templates/default.conf.template:ro
+
+  api:
+    environment:
+      Map__Sources__0__Id: osm
+      Map__Sources__0__Name: "Україна · Локальна карта"
+      Map__Sources__0__Url: "/tiles/{z}/{x}/{y}.png"
+      Map__Sources__0__Attribution: "© OpenStreetMap contributors · OpenMapTiles · OSM Bright"
+      Map__Sources__0__AttributionUrl: https://www.openstreetmap.org/copyright
+      Map__Sources__0__MaxNativeZoom: "19"
+      Routing__BaseUrl: http://ua-osrm:5000
+      Geocoding__BaseUrl: http://ua-nominatim:8080
+
+  ua-osrm:
+    <<: *common
+    image: ghcr.io/project-osrm/osrm-backend:v6.0.0
+    restart: unless-stopped
+    mem_limit: 6g
+    volumes:
+      - ./maps/osrm:/data:ro
+    command: ["osrm-routed", "--algorithm", "mld", "-t", "2", "/data/ukraine.osrm"]
+
+  ua-nominatim:
+    <<: *common
+    image: mediagis/nominatim:5.3
+    restart: unless-stopped
+    shm_size: 2g
+    mem_limit: 9g
+    cpus: 3
+    stop_grace_period: 3m
+    env_file: ./maps/nominatim/geo.env
+    environment:
+      PBF_PATH: /data/ukraine.osm.pbf
+      THREADS: "2"
+      GUNICORN_WORKERS: "2"
+      POSTGRES_SHARED_BUFFERS: 512MB
+      POSTGRES_MAINTENANCE_WORK_MEM: 512MB
+      POSTGRES_AUTOVACUUM_WORK_MEM: 128MB
+      POSTGRES_WORK_MEM: 16MB
+      POSTGRES_EFFECTIVE_CACHE_SIZE: 2GB
+      UPDATE_MODE: none
+      NOMINATIM_SERVE_DEBUG_OUTPUT: "no"
+    volumes:
+      - ./maps/ukraine.osm.pbf:/data/ukraine.osm.pbf:ro
+      - ./maps/nominatim/postgres:/var/lib/postgresql/16/main

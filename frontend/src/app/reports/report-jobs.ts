@@ -17,14 +17,16 @@ interface Job{id:string;request:ReportRequest;status:string;createdAt:string;upd
 export class ReportJobsPage {
  readonly tags=inject(TagSearchService);readonly matching=computed(()=>this.vehicles().filter(v=>this.tags.matches(v)));
  readonly auth=inject(AuthService);private readonly http=inject(HttpClient);private readonly destroy=inject(DestroyRef);
- readonly allowed=computed(()=>(this.auth.user()?.rights['map'] as {view?:boolean}|undefined)?.view===true&&this.auth.user()?.username!=='guest');
+ readonly allowed=computed(()=>(this.auth.user()?.rights['reports'] as {view?:boolean}|undefined)?.view===true&&this.auth.user()?.username!=='guest');
+ readonly canGenerate=computed(()=>this.allowed() && (this.auth.user()?.rights['reports'] as {edit?:boolean})?.edit===true);
+ readonly canDelete=computed(()=>this.allowed() && (this.auth.user()?.rights['reports'] as {delete?:boolean})?.delete===true);
  readonly jobs=signal<Job[]>([]);readonly error=signal('');readonly formError=signal('');readonly busy=signal(false);readonly loading=signal(true);readonly optionsLoading=signal(false);readonly acting=signal<string|null>(null);
  readonly deleting=signal<Job|null>(null);readonly deleteError=signal('');
  readonly open=signal(inject(ActivatedRoute).snapshot.data['create']===true);readonly offset=signal(0);readonly hasNext=signal(false);
  readonly vehicles=signal<ReportItem[]>([]);readonly groups=signal<ReportItem[]>([]);readonly memberships=signal<ReportMembership[]>([]);readonly zones=signal<ReportItem[]>([]);
  private listVersion=0;private disposed=false;private timer?:ReturnType<typeof setTimeout>;private pending?:{id:string;request:ReportRequest};
  readonly periodText=reportPeriod;
- constructor(){this.destroy.onDestroy(()=>{this.disposed=true;clearTimeout(this.timer);});void this.refresh();if(this.allowed())void this.options();}
+ constructor(){if(!this.canGenerate())this.open.set(false);this.destroy.onDestroy(()=>{this.disposed=true;clearTimeout(this.timer);});void this.refresh();if(this.allowed())void this.options();}
  readonly vehicleNames=computed(()=>new Map(this.vehicles().map(v=>[v.id,v.displayName||v.name||'[Без назви]'])));
  vehicleList(job:Job):string{return (job.request.vehicles??[]).map(id=>this.vehicleNames().get(id)??(this.optionsLoading()?'Завантаження…':'Недоступний автомобіль')).join(', ')||'—';}
  shortVehicleList(job:Job):string{const text=this.vehicleList(job);return text.length>100?text.slice(0,92).trimEnd()+'… та ін.':text;}
@@ -38,12 +40,12 @@ export class ReportJobsPage {
  }
  async options():Promise<void>{
   this.optionsLoading.set(true);this.formError.set('');
-  try{const data=await firstValueFrom(this.http.get<{vehicles:ReportItem[];groups:ReportItem[];memberships:ReportMembership[];geozones:ReportItem[]}>('/api/monitoring').pipe(timeout(15000),takeUntilDestroyed(this.destroy)));this.vehicles.set(data.vehicles);this.groups.set(data.groups??[]);this.memberships.set(data.memberships??[]);this.zones.set(data.geozones??[]);}
+  try{const data=await firstValueFrom(this.http.get<{vehicles:ReportItem[];groups:ReportItem[];memberships:ReportMembership[];geozones:ReportItem[]}>('/api/report-jobs/options').pipe(timeout(15000),takeUntilDestroyed(this.destroy)));this.vehicles.set(data.vehicles);this.groups.set(data.groups??[]);this.memberships.set(data.memberships??[]);this.zones.set(data.geozones??[]);}
   catch{this.vehicles.set([]);this.zones.set([]);this.groups.set([]);this.memberships.set([]);this.formError.set('Не вдалося завантажити доступні об’єкти. Закрийте форму і спробуйте ще раз.');}finally{this.optionsLoading.set(false);}
  }
- create():void{if(!this.allowed())return;this.open.set(true);void this.options();}
+ create():void{if(!this.canGenerate())return;this.open.set(true);void this.options();}
  async submit(request:ReportRequest):Promise<void>{
-  if(this.busy()||!this.allowed())return;this.busy.set(true);this.formError.set('');
+  if(this.busy()||!this.canGenerate())return;this.busy.set(true);this.formError.set('');
   if(!this.pending||JSON.stringify(this.pending.request)!==JSON.stringify(request))this.pending={id:crypto.randomUUID(),request};
   try{await firstValueFrom(this.http.get('/api/auth/csrf').pipe(timeout(10000)));await firstValueFrom(this.http.post('/api/report-jobs',this.pending).pipe(timeout(20000),takeUntilDestroyed(this.destroy)));this.pending=undefined;this.open.set(false);this.offset.set(0);await this.refresh();}
   catch(error){this.formError.set(this.message(error));if(error instanceof HttpErrorResponse&&[401,403,404].includes(error.status)){this.vehicles.set([]);this.zones.set([]);this.groups.set([]);this.memberships.set([]);}}

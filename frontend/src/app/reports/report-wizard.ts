@@ -1,5 +1,6 @@
 import {reportPeriod} from './report-period';
-import {Component,computed,input,model,output,signal} from '@angular/core';
+import {AuthService} from '../auth/auth.service';
+import {inject,Component,computed,input,model,output,signal} from '@angular/core';
 import {FormsModule} from '@angular/forms';
 import {Dialog} from '@openng/optimus-ui/dialog';
 import {ButtonDirective} from '@openng/optimus-ui/button';
@@ -15,7 +16,13 @@ export class ReportWizard {
   readonly items=input<ReportItem[]>([]);readonly groups=input<ReportItem[]>([]);readonly memberships=input<ReportMembership[]>([]);
   readonly busy=input(false);readonly error=input('');readonly loading=input(false);
   readonly submitted=output<ReportRequest>();
-  readonly types=reportTypes;readonly kind=signal('combined');readonly zones=input<ReportItem[]>([]);readonly zoneIds=signal<number[]>([]);readonly time=signal('12:00');
+  private readonly auth = inject(AuthService, { optional: true });
+  private canView(key: string): boolean {
+    return (this.auth?.user()?.rights[key] as {view?:boolean})?.view === true;
+  }
+  readonly types = reportTypes.filter(t => t.value === 'module-state' ? this.canView('modules') && this.canView('geozones') :
+    !['geozones','geozone-stops','summary'].includes(t.value) || this.canView('geozones'));
+  readonly kind=signal('combined');readonly zones=input<ReportItem[]>([]);readonly zoneIds=signal<number[]>([]);readonly time=signal('12:00');
   readonly needsZones=computed(()=>['geozones','geozone-stops'].includes(this.kind()));
   readonly maxSpeed=signal<number|null>(60);
   readonly title=computed(()=>this.types.find(t=>t.value===this.kind())!.label);

@@ -14,7 +14,7 @@ public sealed class ModuleTraceDatabaseTests
     private sealed class Directory : IUserDirectory
     {
         public CurrentUser User = new(42, "admin", "", "", "ROLE_USER", 1,
-            JsonSerializer.SerializeToElement(new UserRights(new(), new(true, true), new()), UserRights.JsonOptions));
+            JsonSerializer.SerializeToElement(new UserRights(new(), new(true, true), new()) { Modules = new(true, true) }, UserRights.JsonOptions));
         public Task<CurrentUser?> FindEnabledAsync(int id, CancellationToken ct) => Task.FromResult<CurrentUser?>(User);
     }
     [ManagementDatabaseFact]

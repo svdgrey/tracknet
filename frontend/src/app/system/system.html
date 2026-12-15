@@ -1,7 +1,7 @@
 <div class="layout-content"><main>
   @if(canView('users')){ <p><a href="/users">Керування користувачами</a></p> }
   @if(canView('vehicles')){ <p><a href="/catalogs">Довідники</a></p> }
-  @if(canView('map')){ <p><a href="/monitoring">Моніторинг</a></p> }@if(canView('map')){ <p><a href="/geozones">Геозони</a></p> }@if(canView('map')){ <p><a href="/saved-routes">Маршрути</a></p> }@if(canView('vehicles')){ <p><a href="/vehicles">Керування транспортом</a></p> }@if(canView('vehicles')){ <p><a href="/modules">GPS-модулі</a></p> }
+  @if(canView('map')){ <p><a href="/monitoring">Моніторинг</a></p> }@if(canView('geozones')){ <p><a href="/geozones">Геозони</a></p> }@if(canView('routes')){ <p><a href="/saved-routes">Маршрути</a></p> }@if(canView('vehicles')){ <p><a href="/vehicles">Керування транспортом</a></p> }@if(canView('modules')){ <p><a href="/modules">GPS-модулі</a></p> }
   <p class="eyebrow">Модернизация TrackNet</p>
   <h1>Основа новой системы</h1>
   <p class="intro">Angular и .NET запускаются вместе через Aspire. Здесь можно проверить соединение сервисов перед переносом рабочих разделов.</p>

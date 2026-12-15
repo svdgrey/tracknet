@@ -7,21 +7,47 @@ namespace TrackNet.Gps;
 public sealed class CollectorConnections
 {
     private readonly object gate = new();
-    private readonly Dictionary<int, int> counts = new();
-    public int[] Snapshot() { lock (gate) return counts.Keys.Order().ToArray(); }
-    public IDisposable Connected(int moduleId)
+    private readonly Dictionary<int, Registration> owners = new();
+    public int[] Snapshot() { lock (gate) return owners.Keys.Order().ToArray(); }
+
+    // Register once per socket after authorization. Dispose before disposing its lifetime.
+    public async ValueTask<IDisposable> ConnectedAsync(int moduleId, CancellationTokenSource lifetime)
     {
-        lock (gate) counts[moduleId] = counts.GetValueOrDefault(moduleId) + 1;
-        return new Registration(this, moduleId);
+        var current = new Registration(this, moduleId, lifetime);
+        Task cancellation;
+        lock (gate)
+        {
+            lifetime.Token.ThrowIfCancellationRequested();
+            owners.TryGetValue(moduleId, out var previous);
+            owners[moduleId] = current;
+            // Mark the old token cancelled synchronously, run callbacks outside the lock.
+            cancellation = previous?.Lifetime.CancelAsync() ?? Task.CompletedTask;
+        }
+        try
+        {
+            await cancellation;
+            lifetime.Token.ThrowIfCancellationRequested();
+            return current;
+        }
+        catch
+        {
+            current.Dispose();
+            throw;
+        }
     }
-    private void Disconnected(int id)
+
+    private sealed class Registration(CollectorConnections owner, int id, CancellationTokenSource lifetime) : IDisposable
     {
-        lock (gate) { if (counts[id] == 1) counts.Remove(id); else counts[id]--; }
-    }
-    private sealed class Registration(CollectorConnections owner, int id) : IDisposable
-    {
-        private int disposed;
-        public void Dispose() { if (Interlocked.Exchange(ref disposed, 1) == 0) owner.Disconnected(id); }
+        public CancellationTokenSource Lifetime => lifetime;
+
+        public void Dispose()
+        {
+            lock (owner.gate)
+            {
+                // An old socket may finish cleanup after its successor has registered.
+                if (owner.owners.GetValueOrDefault(id) == this) owner.owners.Remove(id);
+            }
+        }
     }
 }
 

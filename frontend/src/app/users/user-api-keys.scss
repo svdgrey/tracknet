@@ -1,0 +1,23 @@
+.keys, section, label { display: grid; gap: 12px; min-width: 0; }
+h3, p { margin: 0; }
+input { width: 100%; min-width: 0; }
+form, .fields { display:grid; gap:16px; min-width:0; align-content:start; }
+.fields h2, .fields dl { margin:0; }
+.fields dd { min-width:0; line-height:1.5; }
+.fields p-multiselect { width:100%; min-width:0; }
+.note { font-size:14px; color:#64748b; line-height:1.5; }
+.steps button:disabled { cursor:default; opacity:.6; }
+.steps button:focus-visible { outline:2px solid #5180ce; }
+.invalid { color:#b42318; }
+.wizard-footer { flex-wrap:wrap; }
+.mode, .buttons, .heading, article { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.heading, article { justify-content: space-between; }
+article { border-top: 1px solid #94a3b84d; padding-top: 14px; }
+article p, small { display: block; margin-top: 6px; }
+small, .status { color: #64748b; }
+.status { font-size: 12px; margin-left: 12px; }
+.status.active { color: #147252; }
+[role=alert] { color: #bf3434; }
+.issued input { font-family: monospace; }
+.keys { overflow-wrap: anywhere; }
+@media (max-width: 640px) { .footer-actions { margin-left:auto; } }

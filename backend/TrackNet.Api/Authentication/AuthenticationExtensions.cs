@@ -30,7 +30,17 @@ public static class AuthenticationExtensions
             options.Cookie.SameSite = SameSiteMode.Strict;
             options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
         });
-        builder.Services.AddAuthentication(CookieScheme).AddCookie(CookieScheme, options =>
+        builder.Services.AddScoped<ApiKeys>();
+        builder.Services.AddAuthentication(options =>
+        {
+            options.DefaultScheme = CookieScheme;
+            options.DefaultAuthenticateScheme = "TrackNet";
+        })
+        .AddPolicyScheme("TrackNet", null, options =>
+            options.ForwardDefaultSelector = http => http.Request.Headers.ContainsKey(ApiKeyHandler.Header)
+                ? ApiKeyHandler.SchemeName : CookieScheme)
+        .AddScheme<AuthenticationSchemeOptions, ApiKeyHandler>(ApiKeyHandler.SchemeName, _ => { })
+        .AddCookie(CookieScheme, options =>
         {
             options.Cookie.Name = builder.Configuration["Authentication:CookieName"] ?? "tracknet-session";
             options.Cookie.HttpOnly = true;
@@ -68,7 +78,8 @@ public static class AuthenticationExtensions
 
     public static void MapTrackNetAuthentication(this WebApplication app)
     {
-        app.MapGet("/api/auth/login", () => Results.Redirect("/login")).AllowAnonymous();
+        app.MapGet("/api/auth/login", () => Results.Redirect("/login")).AllowAnonymous()
+            .WithTags("Authentication").Produces(302);
         app.MapPost("/api/auth/login", async (HttpContext context, IAntiforgery antiforgery, LocalLogin login) =>
         {
             context.Response.Headers.CacheControl = "no-store";
@@ -84,13 +95,15 @@ public static class AuthenticationExtensions
             if (principal is null) return Results.Unauthorized();
             await context.SignInAsync(CookieScheme, principal, new AuthenticationProperties { IsPersistent = false });
             return Results.NoContent();
-        }).AllowAnonymous().RequireRateLimiting("login");
+        }).AllowAnonymous().RequireRateLimiting("login")
+            .WithTags("Authentication").Produces(204).Accepts<LoginRequest>("application/json").Produces(429);
         app.MapGet("/api/auth/me", async (HttpContext context) =>
         {
             var user = context.Items[typeof(CurrentUser)] as CurrentUser ?? await ResolveUser(context.User, context);
             context.Response.Headers.CacheControl = "no-store";
             return user is null ? Results.Unauthorized() : Results.Ok(user);
-        });
+        })
+            .AllowApiKeys().WithTags("Authentication").Produces<CurrentUser>();
 
         app.MapGet("/api/auth/csrf", (HttpContext context, IAntiforgery antiforgery) =>
         {
@@ -102,7 +115,8 @@ public static class AuthenticationExtensions
             });
             context.Response.Headers.CacheControl = "no-store";
             return Results.NoContent();
-        }).AllowAnonymous();
+        }).AllowAnonymous()
+            .WithTags("Authentication").Produces(204);
 
         app.MapPost("/api/auth/logout", async (HttpContext context, IAntiforgery antiforgery) =>
         {
@@ -110,7 +124,8 @@ public static class AuthenticationExtensions
             catch (AntiforgeryValidationException) { return Results.BadRequest(); }
             // Remove the server-side ticket and redirect the browser to the local login form.
             return Results.SignOut(new AuthenticationProperties { RedirectUri = "/login?loggedOut=1" }, [CookieScheme]);
-        });
+        })
+            .WithTags("Authentication").Produces(302);
     }
 
     internal static async Task<CurrentUser?> ResolveUser(ClaimsPrincipal principal, HttpContext context)

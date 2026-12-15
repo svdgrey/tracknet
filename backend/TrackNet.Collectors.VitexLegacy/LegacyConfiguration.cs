@@ -4,12 +4,20 @@ namespace TrackNet.Collectors.VitexLegacy;
 public sealed record LegacyConfiguration(int TimeWaitSeconds, int TimeSendSeconds, int TimeStopSendSeconds,
     int TimeSyncMinutes, int SendDistanceMeters)
 {
-    // Network grace for the liveness probe; ordinary command deadlines stay unchanged.
-    public TimeSpan SyncAnswerTimeout => TimeSpan.FromSeconds(TimeWaitSeconds + 5);
+    public int PositionInactivitySeconds
+    {
+        get
+        {
+            var interval = Math.Max(TimeSendSeconds, TimeStopSendSeconds);
+            // Fall back to the full tracker timeout, without the outbound GSM allowance.
+            if (interval == 0) interval = TimeSyncMinutes * 60;
+            return interval == 0 ? 0 : interval + 30;
+        }
+    }
 
-    // Preserve the old GPS inactivity margin; this is NOT a request/command timeout.
-    public int PositionInactivitySeconds => Math.Max(TimeSendSeconds, TimeStopSendSeconds) + 60;
+    public int SyncAfterIdleSeconds => SyncDelaySeconds(TimeSyncMinutes * 60);
 
-    // Send before the device's idle limit, using the established legacy safety margin.
-    public int SyncAfterIdleSeconds => TimeSyncMinutes == 0 ? 0 : Math.Max(30, (TimeSyncMinutes - 1) * 60);
+    // Leave time for GSM delivery without turning a short interval into a zero-delay loop.
+    public static int SyncDelaySeconds(int timeoutSeconds) =>
+        timeoutSeconds > 10 ? timeoutSeconds - 10 : timeoutSeconds;
 }

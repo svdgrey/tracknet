@@ -154,10 +154,61 @@ public sealed class DeviceMessagingTests
         Assert.Empty(registry.Snapshot());
     }
 
-    [Fact]
-    public async Task LegacyGpsConfirmsPendingSyncAndDoesNotDisconnectAfterOldAnswerDeadline()
+    [ManagementDatabaseFact]
+    public async Task LegacyReconnectClosesOldSocketAndDispatchesOnlyToReplacement()
     {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(50));
+        await using var db = await Database.Create();
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(12));
+        var ct = stop.Token;
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        var endpoint = (IPEndPoint)listener.LocalEndpoint;
+        var registry = new CollectorConnections();
+        var session = new LegacySession(new GpsStore(), registry, messages: Manager(db.Store));
+        async Task Serve()
+        {
+            using var socket = await listener.AcceptTcpClientAsync(ct);
+            try { await session.Run(socket.GetStream(), ct); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { }
+            catch (EndOfStreamException) { }
+        }
+
+        var configuration = VitexLegacyTests.ConfigurationFrame();
+        var first = Serve();
+        using var old = new TcpClient();
+        await old.ConnectAsync(endpoint, ct);
+        await old.GetStream().WriteAsync(configuration, ct);
+        var sent = Command();
+        await db.Store.Enqueue(sent, DateTimeOffset.UtcNow.AddMinutes(1), ct);
+        Assert.Equal(0x0c, (await ReadFrame(old.GetStream(), ct))[4]);
+
+        var second = Serve();
+        using var replacement = new TcpClient();
+        await replacement.ConnectAsync(endpoint, ct);
+        var stream = replacement.GetStream();
+        await stream.WriteAsync(configuration, ct);
+        await first.WaitAsync(ct);
+        Assert.Equal(0, await old.GetStream().ReadAsync(new byte[1], ct));
+        Assert.Equal(new[] { 12 }, registry.Snapshot());
+        await WaitState(db.Store, sent.Messages[0].Id, DeliveryState.Unknown, ct);
+
+        var next = Command();
+        await db.Store.Enqueue(next, DateTimeOffset.UtcNow.AddMinutes(1), ct);
+        var request = await ReadFrame(stream, ct);
+        Assert.Equal(0x0c, request[4]);
+        await stream.WriteAsync(LegacyPacket.Frame(request[3], 0x0d, configuration.AsSpan(5, configuration.Length - 7)), ct);
+        await WaitState(db.Store, next.Messages[0].Id, DeliveryState.Completed, ct);
+        replacement.Close();
+        await second.WaitAsync(ct);
+        Assert.Empty(registry.Snapshot());
+    }
+
+    [Theory]
+    [InlineData(20, 10)]
+    [InlineData(0, 0)]
+    public async Task LegacyAcceptsGpsAfterSilenceBeyondFormerSyncDeadline(ushort moving, ushort stopped)
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(80));
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var registry = new CollectorConnections();
@@ -174,22 +225,26 @@ public sealed class DeviceMessagingTests
         var configuration = VitexLegacyTests.ConfigurationFrame();
         var payload = configuration.AsSpan(5, configuration.Length - 7).ToArray();
         BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9 + 73), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9 + 5), moving);
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9 + 7), stopped);
         payload[9] = 1; // Device-provided TimeWait overrides the 150ms bootstrap setting.
         await stream.WriteAsync(LegacyPacket.Frame(1, 13, payload), stop.Token);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        // The ACK renews the receive deadline without moving the 50s outbound SYNC.
+        await Task.Delay(20000, stop.Token);
+        await stream.WriteAsync(LegacyPacket.Frame(42, 0, new byte[] { 0, 0, 0, 123, 0 }), stop.Token);
         Assert.Equal(2, (await ReadFrame(stream, stop.Token))[4]);
-        // TimeWait=1 plus five seconds grace: a STATUS after two seconds still works.
-        await Task.Delay(2000, stop.Token);
+        Assert.InRange(timer.Elapsed.TotalSeconds, 49, 54.9);
+        // Leave the link completely silent past the former six-second reply deadline.
+        await Task.Delay(7000, stop.Token);
+        Assert.False(server.IsCompleted);
         for (var i = 0; i < 4; i++)
         {
             await Task.Delay(400, stop.Token);
             await stream.WriteAsync(Convert.FromHexString((string)VitexLegacyTests.Vectors.Last()[0]), stop.Token);
-            Assert.Equal(0, (await ReadFrame(stream, stop.Token))[4]); // Each GPS confirms liveness and receives ACK.
+            Assert.Equal(0, (await ReadFrame(stream, stop.Token))[4]); // Each GPS receives ACK.
             Assert.False(server.IsCompleted);
         }
-        // No matching Sync ACK was sent. TimeWait plus grace after the last GPS must
-        // not disconnect: the next probe is due only after 30 seconds of silence.
-        await Task.Delay(6500, stop.Token);
-        Assert.False(server.IsCompleted);
         Assert.True(registry.Snapshot().Any());
         client.Close();
         await server;

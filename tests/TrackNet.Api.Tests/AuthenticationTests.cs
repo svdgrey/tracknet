@@ -21,7 +21,7 @@ using TrackNet.Data;
 namespace TrackNet.Api.Tests;
 
 [Collection("Database")]
-public sealed class AuthenticationTests
+public sealed partial class AuthenticationTests
 {
     [ManagementDatabaseFact]
     public async Task VehicleWindowEndpointsCheckVisibilityAndRevokeRightsAfterGeocoding()
@@ -178,7 +178,7 @@ public sealed class AuthenticationTests
         var reference = new AuthenticationTicket(new ClaimsPrincipal(new ClaimsIdentity(
             [new Claim("Microsoft.AspNetCore.Authentication.Cookies-SessionId", key)], AuthenticationExtensions.CookieScheme)),
             AuthenticationExtensions.CookieScheme);
-        client.DefaultRequestHeaders.Add("Cookie", "tracknet-session=" + options.TicketDataFormat.Protect(reference));
+        client.DefaultRequestHeaders.Add("Cookie", options.Cookie.Name + "=" + options.TicketDataFormat.Protect(reference));
         return client;
     }
 

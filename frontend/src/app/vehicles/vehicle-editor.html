@@ -10,7 +10,7 @@
           } @else {
             @for (field of fields; track field.key; let index = $index) {
               @if (index === 2) {
-                <div class="ui-g-12 ui-md-6" [hidden]="section()!==2"><label for="moduleId">Серійний номер модуля</label><app-vehicle-select controlId="moduleId" label="Серійний номер модуля" [options]="card()!.modules" [value]="data()!.moduleId" [disabled]="(busy() || !card()!.canManageAssignments) || (busy() || !canEdit())" (changed)="setId('moduleId',$event)"/></div>
+                <div class="ui-g-12 ui-md-6" [hidden]="section()!==2 || !moduleRights()?.view"><label for="moduleId">Серійний номер модуля</label><app-vehicle-select controlId="moduleId" label="Серійний номер модуля" [options]="card()!.modules" [value]="data()!.moduleId" [disabled]="!moduleRights()?.edit || (busy() || !card()!.canManageAssignments) || (busy() || !canEdit())" (changed)="setId('moduleId',$event)"/></div>
               }
               <div class="ui-g-12 ui-md-6" [hidden]="section()!==(index>=5?1:0)"><label [for]="field.key">{{ field.label }}</label><input pInputText [id]="field.key" class="ui-inputtext ui-widget ui-state-default ui-corner-all" [required]="field.key === 'name'" maxlength="200" [value]="data()![field.key] ?? ''" (input)="setText(field.key, $any($event.target).value)"></div>
             }

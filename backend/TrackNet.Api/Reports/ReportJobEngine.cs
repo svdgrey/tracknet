@@ -27,15 +27,18 @@ public sealed class ReportJobEngine(TrackNetDbContext db,IUserDirectory director
         else {HistoryReader.Range(r.From,r.To);if(r.Kind=="daily"&&r.From!=r.To)throw new ManagementException(400,"Для добового звіту оберіть один день.");}
         return r with {Vehicles=vehicles,Zones=zoneIds,MaxSpeed=r.Kind=="speeding"?r.MaxSpeed:null};
     }
-    public async Task Authorize(int actor,CancellationToken ct)
+    public async Task Authorize(int actor,CancellationToken ct,string kind, bool generating)
     {
         var user=await directory.FindEnabledAsync(actor,ct);
-        if(user==null || user.Username=="guest" || !UserRights.Parse(user.Rights.GetRawText()).Map.View)throw new ManagementException(403,"Недостатньо прав для звіту.");
+        var rights = user == null ? UserRights.Empty : UserRights.Parse(user.Rights.GetRawText());
+        if(user==null || user.Username=="guest" || !rights.Reports.View || generating && !rights.Reports.Edit ||
+           kind is "geozones" or "geozone-stops" or "summary" or "module-state" && !rights.Geozones.View ||
+           kind == "module-state" && !rights.Modules.View)throw new ManagementException(403,"Недостатньо прав для звіту.");
     }
     public Task<string> Fingerprint(int actor,ReportRequest request,CancellationToken ct)=>Fingerprint(actor,request,ct,3);
-    private async Task<string> Fingerprint(int actor,ReportRequest request,CancellationToken ct,int version)
+    private async Task<string> Fingerprint(int actor,ReportRequest request,CancellationToken ct,int version, bool generating = true)
     {
-        await Authorize(actor,ct);
+        await Authorize(actor,ct,request.Kind,generating);
         var vehicles=await zones.Vehicles(actor,request.Vehicles).ToArrayAsync(ct);
         if(vehicles.Length!=request.Vehicles.Length)throw new ManagementException(404,"Транспорт більше недоступний.");
         var allZones=request.Kind=="module-state" || (version>=3&&request.Kind=="summary");
@@ -50,10 +53,10 @@ public sealed class ReportJobEngine(TrackNetDbContext db,IUserDirectory director
     }
     public async Task Verify(ReportJob job,CancellationToken ct)
     {
-        if(await Fingerprint(job.OwnerId,job.Request,ct)==job.Fingerprint)return;
+        if(await Fingerprint(job.OwnerId,job.Request,ct,3,job.Status!="ready")==job.Fingerprint)return;
         if(job.Status=="ready"){
             var legacyVersion=job.Request.Kind=="stops"?2:1;
-            if(await Fingerprint(job.OwnerId,job.Request,ct,legacyVersion)==job.Fingerprint)return;
+            if(await Fingerprint(job.OwnerId,job.Request,ct,legacyVersion,false)==job.Fingerprint)return;
         }
         throw new ManagementException(409,"Дані транспорту або геозон змінилися. Створіть новий звіт.");
     }

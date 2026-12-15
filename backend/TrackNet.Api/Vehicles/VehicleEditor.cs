@@ -43,7 +43,7 @@ public sealed partial class VehicleEditor(TrackNetDbContext db, VehicleReader re
         catch (CryptographicException) { }
         throw new ManagementException(409, "Запис змінився. Оновіть форму та повторіть зміни.");
     }
-    public async Task<object> Read(int actor, int id, CancellationToken ct)
+    public async Task<object> Read(int actor, int id, CancellationToken ct, bool showModule = true)
     {
         var fields = id == 0 ? Empty : await Fields(actor, id, ct);
         var system = await IsSystem(actor, ct);
@@ -52,10 +52,10 @@ public sealed partial class VehicleEditor(TrackNetDbContext db, VehicleReader re
         var assignedModules = db.Database.SqlQuery<int>($"SELECT module_id AS \"Value\" FROM public.mobile WHERE module_id IS NOT NULL");
         var modules = db.Modules.AsNoTracking().Where(m => m.Id == fields.ModuleId ||
             (system && !assignedModules.Contains(m.Id)));
-        return new { data = fields with { GroupIds = fields.GroupIds.Where(visibleIds.Contains).ToArray() },
+        return new { data = fields with { ModuleId = showModule ? fields.ModuleId : null, GroupIds = fields.GroupIds.Where(visibleIds.Contains).ToArray() },
             version = Version(actor, "vehicle", id, await Snapshot(id, fields, ct)), canManageAssignments = system, groups,
             photoUrl = id == 0 ? null : $"/api/vehicles/{id}/photo",
-            modules = await modules.OrderBy(m => m.SerialNo).Select(m => new { m.Id, name = m.SerialNo }).ToArrayAsync(ct),
+            modules = !showModule ? [] : await modules.OrderBy(m => m.SerialNo).Select(m => new { m.Id, name = m.SerialNo }).ToArrayAsync(ct),
             catalogs = await db.Catalogs.AsNoTracking().OrderBy(c => c.Value).Select(c => new { c.Id, name = c.Value, kind = c.CatalogName.Name }).ToArrayAsync(ct) };
     }
     public async Task<object> ReadGroup(int actor, int id, CancellationToken ct)
@@ -71,6 +71,7 @@ public sealed partial class VehicleEditor(TrackNetDbContext db, VehicleReader re
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (id == 0)
         {
+            if (actor < 0) throw new ManagementException(403, "Створення груп доступне лише користувачам.");
             CheckVersion(actor, "group", 0, "", input.Version);
             var created = new VehicleGroup { Name = input.Name.Trim() };
             db.VehicleGroups.Add(created); await db.SaveChangesAsync(ct);
@@ -86,15 +87,22 @@ public sealed partial class VehicleEditor(TrackNetDbContext db, VehicleReader re
         await transaction.CommitAsync(ct);
         return id;
     }
-    public async Task<int> Save(int actor, int id, VehicleUpdate input, CancellationToken ct)
+    public async Task<int> Save(int actor, int id, VehicleUpdate input, CancellationToken ct, ModuleRights? moduleAccess = null)
     {
         var creating = id == 0;
+        if (actor < 0 && creating) throw new ManagementException(403, "Створення ТС доступне лише користувачам.");
         if (!creating && !await reader.VisibleVehicles(actor).AnyAsync(v => v.Id == id, ct)) throw Missing();
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         if (!creating) await db.Database.ExecuteSqlAsync($"SELECT id FROM public.vehicle WHERE id = {id} FOR UPDATE", ct);
         var before = creating ? Empty : await Fields(actor, id, ct);
         CheckVersion(actor, "vehicle", id, await Snapshot(id, before, ct), input.Version);
         var data = input.Data;
+        if (data != null && moduleAccess != null && (!moduleAccess.View || !moduleAccess.Edit))
+        {
+            if (data.ModuleId != (moduleAccess.View ? before.ModuleId : null))
+                throw new ManagementException(403, "Немає права змінювати GPS-модуль.");
+            data = data with { ModuleId = before.ModuleId };
+        }
         if (data is null || string.IsNullOrWhiteSpace(data.Name) || data.Name.Length > 200 || data.GroupIds is null || data.GroupIds.Length > 1000 ||
             new[] { data.ItNo, data.Vincode, data.LicenseNo, data.DriverFullname, data.DriverPhone }.Any(s => s?.Length > 200) || data.Notes?.Length > 10000 ||
             (data.AssembleYear != before.AssembleYear && !string.IsNullOrEmpty(data.AssembleYear) && !Regex.IsMatch(data.AssembleYear, "^[0-9]{4}$")) ||

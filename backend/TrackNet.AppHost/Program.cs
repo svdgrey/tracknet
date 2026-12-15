@@ -32,7 +32,7 @@ if (publishing)
 if (publishing && builder.Configuration.GetValue<bool>("Deployment:PullLatest"))
     compose.ConfigureComposeFile(file =>
     {
-        foreach (var name in new[] { "api", "frontend", "vitex-proto2", "vitex-legacy", "teltonika", "gl200", "automate" })
+        foreach (var name in new[] { "api", "frontend", "vitex-proto2", "vitex-legacy", "teltonika", "gl200", "itrack-a1", "automate" })
             if (file.Services.TryGetValue(name, out var service)) service.PullPolicy = "always";
     });
 if (publishing)
@@ -174,6 +174,18 @@ var legacy = legacyEnabled ? builder.AddDotnetProject("vitex-legacy", "../TrackN
     .WithEndpoint(port: legacyPort, targetPort: legacyPort, name: "tcp", scheme: "tcp", isProxied: false)
     .WithHttpHealthCheck("/health") : null;
 
+var itrackEnabled = builder.Configuration.GetValue<bool>("Collectors:ITrackA1:Enabled");
+var itrackPort = builder.Configuration.GetValue("Collectors:ITrackA1:Port", 5032);
+var itrack = itrackEnabled ? builder.AddDotnetProject("itrack-a1", "../TrackNet.Collectors.ITrackA1/TrackNet.Collectors.ITrackA1.csproj")
+    .WithEnvironment("Gps__LegacyTimeZone", builder.Configuration["Collectors:LegacyTimeZone"] ?? throw new InvalidOperationException("Set Collectors:LegacyTimeZone before enabling GPS ingestion."))
+    .WithEnvironment("Gps__CreatePartitions", builder.Configuration.GetValue("Collectors:CreatePartitions", true).ToString())
+    .WithEnvironment("Receiver__Port", itrackPort.ToString())
+    .WithEnvironment("Receiver__Address", publishing ? "0.0.0.0" : "127.0.0.1")
+    .WithEnvironment("ASPNETCORE_URLS", publishing ? "http://0.0.0.0:5192" : "http://localhost:5192")
+    .WithHttpEndpoint(port: 5192, targetPort: 5192, isProxied: false)
+    .WithEndpoint(port: itrackPort, targetPort: itrackPort, name: "tcp", scheme: "tcp", isProxied: false)
+    .WithHttpHealthCheck("/health") : null;
+
 var gl200Enabled = builder.Configuration.GetValue<bool>("Collectors:Gl200:Enabled");
 var gl200Port = builder.Configuration.GetValue("Collectors:Gl200:Port", 5030);
 var gl200 = gl200Enabled ? builder.AddDotnetProject("gl200", "../TrackNet.Collectors.Gl200/TrackNet.Collectors.Gl200.csproj")
@@ -186,7 +198,7 @@ var gl200 = gl200Enabled ? builder.AddDotnetProject("gl200", "../TrackNet.Collec
     .WithEndpoint(port: gl200Port, targetPort: gl200Port, name: "tcp", scheme: "tcp", isProxied: false)
     .WithHttpHealthCheck("/health") : null;
 
-GpsQualityConfiguration.Apply(builder, vitex, teltonika, legacy, gl200);
+GpsQualityConfiguration.Apply(builder, vitex, teltonika, legacy, gl200, itrack);
 var automate = AutomateCollector.Add(builder, publishing);
 
 // Runtime status is private to collectors; the API only reads authenticated snapshots.
@@ -212,6 +224,13 @@ if (legacy != null)
     legacy.WithEndpoint("tcp", endpoint => endpoint.IsExternal = publishing);
     legacy.WithEnvironment("Connections__Key", connectionKey);
     api.WithEnvironment($"Connections__Collectors__{connectionIndex++}", legacy.GetEndpoint("http"));
+}
+
+if (itrack != null)
+{
+    itrack.WithEndpoint("tcp", endpoint => endpoint.IsExternal = publishing);
+    itrack.WithEnvironment("Connections__Key", connectionKey);
+    api.WithEnvironment($"Connections__Collectors__{connectionIndex++}", itrack.GetEndpoint("http"));
 }
 
 if (gl200 != null)
@@ -254,6 +273,7 @@ if (builder.Configuration.GetValue("Database:UseContainer", publishing))
     teltonika?.WithReference(database).WaitFor(database);
     legacy?.WithReference(database).WaitFor(database);
     gl200?.WithReference(database).WaitFor(database);
+    itrack?.WithReference(database).WaitFor(database);
     automate?.WithReference(database).WaitFor(database);
 }
 else if (publishing || !string.IsNullOrWhiteSpace(builder.Configuration.GetConnectionString("tracknet")))
@@ -264,9 +284,10 @@ else if (publishing || !string.IsNullOrWhiteSpace(builder.Configuration.GetConne
     teltonika?.WithReference(database);
     legacy?.WithReference(database);
     gl200?.WithReference(database);
+    itrack?.WithReference(database);
     automate?.WithReference(database);
 }
-else if (vitexEnabled || teltonikaEnabled || legacyEnabled || gl200Enabled || automate != null) throw new InvalidOperationException("Collectors require a configured database.");
+else if (vitexEnabled || teltonikaEnabled || legacyEnabled || gl200Enabled || itrackEnabled || automate != null) throw new InvalidOperationException("Collectors require a configured database.");
 
 if (publishing)
 {

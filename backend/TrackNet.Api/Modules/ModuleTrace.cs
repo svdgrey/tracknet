@@ -22,7 +22,7 @@ public sealed class ModuleTraceAccess(IUserDirectory directory, TrackNetDbContex
     {
         var user = await directory.FindEnabledAsync(actor.Id, ct);
         if (user == null || user.SessionVersion != actor.SessionVersion) throw new ManagementException(401, "Сесію завершено.");
-        var rights = UserRights.Parse(user.Rights.GetRawText()).Vehicles;
+        var rights = UserRights.Parse(user.Rights.GetRawText()).Modules;
         if (!rights.View || !rights.Edit || !await db.Principals.AnyAsync(p => p.Id == actor.Id && p.Enabled && p.Group != null && p.Group.System, ct))
             throw new ManagementException(403, "Трасування доступне адміністратору з правом редагування модулів.");
         // JSON projection also works with an old module table without device_name.
@@ -159,13 +159,14 @@ public static class ModuleTraceEndpoints
     private static readonly SemaphoreSlim Windows = new(16);
     public static void MapModuleTrace(this WebApplication app)
     {
-        var group = app.MapGroup("/api/modules/{id:int}/trace").RequireAuthorization("vehicles.read", "vehicles.edit");
+        var group = app.MapGroup("/api/modules/{id:int}/trace").RequireAuthorization("modules.read", "modules.edit");
         group.MapGet("", async (int id, IModuleTraceAccess access, HttpContext http) =>
         {
             http.Response.Headers.CacheControl = "no-store";
             try { return Results.Ok(await access.Check(Actor(http), id, http.RequestAborted)); }
             catch (ManagementException ex) { return Results.Json(new { message = ex.Message }, statusCode: ex.Status); }
-        });
+        })
+            .WithTags("Module diagnostics").Produces<TraceModule>();
         group.MapGet("/events", async (int id, IModuleTraceAccess access, ModuleTraceRelay relay,
             IOptionsMonitor<CookieAuthenticationOptions> cookies, HttpContext http) =>
         {
@@ -209,7 +210,8 @@ public static class ModuleTraceEndpoints
             catch (Exception ex) when (ex is IOException or OperationCanceledException or ChannelClosedException)
             { http.Abort(); }
             finally { Windows.Release(); }
-        });
+        })
+            .WithTags("Module diagnostics").Produces(200).Produces(429).Produces(503);
     }
     private static CurrentUser Actor(HttpContext http) => (CurrentUser)http.Items[typeof(CurrentUser)]!;
 }

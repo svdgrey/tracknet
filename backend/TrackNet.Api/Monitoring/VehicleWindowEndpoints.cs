@@ -25,7 +25,8 @@ public static class VehicleWindowEndpoints
                 address=await geocoder.Reverse(point.Latitude.Value,point.Longitude.Value,ct);
             denied=await Recheck(actor,id,reader,directory,ct);
             return denied??Results.Ok(new {address});
-        });
+        })
+            .AllowApiKeys().WithTags("Monitoring").Produces<HistoricalAddress>();
         api.MapGet("/{id:int}/address",async (int id,VehicleReader reader,NominatimClient geocoder,IUserDirectory directory,HttpContext http,CancellationToken ct)=>{
             var actor=(CurrentUser)http.Items[typeof(CurrentUser)]!;
             var vehicle=await reader.VisibleVehicles(actor.Id).Where(v=>v.Id==id).Select(v=>new {v.Latitude,v.Longitude}).SingleOrDefaultAsync(ct);
@@ -35,7 +36,8 @@ public static class VehicleWindowEndpoints
                 address=await geocoder.Reverse(vehicle.Latitude.Value,vehicle.Longitude.Value,ct);
             var denied=await Recheck(actor,id,reader,directory,ct);
             return denied??Results.Ok(new {vehicle.Latitude,vehicle.Longitude,address});
-        });
+        })
+            .AllowApiKeys().WithTags("Monitoring").Produces<VehicleAddress>();
         api.MapGet("/{id:int}/photo",async (int id,VehicleEditor editor,VehicleReader reader,IUserDirectory directory,HttpContext http,CancellationToken ct)=>{
             try {
                 var actor=(CurrentUser)http.Items[typeof(CurrentUser)]!;
@@ -44,7 +46,8 @@ public static class VehicleWindowEndpoints
                 http.Response.Headers["X-Content-Type-Options"]="nosniff";
                 return photo is null?Results.NoContent():Results.File(photo.Value.Bytes,photo.Value.ContentType);
             } catch(ManagementException ex){return Results.Json(new {message=ex.Message},statusCode:ex.Status);}
-        });
+        })
+            .AllowApiKeys().WithTags("Monitoring").Produces(200).Produces(204);
     }
     private static async Task<IResult?> Recheck(CurrentUser actor,int id,VehicleReader reader,IUserDirectory directory,CancellationToken ct)
     {

@@ -40,7 +40,7 @@ public sealed class UserManagement(TrackNetDbContext db, IIdentityUsers identity
         if (id is null) return;
         var group = await db.UserGroups.AsNoTracking().SingleOrDefaultAsync(g => g.Id == id, ct)
             ?? throw new ManagementException(400, "Групу не знайдено.");
-        Demand(Rights(actor).Contains(UserRights.Parse(group.Rights)));
+        Demand(Rights(actor).Contains(UserRights.Parse(group.Rights, group.System)));
     }
 
     public async Task<int> SaveUser(int id, UserEdit input, CurrentUser actor, CancellationToken ct)
@@ -136,7 +136,7 @@ public sealed class UserManagement(TrackNetDbContext db, IIdentityUsers identity
         else
         {
             group = await db.UserGroups.SingleOrDefaultAsync(g => g.Id == id, ct) ?? throw new ManagementException(404, "Групу не знайдено.");
-            Demand(!group.System && group.Id != actor.GroupId && Rights(actor).Contains(UserRights.Parse(group.Rights)));
+            Demand(!group.System && group.Id != actor.GroupId && Rights(actor).Contains(UserRights.Parse(group.Rights, group.System)));
         }
         group.Name = input.Name.Trim(); group.VehiclePattern = input.VehiclePattern;
         group.Rights = JsonSerializer.Serialize(input.Rights, UserRights.JsonOptions);
@@ -147,7 +147,7 @@ public sealed class UserManagement(TrackNetDbContext db, IIdentityUsers identity
     public async Task DeleteGroup(int id, CurrentUser actor, CancellationToken ct)
     {
         var group = await db.UserGroups.AsNoTracking().SingleOrDefaultAsync(g => g.Id == id, ct) ?? throw new ManagementException(404, "Групу не знайдено.");
-        Demand(!group.System && group.Id != actor.GroupId && Rights(actor).Contains(UserRights.Parse(group.Rights)));
+        Demand(!group.System && group.Id != actor.GroupId && Rights(actor).Contains(UserRights.Parse(group.Rights, group.System)));
         if (await db.Principals.AnyAsync(p => p.GroupId == id, ct)) throw new ManagementException(409, "Спочатку перенесіть користувачів до іншої групи.");
         await db.UserGroups.Where(g => g.Id == id).ExecuteDeleteAsync(ct);
     }

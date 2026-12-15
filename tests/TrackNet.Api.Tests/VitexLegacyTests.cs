@@ -59,6 +59,52 @@ public sealed class VitexLegacyTests
         for(var length=0;length<body.Length;length++) {var truncated=body[..length];Assert.Throws<InvalidDataException>(()=>LegacyPacket.Decode(truncated));}
         body[10]^=1;Assert.Throws<InvalidDataException>(()=>LegacyPacket.Decode(body));
     }
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 90)]
+    [InlineData(5, 330)]
+    [InlineData(65535, 3932130)]
+    public void ReceiveTimeoutFallsBackToFullSyncInterval(int minutes, int expected)
+    {
+        Assert.Equal(expected, new LegacyConfiguration(0, 0, 0, minutes, 0).PositionInactivitySeconds);
+    }
+
+    [Theory]
+    [InlineData(0, 120, 150)]
+    [InlineData(60, 0, 90)]
+    [InlineData(60, 120, 150)]
+    [InlineData(120, 60, 150)]
+    [InlineData(65535, 65535, 65565)]
+    public void ReceiveTimeoutUsesLongerEnabledPeriodRegardlessOfSync(int moving, int stopped, int expected)
+    {
+        foreach (var sync in new[] { 0, 1, 5 })
+            Assert.Equal(expected, new LegacyConfiguration(0, moving, stopped, sync, 0).PositionInactivitySeconds);
+    }
+
+    [Fact]
+    public async Task SilentDeviceTimesOutEvenWithSyncEnabled()
+    {
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(42));
+        using var listener = new TcpListener(IPAddress.Loopback, 0);
+        listener.Start();
+        using var client = new TcpClient();
+        await client.ConnectAsync(IPAddress.Loopback, ((IPEndPoint)listener.LocalEndpoint).Port, stop.Token);
+        using var socket = await listener.AcceptTcpClientAsync(stop.Token);
+        var registry = new CollectorConnections();
+        var session = new LegacySession(new Store(false, true), registry);
+        var packet = ConfigurationFrame();
+        var payload = packet.AsSpan(5, packet.Length - 7).ToArray();
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9 + 5), 1);
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9 + 7), 2);
+        BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9 + 73), 1);
+        await client.GetStream().WriteAsync(LegacyPacket.Frame(1, 13, payload), stop.Token);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        var failure = await Assert.ThrowsAsync<IOException>(() => session.Run(socket.GetStream(), stop.Token));
+        Assert.Contains("inactivity timeout", failure.Message);
+        Assert.InRange(timer.Elapsed.TotalSeconds, 31.9, 38);
+        Assert.Empty(registry.Snapshot());
+    }
+
     [Fact]
     public void ParsesConfigurationTimeoutAndSync()
     {
@@ -69,7 +115,7 @@ public sealed class VitexLegacyTests
         payload[9] = 15;
         BinaryPrimitives.WriteUInt16BigEndian(payload.AsSpan(9+75),500);
         var packet=LegacyPacket.Decode(LegacyPacket.Frame(1,0x0d,payload).AsSpan(3));
-        Assert.Equal((180,60),packet.Configuration());
+        Assert.Equal((150,110),packet.Configuration());
         Assert.Equal(new LegacyConfiguration(15,60,120,2,500),packet.Settings());
     }
     public static byte[] ConfigurationFrame(ushort firmware = 0x250, string? imei = null, ushort hardware = 0x125)

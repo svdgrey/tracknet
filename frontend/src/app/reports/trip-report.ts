@@ -41,7 +41,7 @@ export class TripReportPage {
   private today(): string { const date = new Date(); return `${date.getFullYear()}-${String(date.getMonth()+1).padStart(2,'0')}-${String(date.getDate()).padStart(2,'0')}`; }
   async options(): Promise<void> {
     try {
-      const data = await firstValueFrom(this.http.get<{ vehicles: Item[]; groups?:ReportItem[]; memberships?:ReportMembership[] }>('/api/monitoring').pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
+      const data = await firstValueFrom(this.http.get<{ vehicles: Item[]; groups?:ReportItem[]; memberships?:ReportMembership[] }>('/api/report-jobs/options').pipe(timeout(15000), takeUntilDestroyed(this.destroy)));
       this.vehicles.set(data.vehicles); this.groups.set(data.groups ?? []); this.memberships.set(data.memberships ?? []);
     } catch { this.error.set('Не вдалося завантажити доступний транспорт.'); }
   }

@@ -27,7 +27,7 @@ public static class LegacyTrace
                 };
             }
             else if (type == 0 && body.Length >= 9) decoded = new { errorCode = body[6] };
-            else if (type == 2) decoded = Calendar(body[2..^2]);
+            else if (type == 2 && body.Length != 4) throw new InvalidDataException("Expected empty Legacy SYNC payload.");
         }
         catch (Exception ex) when (ex is InvalidDataException or ArgumentException or OverflowException)
         {

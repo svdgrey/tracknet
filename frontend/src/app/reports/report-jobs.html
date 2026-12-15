@@ -1,5 +1,5 @@
 <div class="layout-content adaptive-table-page"><section class="card reports-page">
- <header class="reports-header"><div><h1>Звіти</h1><p>Ваші звіти та стан їх формування</p></div>@if(allowed()){<button pButton (click)="create()"><i class="pi pi-plus" aria-hidden="true"></i> Створити звіт</button>}</header>
+ <header class="reports-header"><div><h1>Звіти</h1><p>Ваші звіти та стан їх формування</p></div>@if(canGenerate()){<button pButton (click)="create()"><i class="pi pi-plus" aria-hidden="true"></i> Створити звіт</button>}</header>
  @if(!allowed()){<p role="alert">Недостатньо прав для звітів.</p>}@else{
  @if(error()){<p role="alert" class="error">{{error()}}</p>}
  @if(loading()){<p role="status">Завантаження звітів…</p>}
@@ -12,7 +12,7 @@
    <td>{{job.createdAt|date:'dd.MM.yyyy HH:mm'}}</td>
    <td><div class="job-status"><span class="status" [class]="'status '+job.status">{{status(job)}}</span>@if(job.status==='running'){<progress [value]="job.progress" max="100" aria-label="Прогрес формування"></progress><small>{{job.completed}} / {{job.total}} автомобілів · {{job.progress}}%</small>}</div></td>
    <td class="file-size">@if(job.status==='ready'){ {{(job.fileSize/1024).toFixed(0)}} КБ }@else{—}</td>
-   <td class="actions-column"><div class="job-actions">@if(job.status==='ready'){<button pButton [disabled]="acting()!==null" (click)="download(job)">Скачати Excel</button>}@else if(job.status==='queued'||job.status==='running'){<button pButton [disabled]="acting()!==null" (click)="cancel(job)">Скасувати</button>}<button pButton class="delete-report" [disabled]="acting()!==null" (click)="askDelete(job)">Видалити</button></div></td>
+   <td class="actions-column"><div class="job-actions">@if(job.status==='ready'){<button pButton [disabled]="acting()!==null" (click)="download(job)">Скачати Excel</button>}@else if(canGenerate() && (job.status==='queued'||job.status==='running')){<button pButton [disabled]="acting()!==null" (click)="cancel(job)">Скасувати</button>}@if(canDelete()){<button pButton class="delete-report" [disabled]="acting()!==null" (click)="askDelete(job)">Видалити</button>}</div></td>
   </tr></ng-template>
   <ng-template #emptymessage><tr><td colspan="7"><div class="empty">@if(loading()){Завантаження звітів…}@else if(!error()){<h2>Звітів поки немає</h2><p>Оберіть тип звіту, транспорт і період — готовий Excel з’явиться тут.</p>}</div></td></tr></ng-template>
  </p-table>

@@ -24,26 +24,13 @@ public sealed class LegacyTransactions(Stream stream, ILogger? logger = null, st
     private readonly HashSet<byte> retired = [];
     private byte nextNumber;
     private bool closed;
-    private long lastIncomingPacket = Environment.TickCount64;
+    private long lastSentPacket = Environment.TickCount64;
 
-    public TimeSpan TimeSinceLastIncomingPacket => TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref lastIncomingPacket));
-    public void ObserveIncomingPacket(LegacyPacket packet)
-    {
-        Interlocked.Exchange(ref lastIncomingPacket, Environment.TickCount64);
-        lock (stateLock)
-        {
-            // Called only after a complete frame and its device identity are validated.
-            // Any incoming packet proves SYNC liveness. Keep an actual matching reply
-            // on the normal path so its error code is still checked by TryComplete.
-            var probes = pending.Values.Where(transaction => transaction.Sending && transaction.AcceptIncomingActivity
-                && !(transaction.Number == packet.Number && transaction.Accepts(packet.Type))).ToArray();
-            foreach (var probe in probes)
-            {
-                pending.Remove(probe.Number);
-                probe.Reply.TrySetResult(packet);
-            }
-        }
-    }
+    public TimeSpan TimeSinceLastSentPacket => TimeSpan.FromMilliseconds(Environment.TickCount64 - Interlocked.Read(ref lastSentPacket));
+    private void RecordWrite() => Interlocked.Exchange(ref lastSentPacket, Environment.TickCount64);
+
+    // Keep delayed SYNC responses out of the command number space.
+    private const byte SyncNumber = 0x7f;
 
     private sealed class Pending(byte number, byte expectedType, byte? alternativeType)
     {
@@ -51,20 +38,18 @@ public sealed class LegacyTransactions(Stream stream, ILogger? logger = null, st
         public byte ExpectedType { get; } = expectedType;
         public bool Accepts(byte type) => type == ExpectedType || type == alternativeType;
         public bool Sending { get; set; }
-        public bool AcceptIncomingActivity { get; init; }
         public TaskCompletionSource<LegacyPacket> Reply { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     }
 
     public async Task<LegacyPacket> SendAndWaitAsync(byte requestType, ReadOnlyMemory<byte> payload,
-        byte expectedType, TimeSpan timeout, CancellationToken ct = default, byte? alternativeType = null,
-        bool acceptIncomingActivity = false)
+        byte expectedType, TimeSpan timeout, CancellationToken ct = default, byte? alternativeType = null)
     {
         if (timeout <= TimeSpan.Zero || timeout.TotalMilliseconds > uint.MaxValue - 1)
             throw new ArgumentOutOfRangeException(nameof(timeout));
         if (payload.Length > LegacyPacket.MaxBody - 4) throw new ArgumentOutOfRangeException(nameof(payload));
         ct.ThrowIfCancellationRequested();
         using var deadline = new CancellationTokenSource(timeout);
-        var transaction = Reserve(expectedType, alternativeType, acceptIncomingActivity);
+        var transaction = Reserve(expectedType, alternativeType);
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token, disconnected.Token);
         using var registration = cancellation.Token.Register(() => Interrupt(transaction, ct, deadline.Token));
         var entered = false;
@@ -80,6 +65,7 @@ public sealed class LegacyTransactions(Stream stream, ILogger? logger = null, st
                 transaction.Sending = true;
             }
             await stream.WriteAsync(LegacyPacket.Frame(transaction.Number, requestType, payload.Span), cancellation.Token);
+            RecordWrite();
             log.LogDebug("Legacy {ConnectionId}: sent transaction {Number}, request 0x{RequestType:X2}, expected 0x{ExpectedType:X2}, timeout {TimeoutMs}ms",
                 connectionId, transaction.Number, requestType, expectedType, timeout.TotalMilliseconds);
         }
@@ -138,14 +124,23 @@ public sealed class LegacyTransactions(Stream stream, ILogger? logger = null, st
         }
     }
 
-    public async Task SendAcknowledgementAsync(LegacyPacket packet, CancellationToken ct = default)
+    public Task SendAcknowledgementAsync(LegacyPacket packet, CancellationToken ct = default) =>
+        WriteOneWayAsync(packet.Ack(), ct);
+
+    internal Task SendSyncIfIdleAsync(TimeSpan interval, CancellationToken ct) =>
+        WriteOneWayAsync(LegacyPacket.Frame(SyncNumber, 0x02, []), ct, interval);
+
+    private async Task WriteOneWayAsync(byte[] frame, CancellationToken ct, TimeSpan? syncInterval = null)
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(ct, disconnected.Token);
         await writeGate.WaitAsync(cancellation.Token);
         try
         {
             cancellation.Token.ThrowIfCancellationRequested();
-            await stream.WriteAsync(packet.Ack(), cancellation.Token);
+            // A command or ACK may have been sent while SYNC waited for the writer.
+            if (syncInterval.HasValue && TimeSinceLastSentPacket < syncInterval.Value) return;
+            await stream.WriteAsync(frame, cancellation.Token);
+            RecordWrite();
         }
         catch
         {
@@ -170,19 +165,16 @@ public sealed class LegacyTransactions(Stream stream, ILogger? logger = null, st
         // These per-connection managed objects are collected after the callers finish.
     }
 
-    private Pending Reserve(byte expectedType, byte? alternativeType, bool acceptIncomingActivity)
+    private Pending Reserve(byte expectedType, byte? alternativeType)
     {
         lock (stateLock)
         {
             if (closed) throw new IOException("Legacy connection is closed.");
-            for (var attempt = 0; attempt < 127; attempt++)
+            for (var attempt = 0; attempt < SyncNumber - 1; attempt++)
             {
-                nextNumber = (byte)(nextNumber % 127 + 1);
+                nextNumber = (byte)(nextNumber % (SyncNumber - 1) + 1);
                 if (pending.ContainsKey(nextNumber) || retired.Contains(nextNumber)) continue;
-                var transaction = new Pending(nextNumber, expectedType, alternativeType)
-                {
-                    AcceptIncomingActivity = acceptIncomingActivity
-                };
+                var transaction = new Pending(nextNumber, expectedType, alternativeType);
                 pending.Add(nextNumber, transaction);
                 return transaction;
             }

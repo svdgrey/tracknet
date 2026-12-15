@@ -9,6 +9,8 @@ public sealed class Gl200Session(IGpsStore store, CollectorConnections connectio
 {
     public async Task Run(Stream stream, CancellationToken ct)
     {
+        using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        ct = lifetime.Token;
         GpsDevice? device = null;
         IDisposable? presence = null;
         try
@@ -27,7 +29,7 @@ public sealed class Gl200Session(IGpsStore store, CollectorConnections connectio
                 }
                 if (await store.Resolve(identity, ct) != device) throw new InvalidDataException("GL200 device assignment changed.");
                 if (packet.Positions.Length > 0) await store.Save(device, packet.Positions, ct);
-                presence ??= connections.Connected(device.ModuleId);
+                presence ??= await connections.ConnectedAsync(device.ModuleId, lifetime);
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct); deadline.CancelAfter(TimeSpan.FromSeconds(30));
                 await stream.WriteAsync(Encoding.ASCII.GetBytes(packet.Reply), deadline.Token);
             }

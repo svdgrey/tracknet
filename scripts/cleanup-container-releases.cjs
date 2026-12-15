@@ -1,6 +1,6 @@
 // Used by actions/github-script. Plan every package before deleting anything.
 const { execFileSync } = require('node:child_process');
-const services = ['api', 'frontend', 'vitex-proto2', 'vitex-legacy', 'teltonika', 'gl200', 'automate'];
+const services = ['api', 'frontend', 'vitex-proto2', 'vitex-legacy', 'teltonika', 'gl200', 'itrack-a1', 'automate'];
 const digestPattern = /^sha256:[a-f0-9]{64}$/;
 const versionPattern = /^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/;
 const tagsOf = version => version.metadata?.container?.tags ?? [];
@@ -100,12 +100,12 @@ async function run({ github, context, core, dryRun = true, inspect }) {
   const plans = [];
   for (const { service, packageName, path, versions } of inventories) {
     let retainedTags = releasesWithImages.map(r => r.tag_name);
-    if (service === 'automate') {
+    if (service === 'automate' || service === 'itrack-a1') {
       // Releases published before this new package existed cannot require its image.
-      // Still protect any such release that was rebuilt with an Automate image later.
+      // Still protect any such release that was rebuilt with this image later.
       const metadata = await github.request(`GET ${path.replace(/\/versions$/, '')}`);
       const created = Date.parse(metadata.data.created_at);
-      if (!Number.isFinite(created)) throw new Error('Invalid Automate package creation date.');
+      if (!Number.isFinite(created)) throw new Error('Invalid package creation date.');
       retainedTags = releasesWithImages.filter(release => Date.parse(release.published_at) >= created
         || versions.some(version => tagsOf(version).includes(release.tag_name.replace(/^v/, ''))))
         .map(release => release.tag_name);

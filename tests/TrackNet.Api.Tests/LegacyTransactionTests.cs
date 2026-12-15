@@ -7,15 +7,25 @@ namespace TrackNet.Api.Tests;
 public sealed class LegacyTransactionTests
 {
     [Theory]
-    [InlineData(1, 6)]
-    [InlineData(20, 25)]
-    [InlineData(255, 260)]
-    public void SyncReplyGetsFiveSecondsOfNetworkGrace(int deviceWait, int expected)
+    [InlineData(0, 0)]
+    [InlineData(1, 50)]
+    [InlineData(2, 110)]
+    [InlineData(5, 290)]
+    [InlineData(65535, 3932090)]
+    public void SyncLeavesTenSecondsForGsmDelivery(int minutes, int seconds)
     {
-        var settings = new LegacyConfiguration(deviceWait, 60, 300, 5, 100);
-        Assert.Equal(TimeSpan.FromSeconds(expected), settings.SyncAnswerTimeout);
-        Assert.Equal(deviceWait, settings.TimeWaitSeconds);
+        Assert.Equal(seconds, new LegacyConfiguration(0, 0, 0, minutes, 0).SyncAfterIdleSeconds);
+        Assert.Equal(seconds, new LegacyConfiguration(255, 60, 300, minutes, 0).SyncAfterIdleSeconds);
     }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(1, 1)]
+    [InlineData(9, 9)]
+    [InlineData(10, 10)]
+    [InlineData(11, 1)]
+    public void SyncPreservesShortTimeouts(int timeout, int expected) =>
+        Assert.Equal(expected, LegacyConfiguration.SyncDelaySeconds(timeout));
 
     [Theory]
     [InlineData(0)]
@@ -24,7 +34,7 @@ public sealed class LegacyTransactionTests
     {
         using var stream = new WriteStream();
         var manager = new LegacyTransactions(stream);
-        var pending = manager.SendAndWaitAsync(2, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3));
+        var pending = manager.SendAndWaitAsync(0x11, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3));
         var frame = await stream.Frames.Reader.ReadAsync();
         byte[] payload = [0, 0, 0, 123, error, 1, 2, 3];
         var wrong = LegacyPacket.Decode(LegacyPacket.Frame(0, 0, payload).AsSpan(3));
@@ -42,7 +52,7 @@ public sealed class LegacyTransactionTests
         using var stream = new WriteStream();
         var manager = new LegacyTransactions(stream);
         var first = manager.SendAndWaitAsync(12, ReadOnlyMemory<byte>.Empty, 13, TimeSpan.FromSeconds(3));
-        var second = manager.SendAndWaitAsync(2, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3));
+        var second = manager.SendAndWaitAsync(0x11, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3));
         var a = await stream.Frames.Reader.ReadAsync();
         var b = await stream.Frames.Reader.ReadAsync();
         Assert.False(manager.TryComplete(new(a[3], 0, 123, [0])));
@@ -59,16 +69,16 @@ public sealed class LegacyTransactionTests
     {
         using var stream = new WriteStream();
         var manager = new LegacyTransactions(stream);
-        var expired = manager.SendAndWaitAsync(2, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromMilliseconds(50));
+        var expired = manager.SendAndWaitAsync(0x11, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromMilliseconds(50));
         var frame = await stream.Frames.Reader.ReadAsync();
         await Assert.ThrowsAsync<TimeoutException>(() => expired);
         Assert.False(manager.TryComplete(new(frame[3], 0, 123, [0])));
-        var pending = manager.SendAndWaitAsync(2, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3));
+        var pending = manager.SendAndWaitAsync(0x11, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3));
         var next = await stream.Frames.Reader.ReadAsync();
         Assert.NotEqual(frame[3], next[3]);
         manager.Disconnect();
         await Assert.ThrowsAsync<IOException>(() => pending);
-        await Assert.ThrowsAsync<IOException>(() => manager.SendAndWaitAsync(2, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3)));
+        await Assert.ThrowsAsync<IOException>(() => manager.SendAndWaitAsync(0x11, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3)));
     }
 
     [Fact]
@@ -77,134 +87,72 @@ public sealed class LegacyTransactionTests
         using var stream = new WriteStream();
         var manager = new LegacyTransactions(stream);
         stream.OnWrite = frame => manager.TryComplete(new(frame[3], 0, 123, [7]));
-        var error = await Assert.ThrowsAsync<LegacyCommandException>(() => manager.SendAndWaitAsync(2, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3)));
+        var error = await Assert.ThrowsAsync<LegacyCommandException>(() => manager.SendAndWaitAsync(0x11, ReadOnlyMemory<byte>.Empty, 0, TimeSpan.FromSeconds(3)));
         Assert.Equal(7, error.ErrorCode);
     }
 
     [Fact]
-    public async Task IncomingPacketsConfirmLivenessWithoutCompletingOrExtendingCommands()
+    public async Task SilentDeviceReceivesPeriodicSyncWithoutPendingReplies()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(6));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         using var stream = new WriteStream();
         var manager = new LegacyTransactions(stream);
-        var heartbeat = LegacyHeartbeat.Run(manager, TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(800), deadline.Token);
-        var sync = await stream.Frames.Reader.ReadAsync(deadline.Token);
-        Assert.Equal(2, sync[4]);
-        var command = manager.SendAndWaitAsync(12, ReadOnlyMemory<byte>.Empty, 13, TimeSpan.FromMilliseconds(800), deadline.Token);
-        await stream.Frames.Reader.ReadAsync(deadline.Token);
-        for (var i = 0; i < 12; i++)
+        var heartbeat = LegacyHeartbeat.Run(manager, TimeSpan.FromMilliseconds(50), stop.Token);
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 4; i++)
         {
-            await Task.Delay(100, deadline.Token);
-            manager.ObserveIncomingPacket(new(129, 0x12, 123, []));
-            Assert.False(heartbeat.IsCompleted);
-            Assert.False(stream.Frames.Reader.TryRead(out _));
+            var sync = await stream.Frames.Reader.ReadAsync(stop.Token);
+            Assert.Equal(LegacyPacket.Frame(127, 2, []), sync);
+            var trace = System.Text.Json.JsonSerializer.SerializeToElement(LegacyTrace.Inspect(sync, false).Fields);
+            Assert.Equal(System.Text.Json.JsonValueKind.Null, trace.GetProperty("decodeError").ValueKind);
+            Assert.False(manager.Expects(new(sync[3], 0, 123, [0])));
         }
-        Assert.False(manager.TryComplete(new(sync[3], 0x12, 123, [])));
-        Assert.False(manager.TryComplete(new((byte)(sync[3] + 1), 0, 123, [0])));
-        await Assert.ThrowsAsync<TimeoutException>(() => command);
-        // Once input stops, a NEW probe is sent after the full receive-idle interval.
-        var nextSync = await stream.Frames.Reader.ReadAsync(deadline.Token);
-        Assert.Equal(2, nextSync[4]);
-        Assert.NotEqual(sync[3], nextSync[3]);
-        await Assert.ThrowsAsync<TimeoutException>(() => heartbeat);
-    }
-
-    [Fact]
-    public async Task OutgoingAcknowledgementsDoNotRenewSyncAnswerTimeout()
-    {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-        using var stream = new WriteStream();
-        var manager = new LegacyTransactions(stream);
-        var heartbeat = LegacyHeartbeat.Run(manager, TimeSpan.FromMilliseconds(20), TimeSpan.FromMilliseconds(400), stop.Token);
-        await stream.Frames.Reader.ReadAsync(stop.Token);
-        var started = System.Diagnostics.Stopwatch.StartNew();
-        while (!heartbeat.IsCompleted)
-        {
-            await manager.SendAcknowledgementAsync(new(129, 0x12, 123, []), stop.Token);
-            await Task.Delay(50, stop.Token);
-        }
-        await Assert.ThrowsAsync<TimeoutException>(() => heartbeat);
-        Assert.True(started.Elapsed < TimeSpan.FromSeconds(2));
-    }
-
-    [Fact]
-    public async Task OutgoingTrafficDoesNotPostponeTheNextSync()
-    {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(4));
-        using var stream = new WriteStream();
-        var manager = new LegacyTransactions(stream);
-        manager.ObserveIncomingPacket(new(129, 0x12, 123, []));
-        var heartbeat = LegacyHeartbeat.Run(manager, TimeSpan.FromMilliseconds(250), TimeSpan.FromSeconds(2), stop.Token);
-        byte[]? sync = null;
-        var elapsed = System.Diagnostics.Stopwatch.StartNew();
-        while (sync == null && elapsed.Elapsed < TimeSpan.FromSeconds(1))
-        {
-            await manager.SendAcknowledgementAsync(new(129, 0x12, 123, []), stop.Token);
-            await Task.Delay(50, stop.Token);
-            while (stream.Frames.Reader.TryRead(out var frame))
-                if (frame[4] == 2) sync = frame;
-        }
+        Assert.True(timer.Elapsed >= TimeSpan.FromMilliseconds(180));
+        Assert.False(heartbeat.IsCompleted);
         await stop.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => heartbeat);
-        Assert.NotNull(sync);
-        Assert.True(elapsed.Elapsed >= TimeSpan.FromMilliseconds(200));
     }
 
     [Fact]
-    public async Task SyncAckWithCalendarCompletesOnlyTheSyncRequest()
+    public async Task OutgoingAcksPostponeSyncUntilServerIsIdle()
     {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         using var stream = new WriteStream();
         var manager = new LegacyTransactions(stream);
-        var heartbeat = LegacyHeartbeat.Run(manager, TimeSpan.FromMilliseconds(20), TimeSpan.FromSeconds(1), stop.Token);
-        var sync = await stream.Frames.Reader.ReadAsync(stop.Token);
-        var reply = LegacyPacket.Decode(LegacyPacket.Frame(sync[3], 7, new byte[] { 26, 12, 9, 10, 20, 30 }).AsSpan(3));
-        Assert.Equal(0u, reply.Uid);
-        manager.ObserveIncomingPacket(reply);
-        Assert.True(manager.TryComplete(reply));
-        await stream.Frames.Reader.ReadAsync(stop.Token); // A new Sync proves the previous one completed.
-        await stop.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => heartbeat);
-        var malformed = LegacyPacket.Frame(1, 7, new byte[] { 26, 13, 9, 10, 20, 30 });
-        Assert.Throws<InvalidDataException>(() => LegacyPacket.Decode(malformed.AsSpan(3)));
-    }
-
-    [Fact]
-    public async Task IncomingTrafficPostponesSyncUntilIdle()
-    {
-        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(3));
-        using var stream = new WriteStream();
-        var manager = new LegacyTransactions(stream);
-        var heartbeat = LegacyHeartbeat.Run(manager, TimeSpan.FromMilliseconds(200), TimeSpan.FromSeconds(1), stop.Token);
+        var heartbeat = LegacyHeartbeat.Run(manager, TimeSpan.FromMilliseconds(300), stop.Token);
         for (var i = 0; i < 6; i++)
         {
-            manager.ObserveIncomingPacket(new(129, 0x12, 123, []));
-            await Task.Delay(50, stop.Token);
+            await manager.SendAcknowledgementAsync(new(129, 0x12, 123, []), stop.Token);
+            Assert.Equal(0, (await stream.Frames.Reader.ReadAsync(stop.Token))[4]);
+            await Task.Delay(80, stop.Token);
             Assert.False(stream.Frames.Reader.TryRead(out _));
         }
-        var sync = await stream.Frames.Reader.ReadAsync(stop.Token);
-        Assert.Equal(2, sync[4]);
-        manager.ObserveIncomingPacket(new(sync[3], 0, 123, [0]));
-        manager.TryComplete(new(sync[3], 0, 123, [0]));
+        Assert.Equal(2, (await stream.Frames.Reader.ReadAsync(stop.Token))[4]);
         await stop.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => heartbeat);
     }
 
     [Fact]
-    public async Task HeartbeatContinuesAfterMatchingAnswerAndStopsOnCancellation()
+    public async Task LateSyncRepliesCannotCompleteCommandsEvenAfterNumberWrap()
     {
-        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(3));
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(5));
         using var stream = new WriteStream();
         var manager = new LegacyTransactions(stream);
-        var heartbeat = LegacyHeartbeat.Run(manager, TimeSpan.FromMilliseconds(25), TimeSpan.FromSeconds(1), deadline.Token);
-        for (var i = 0; i < 3; i++)
+        var reply = LegacyPacket.Decode(LegacyPacket.Frame(127, 7, new byte[] { 26, 12, 9, 10, 20, 30 }).AsSpan(3));
+        Assert.Equal(0u, reply.Uid);
+        for (int i = 0; i < 130; i++)
         {
-            var sync = await stream.Frames.Reader.ReadAsync(deadline.Token);
-            manager.ObserveIncomingPacket(new(sync[3], 0, 123, [0]));
-            Assert.True(manager.TryComplete(new(sync[3], 0, 123, [0])));
+            var command = manager.SendAndWaitAsync(12, ReadOnlyMemory<byte>.Empty, 13, TimeSpan.FromSeconds(2), stop.Token);
+            var request = await stream.Frames.Reader.ReadAsync(stop.Token);
+            Assert.InRange(request[3], (byte)1, (byte)126);
+            Assert.False(manager.TryComplete(reply));
+            Assert.False(manager.TryComplete(new(127, 0, 123, [7])));
+            Assert.False(command.IsCompleted);
+            Assert.True(manager.TryComplete(new(request[3], 13, 123, [])));
+            await command;
         }
-        await deadline.CancelAsync();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => heartbeat);
+        var malformed = LegacyPacket.Frame(1, 7, new byte[] { 26, 13, 9, 10, 20, 30 });
+        Assert.Throws<InvalidDataException>(() => LegacyPacket.Decode(malformed.AsSpan(3)));
     }
 
     internal sealed class WriteStream : Stream

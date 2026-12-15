@@ -4,7 +4,7 @@ import { Dialog } from '@openng/optimus-ui/dialog';
 import { TableModule } from '@openng/optimus-ui/table';
 import { TabsModule } from '@openng/optimus-ui/tabs';
 import { Select } from '@openng/optimus-ui/select';
-import { ToggleSwitch } from '@openng/optimus-ui/toggleswitch';
+
 import { Checkbox } from '@openng/optimus-ui/checkbox';
 import { InputText } from '@openng/optimus-ui/inputtext';
 import { ButtonDirective } from '@openng/optimus-ui/button';
@@ -15,15 +15,13 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AuthService } from '../auth/auth.service';
+import { UserApiKeys } from './user-api-keys';
 
-interface ModuleRights { view: boolean; edit: boolean; delete: boolean }
-type Rights = Record<'map' | 'vehicles' | 'users', ModuleRights>;
+import { AccessRights, emptyRights, ModuleRights, Rights } from './access-rights';
 interface User { id: number; username: string; firstname: string; lastname: string; email: string; enabled: boolean; groupId: number | null }
 interface Group { id: number; name: string; system: boolean; vehiclePattern: string | null; rights: Rights }
 interface Options { groups: Group[]; vehicleGroups: { id: number; name: string }[] }
-const emptyRights = (): Rights => ({ map: { view: false, edit: false, delete: false }, vehicles: { view: false, edit: false, delete: false }, users: { view: false, edit: false, delete: false } });
-
-@Component({ selector: 'app-users', imports: [MultiSelect, ButtonDirective, InputText, Checkbox, ToggleSwitch, Select, TabsModule, TableModule, Dialog, FormsModule], templateUrl: './users.html', styleUrls: ['../reports/report-wizard.scss','./users.scss'] })
+@Component({ selector: 'app-users', imports: [AccessRights, UserApiKeys, MultiSelect, ButtonDirective, InputText, Checkbox, Select, TabsModule, TableModule, Dialog, FormsModule], templateUrl: './users.html', styleUrls: ['../reports/report-wizard.scss','./users.scss'] })
 export class UsersPage {
   formDisabled():boolean{return this.busy() || !this.can('edit') || (this.editor === 'user' ? this.user.id === this.auth.user()?.id : this.group.system || this.group.id === this.auth.user()?.groupId);}
   selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:null,label:'Не вибрано'},...rows.map((g:any)=>({value:g.id,label:String(g.name)}))];}
@@ -42,10 +40,12 @@ export class UsersPage {
   readonly editorSection=signal(0);
   editorSections():string[]{return this.editor==='user'?['Обліковий запис','Особисті дані','Доступ']:['Основні дані','Права доступу'];}
   closeEditor(visible:boolean):void{if(!visible&&!this.busy())this.cancel();}
-  readonly modules = [{ key: 'map', label: 'Мапа' }, { key: 'vehicles', label: 'Транспорт' }, { key: 'users', label: 'Користувачі' }] as const;
-  readonly actions = ['view', 'edit', 'delete'] as const;
-  tab: 'users' | 'groups' = this.editor === 'group' || this.route.snapshot.queryParamMap.get('tab') === 'groups' ? 'groups' : 'users';
+  tab: 'users' | 'groups' | 'keys' = this.route.snapshot.queryParamMap.get('tab') === 'keys' ? 'keys' : this.editor === 'group' || this.route.snapshot.queryParamMap.get('tab') === 'groups' ? 'groups' : 'users';
   selected: number | null = null;
+
+  canManageKeys(): boolean {
+    return this.options().groups.some(g => g.id === this.auth.user()?.groupId && g.system);
+  }
   confirmDelete = false;
   user: User = { id: 0, username: '', firstname: '', lastname: '', email: '', enabled: true, groupId: null };
   password = '';
@@ -69,6 +69,7 @@ export class UsersPage {
         firstValueFrom(this.http.get<Options>('/api/management/options').pipe(timeout(15000))),
       ]);
       this.users.set(users); this.options.set(options);
+      if (this.tab === 'keys' && !this.canManageKeys()) this.tab = 'users';
       const id = Number(this.route.snapshot.paramMap.get('id') ?? '0');
       if (this.editor === 'user' && id !== 0) {
         const user = users.find(u => u.id === id);
@@ -88,7 +89,7 @@ export class UsersPage {
     return [...this.users()].sort((a, b) => a[this.sortKey].localeCompare(b[this.sortKey]) * (this.descending ? -1 : 1));
   }
   sort(key: typeof this.sortKey): void { this.descending = this.sortKey === key ? !this.descending : false; this.sortKey = key; }
-  changeTab(tab: 'users' | 'groups'): void { this.tab = tab; this.selected = null; this.error.set(''); }
+  changeTab(tab: 'users' | 'groups' | 'keys'): void { this.tab = tab; this.selected = null; this.error.set(''); }
   edit(id: number): void { void this.router.navigate([this.tab === 'users' ? '/user' : '/usergroup', id]); }
   cancel(): void { void this.router.navigate(['/users'], { queryParams: { tab: this.editor === 'group' ? 'groups' : this.tab } }); }
   private async csrf(): Promise<void> { await firstValueFrom(this.http.get('/api/auth/csrf').pipe(timeout(10000))); }

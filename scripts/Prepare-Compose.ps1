@@ -51,7 +51,7 @@ if ($registryImages) {
     $repository = [string]$settings.Images.Repository
     $tag = [string]$settings.Images.Tag
     if ($repository -cnotmatch '^ghcr\.io/[a-z0-9._-]+/[a-z0-9._-]+$' -or $tag -cnotmatch '^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$') { throw 'Invalid Images:Repository or Images:Tag.' }
-    foreach ($service in 'api','frontend','vitex-proto2','vitex-legacy','teltonika','gl200','automate') {
+    foreach ($service in 'api','frontend','vitex-proto2','vitex-legacy','teltonika','gl200','itrack-a1','automate') {
         $previous[$service.Replace('-','_').ToUpperInvariant() + '_IMAGE'] = "$repository/${service}:$tag"
     }
     $previous.API_PORT = '8080'
@@ -67,7 +67,7 @@ if (![Uri]::TryCreate($settings.Parameters['public-origin'], [UriKind]::Absolute
 }
 $settings.Parameters['public-origin'] = $origin.GetLeftPart([UriPartial]::Authority)
 $ports = @([int]$settings.Frontend.Port)
-foreach ($collector in 'VitexLegacy','VitexProto2','Teltonika','Gl200') {
+foreach ($collector in 'VitexLegacy','VitexProto2','Teltonika','Gl200','ITrackA1') {
     if ($settings.Collectors[$collector].Enabled) {
         if (!$settings.Collectors.LegacyTimeZone) { throw 'Set Collectors:LegacyTimeZone to the confirmed legacy database time zone.' }
         [TimeZoneInfo]::FindSystemTimeZoneById($settings.Collectors.LegacyTimeZone) | Out-Null

@@ -138,8 +138,8 @@ export class SavedRoutesPage {
   applyName():void{const value=this.draftName().trim();if(!this.canEdit()||this.busy()||!value||value.length>200)return;this.rename(value);this.nameDialog().close();}
   closeName():void{this.nameDialog().close();}
 
-  readonly canEdit = computed(() => (this.auth.user()?.rights['map'] as { edit?: boolean })?.edit === true);
-  readonly canDelete = computed(() => (this.auth.user()?.rights['map'] as { delete?: boolean })?.delete === true);
+  readonly canEdit = computed(() => (this.auth.user()?.rights['routes'] as { edit?: boolean })?.edit === true);
+  readonly canDelete = computed(() => (this.auth.user()?.rights['routes'] as { delete?: boolean })?.delete === true);
   readonly card = signal<Card | null>(null);
   readonly name = signal('');
   readonly points = signal<Waypoint[]>([]);

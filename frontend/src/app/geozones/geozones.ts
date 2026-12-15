@@ -91,8 +91,8 @@ export class GeozonesPage {
   readonly treeNodes=computed<TreeNode[]>(()=>[{key:'root',label:'Геозони',icon:'pi pi-folder',expanded:this.treeExpanded(),selectable:false,children:this.filtered().map(row=>({key:String(row.id),label:row.name?.trim()||'[Без назви]',icon:'pi pi-expand',leaf:true,data:row.id,selectable:!this.busy()}))}]);
   readonly treeSelection=computed(()=>this.treeNodes()[0].children?.find(node=>node.data===this.card()?.id));
   selectNode(node:TreeNode):void{if(typeof node.data==='number'&&node.data!==this.card()?.id)void this.select(node.data).finally(()=>this.zoneTree()?.selection.set(this.treeSelection()??null));}
-  readonly canEdit = computed(() => (this.auth.user()?.rights['map'] as { edit?: boolean })?.edit === true);
-  readonly canDelete = computed(() => (this.auth.user()?.rights['map'] as { delete?: boolean })?.delete === true);
+  readonly canEdit = computed(() => (this.auth.user()?.rights['geozones'] as { edit?: boolean })?.edit === true);
+  readonly canDelete = computed(() => (this.auth.user()?.rights['geozones'] as { delete?: boolean })?.delete === true);
   readonly card = signal<Card | null>(null);
   readonly name = signal('');
   readonly shapes = signal<Shapes>({ type: 'FeatureCollection', features: [] });

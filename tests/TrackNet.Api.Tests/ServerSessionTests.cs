@@ -183,7 +183,7 @@ public sealed class ServerSessionTests(ITestOutputHelper output)
     }
 
     // Separate env var prevents accidentally running writes against a restored production backup.
-    private sealed class TestDatabase(string connection, string admin, string name) : IAsyncDisposable
+    internal sealed class TestDatabase(string connection, string admin, string name) : IAsyncDisposable
     {
         public string Connection => connection;
         public static async Task<TestDatabase> Create()

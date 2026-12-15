@@ -72,6 +72,15 @@ public sealed class TraceFramer(TraceWireFormat format, bool incoming, Action<by
         while (count > 0)
         {
             int length;
+            if (format == TraceWireFormat.ITrackA1)
+            {
+                if (incoming && count < 16) return;
+                length = incoming ? 16 + BinaryPrimitives.ReadUInt16BigEndian(buffer.AsSpan(14)) : 6;
+                if (incoming && length is not (22 or 62)) { Emit(count, "Invalid A1 length."); return; }
+                if (count < length) return;
+                Emit(length, null);
+                continue;
+            }
             if (format == TraceWireFormat.Gl200)
             {
                 if (buffer[0] is 10 or 13) { Consume(1); continue; }

@@ -21,6 +21,7 @@ builder.AddServiceDefaults();
 builder.Services.AddTrackNetMigrations(services => services.GetRequiredService<LegacyDatabase>().Source);
 builder.Services.AddProblemDetails();
 builder.AddTrackNetAuthentication();
+builder.Services.AddApiDocumentation();
 builder.Services.AddVehicleReading();
 builder.Services.AddHttpClient<ModuleConnections>();
 builder.Services.AddScoped<ModuleManagement>();
@@ -30,6 +31,7 @@ builder.Services.AddHttpClient<ModuleTraceRelay>(client => client.Timeout = Time
 builder.Services.AddScoped<PositionDeletion>();
 builder.Services.AddScoped<CatalogManagement>();
 builder.Services.AddScoped<TagSearch>();
+TrackNet.Api.Users.ModulePolicies.AddModulePolicies(builder.Services);
 builder.Services.AddMonitoring();
 builder.Services.AddReportJobs();
 builder.Services.AddGeozones();
@@ -62,9 +64,11 @@ app.Use(async (context, next) =>
 });
 app.UseExceptionHandler();
 app.UseAuthentication();
+app.Use(ApiKeyAuthorization.EnforceApiKeyAccess);
 app.UseAuthorization();
 app.UseRateLimiter();
 app.MapTrackNetAuthentication();
+app.MapApiDocumentation();
 app.MapUserManagement();
 app.MapVehicleReading();
 app.MapVehicleEditing();
@@ -88,7 +92,8 @@ app.MapGet("/api/system", async (HealthCheckService health, CancellationToken ca
         database = report.Entries["postgresql"].Description,
         stage = "foundation"
     });
-});
+})
+    .AllowApiKeys().WithTags("System").Produces<SystemStatus>();
 app.Run();
 
 public partial class Program;
