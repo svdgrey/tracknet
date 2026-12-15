@@ -22,13 +22,22 @@ The store checks the original odometer and reuses the saved distance on a retry.
 
 ## KVK startup
 
-For offline deployment, place `vitex-legacy-single-session.tar`,
-`itrack-a1-single-session.tar` and `collectors.env` in `/opt/tracknet`.
-Run `sudo bash /opt/tracknet/start-collectors.sh`. The script verifies both
-archives and image IDs, starts only Vitex Legacy and A1 and checks both health
-endpoints. Update the API separately to pick up collector endpoints. Keep
-the image tags, archive checksums and image IDs in sync when replacing offline builds. Include compose.collectors.yaml after
-compose.maps.yaml on subsequent API deployments to preserve connection reporting.
+Set `COLLECTORS_KEY` in the private `/opt/tracknet/.env` and keep the existing
+value when upgrading. The API and both collectors share this key.
+Include `compose.collectors.yaml` in `COMPOSE_FILE`. Set `TRACKNET_VERSION`
+to the common GHCR release tag for the API, frontend and both collectors
+(for example, `0.1.14`). For offline deployment, load verified archives
+with the matching GHCR tags first.
+
+```bash
+cd /opt/tracknet
+sudo docker compose up -d vitex-legacy itrack-a1
+sudo docker compose ps vitex-legacy itrack-a1
+```
+
+Check the internal HTTP endpoints on the Compose network at
+`http://vitex-legacy:5189/health` and `http://itrack-a1:5192/health`.
+Update the API separately if the collector endpoints change.
 
 Verify real devices in the monitoring UI and check the latest position time,
 coordinates and distance for an assigned vehicle from each protocol. Container

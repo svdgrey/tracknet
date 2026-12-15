@@ -1,0 +1,11 @@
+map "${HTTPS_PORT}" $https_suffix {
+    443 "";
+    default ":${HTTPS_PORT}";
+}
+server {
+    listen 8081;
+    server_name ${PUBLIC_HOST};
+    access_log off;
+    if ($host != $server_name) { return 421; }
+    return 308 https://$server_name$https_suffix$request_uri;
+}

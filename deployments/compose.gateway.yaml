@@ -1,7 +1,7 @@
 # Append to the installation's base files via COMPOSE_FILE in .env.
 services:
   api:
-    image: ghcr.io/svdgrey/tracknet/api:${TRACKNET_WEB_VERSION:?Set TRACKNET_WEB_VERSION}
+    image: ghcr.io/svdgrey/tracknet/api:${TRACKNET_VERSION:?Set TRACKNET_VERSION}
     ports: !reset []
     environment:
       Authentication__RequireHttps: "${HTTPS_ENABLED:-true}"
@@ -12,17 +12,37 @@ services:
       Routing__BaseUrl: "${OSRM_URL:-}"
       Geocoding__BaseUrl: "${NOMINATIM_URL:-}"
   frontend:
-    image: ghcr.io/svdgrey/tracknet/frontend:${TRACKNET_WEB_VERSION:?Set TRACKNET_WEB_VERSION}
+    image: ghcr.io/svdgrey/tracknet/frontend:${TRACKNET_VERSION:?Set TRACKNET_VERSION}
     ports: !reset []
     volumes: !reset []
-  gateway:
+  # Compose selects one port layout via extends. Templates never start containers.
+  listener-false-gateway: &http
+    profiles: [listener-template]
+    scale: 0
     image: nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    ports:
+      - "${GATEWAY_BIND:-127.0.0.1}:${HTTP_PORT:-80}:8080"
+  listener-true-proxy:
+    <<: *http
+    ports:
+      - "127.0.0.1:${HTTP_PORT:-18420}:8080"
+  listener-true-gateway:
+    <<: *http
+    volumes:
+      - ./gateway/redirect.conf.template:/etc/nginx/templates/redirect.conf.template:ro
+    ports:
+      - "${GATEWAY_BIND:-127.0.0.1}:${HTTP_PORT:-80}:8081"
+      - "${GATEWAY_BIND:-127.0.0.1}:${HTTPS_PORT:-443}:8080"
+  gateway:
+    extends:
+      service: listener-${HTTPS_ENABLED:-true}-${TLS_TERMINATION:-gateway}
+    profiles: !reset []
+    scale: 1
     restart: unless-stopped
     networks: [aspire]
-    ports:
-      - "${GATEWAY_BIND:-127.0.0.1}:${GATEWAY_PORT:-18420}:8080"
     environment:
-      NGINX_ENVSUBST_FILTER: "^(PUBLIC_HOST|HTTPS_ENABLED|TLS_TERMINATION)$$"
+      NGINX_ENVSUBST_FILTER: "^(PUBLIC_HOST|HTTPS_ENABLED|HTTPS_PORT|TLS_TERMINATION)$$"
+      HTTPS_PORT: "${HTTPS_PORT:-443}"
       PUBLIC_HOST: "${PUBLIC_HOST:?Set PUBLIC_HOST}"
       HTTPS_ENABLED: "${HTTPS_ENABLED:-true}"
       TLS_TERMINATION: "${TLS_TERMINATION:-gateway}"

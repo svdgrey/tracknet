@@ -1,0 +1,45 @@
+services:
+  postgres:
+    image: docker.io/library/postgres:17
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256 --auth-local=scram-sha-256"
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Missing POSTGRES_PASSWORD}
+      POSTGRES_DB: tracknet
+    volumes:
+      - ./data:/var/lib/postgresql/data
+    networks: [aspire]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres", "-d", "tracknet"]
+      interval: 5s
+      timeout: 3s
+      retries: 24
+
+  api:
+    image: ghcr.io/svdgrey/tracknet/api:${TRACKNET_VERSION:?Set TRACKNET_VERSION}
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://0.0.0.0:8080
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+      Authentication__CookieName: ${SESSION_COOKIE_NAME:-tracknet-session}
+      Authentication__PublicOrigin: ${PUBLIC_ORIGIN:-http://localhost:18420}
+      ConnectionStrings__tracknet: "Host=postgres;Port=5432;Username=postgres;Password=${POSTGRES_PASSWORD:?Missing POSTGRES_PASSWORD};Database=tracknet"
+    networks: [aspire]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    image: ghcr.io/svdgrey/tracknet/frontend:${TRACKNET_VERSION:?Set TRACKNET_VERSION}
+    environment:
+      API_URL: http://api:8080
+    networks: [aspire]
+    # The gateway overlay removes this local preview port.
+    ports:
+      - "127.0.0.1:18420:8080"
+    depends_on: [api]
+
+networks:
+  aspire: {}

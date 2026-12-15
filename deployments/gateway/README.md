@@ -3,8 +3,12 @@
 Use the same `compose.gateway.yaml` and `gateway/` directory on each Linux host.
 Merge [the example](../.env.example) into the private `/opt/tracknet/.env`.
 Keep the existing Compose project name, database settings, passwords and collector versions.
-Set `TRACKNET_WEB_VERSION` to a published version including the protected tile endpoint and Scalar schema.
-Configure `COMPOSE_FILE` with the installation's existing base files followed by `compose.gateway.yaml`.
+Rename `TRACKNET_WEB_VERSION` to `TRACKNET_VERSION` in .env when upgrading the Compose files.
+Use a published tag without the leading v, for example `TRACKNET_VERSION=0.1.14`.
+The API, frontend and both collectors use that tag. Changing .env alone does not restart containers.
+Use `compose.yaml` for PostgreSQL, API and frontend. It replaces the separate database and preview files.
+Set `COMPOSE_PROJECT_NAME` to the existing project name and keep `./data` in place.
+Configure `COMPOSE_FILE` with the base file, any provider and collector overlays, then `compose.gateway.yaml`.
 For a generated stack this can be `docker-compose.yaml:compose.gateway.yaml`.
 The base must provide api, frontend and the aspire network. Remove old public proxy routes and provider port mappings.
 
@@ -12,11 +16,20 @@ The base must provide api, frontend and the aspire network. Remove old public pr
 
 Set `PUBLIC_HOST` to a lowercase DNS name without scheme or port. Requests with other Host values return 421.
 
-| HTTPS_ENABLED | TLS_TERMINATION | GATEWAY_BIND and GATEWAY_PORT | Configuration |
-| --- | --- | --- | --- |
-| true | gateway | LAN address, 443 | Mount fullchain.pem and privkey.pem from ./certs. The host must trust the issuer for startup checks. |
-| true | proxy | 127.0.0.1, 18420 | Existing HTTPS reverse proxy forwards all paths to the HTTP listener and preserves Host. |
-| false | gateway | VPN address, 80 | Temporary HTTP demo only. Use a distinct SESSION_COOKIE_NAME. |
+Keep `compose.gateway.yaml` last in `COMPOSE_FILE`. Remove any old HTTPS overlay
+from that list. Replace `GATEWAY_PORT` with `HTTP_PORT` and `HTTPS_PORT`.
+Set `PUBLIC_ORIGIN` to the browser URL, including a nonstandard port if applicable.
+
+| HTTPS_ENABLED | TLS_TERMINATION | Published ports |
+| --- | --- | --- |
+| false | gateway | Only HTTP_PORT (default 80) on GATEWAY_BIND |
+| true | gateway | HTTPS_PORT (default 443) and HTTP_PORT for a 308 redirect |
+| true | proxy | Only HTTP_PORT on 127.0.0.1. Use 18420 behind a host TLS proxy that preserves Host. |
+
+For native HTTPS, install `certs/fullchain.pem` and `certs/privkey.pem`.
+The host must trust the issuer for startup checks. Set `HTTPS_ENABLED=true`
+and run `sudo bash gateway/start.sh` to apply the new listener and cookie policy.
+The redirect preserves the path and query. Use HTTPS directly for credentials.
 
 HTTP exposes cookies, passwords and keys to interception. Use HTTPS for real credentials.
 After the demo, revoke demo sessions and replace the cookie name.

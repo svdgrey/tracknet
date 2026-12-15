@@ -13,17 +13,24 @@ g=s["gateway"]
 e=g["environment"]
 host=e["PUBLIC_HOST"]
 if not re.fullmatch(r"[a-z0-9.-]+",host): sys.exit("Set PUBLIC_HOST to a lowercase hostname")
-port, = g["ports"]
+ports={p["target"]:p for p in g["ports"]}
+if len(ports)!=len(g["ports"]) or set(ports) not in ({8080},{8080,8081}):
+    sys.exit("Unexpected gateway port mappings")
+port=ports[8080]
 bind=port["host_ip"]
+redirect=ports.get(8081)
+native=e["TLS_TERMINATION"]=="gateway" and e["HTTPS_ENABLED"]=="true"
+if native!=bool(redirect) or (redirect and (redirect["host_ip"]!=bind
+    or str(port["published"])!=e["HTTPS_PORT"] or redirect["published"]==port["published"])):
+    sys.exit("Check HTTP_PORT and HTTPS_PORT for the TLS gateway")
 if e["TLS_TERMINATION"]=="proxy" and bind!="127.0.0.1":
     sys.exit("The HTTP listener behind a TLS proxy must bind to 127.0.0.1")
 if e["HTTPS_ENABLED"] != s["api"]["environment"]["Authentication__RequireHttps"]:
     sys.exit("Cookie policy mismatch")
 if bind=="0.0.0.0": bind="127.0.0.1"
-scheme="https" if e["TLS_TERMINATION"]=="gateway" and e["HTTPS_ENABLED"]=="true" else "http"
-print(scheme,host,port["published"],bind)
+print("https" if native else "http",host,port["published"],bind,redirect["published"] if redirect else "-")
 ')
-read -r scheme host port bind <<<"$settings"
+read -r scheme host port bind redirect_port <<<"$settings"
 docker compose pull gateway api frontend
 docker compose run --rm --no-deps gateway nginx -t
 # Keep the previous local images for recovery without changing the database or providers.
@@ -39,7 +46,7 @@ rollback() {
   echo "Gateway checks failed. Stopping the listener and restoring previous web images if available." >&2
   docker compose stop gateway || true
   if docker image inspect "ghcr.io/svdgrey/tracknet/api:$tag" "ghcr.io/svdgrey/tracknet/frontend:$tag" >/dev/null 2>&1; then
-    TRACKNET_WEB_VERSION="$tag" docker compose up -d --no-deps --pull never api frontend
+    TRACKNET_VERSION="$tag" docker compose up -d --no-deps --pull never api frontend
   fi
 }
 trap rollback EXIT
@@ -56,6 +63,15 @@ for i in {1..40}; do
   sleep 2
 done
 check /api/auth/csrf 204
+if [[ $redirect_port != - ]]; then
+  path='/api/docs/?check=redirect'
+  suffix=":$port"
+  if [[ $port == 443 ]]; then suffix=""; fi
+  result=$(curl --noproxy "*" --resolve "$host:$redirect_port:$bind" -sS --max-time 10 -o /dev/null \
+    -w '%{http_code} %{redirect_url}' "http://$host:$redirect_port$path")
+  [[ $result == "308 https://$host$suffix$path" ]] || { echo "Invalid HTTPS redirect" >&2; exit 1; }
+  echo "HTTP $redirect_port -> HTTPS $port OK"
+fi
 check / 200
 check /login 200
 check /api/auth/me 401
