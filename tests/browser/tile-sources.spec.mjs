@@ -9,14 +9,27 @@ async function setup(page, layers = sources){
  await page.route('**/test-tiles/**',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#eef2f5"/></svg>'}));
 }
 test('null native zoom requests detailed tiles and follows zoom changes',async({page})=>{
+ const errors=[];
+ page.on('pageerror',error=>errors.push(error.message));
+ page.on('console',msg=>{if(msg.type()==='error' && msg.text().includes('TypeError'))errors.push(msg.text());});
  await setup(page,[{...sources[0],maxNativeZoom:null}]);
+ let release;
+ const ready=new Promise(resolve=>{release=resolve;});
+ await page.route('**/api/monitoring',async route=>{
+   await ready;
+   await route.fulfill({json:{vehicles:[{id:1,name:'Авто',latitude:50.45,longitude:30.52,speed:0}],groups:[],memberships:[],geozones:[]}});
+ });
  await page.goto('/monitoring');
  const tile=page.locator('img.leaflet-tile[src*="/base/"]').first();
  await expect(tile).toBeVisible();
  const zoom=Number((await tile.getAttribute('src')).split('/').at(-3));
- expect(zoom).toBeGreaterThan(0);
+ release();
+ await expect(page.locator('.leaflet-marker-icon').first()).toBeVisible();
+ await expect(page.locator('img.leaflet-tile[src*="/base/15/"]').first()).toBeVisible();
+ expect(zoom).toBe(11);
  await page.locator('.leaflet-control-zoom-in').click();
- await expect(page.locator(`img.leaflet-tile[src*="/base/${zoom+1}/"]`).first()).toBeVisible();
+ await expect(page.locator('img.leaflet-tile[src*="/base/16/"]').first()).toBeVisible();
+ expect(errors).toEqual([]);
 });
 for(const path of ['monitoring','geozones','saved-routes'])test(`tile source panel, layers and persistence on ${path}`,async({page})=>{
  await setup(page);await page.goto('/'+path);
