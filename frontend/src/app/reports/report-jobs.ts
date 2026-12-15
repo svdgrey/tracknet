@@ -12,6 +12,16 @@ import {TagSearchService} from '../home/tag-search.service';
 import {AuthService} from '../auth/auth.service';
 import {ReportWizard,ReportRequest,reportTypes} from './report-wizard';
 import {ReportItem,ReportMembership} from './report-tree';
+// randomUUID is unavailable on HTTP LAN origins. Keep UUID v4 idempotency keys.
+function reportRequestId(): string {
+  if (typeof crypto.randomUUID === 'function') return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
+  return [hex.slice(0,8), hex.slice(8,12), hex.slice(12,16), hex.slice(16,20), hex.slice(20)].join('-');
+}
+
 interface Job{id:string;request:ReportRequest;status:string;createdAt:string;updatedAt:string;completed:number;total:number;stage:string;error:string|null;fileName:string|null;fileSize:number;progress:number}
 @Component({selector:'app-report-jobs',imports:[TableModule,Dialog,ButtonDirective,ReportWizard,DatePipe],templateUrl:'./report-jobs.html',styleUrl:'./report-jobs.scss'})
 export class ReportJobsPage {
@@ -46,7 +56,7 @@ export class ReportJobsPage {
  create():void{if(!this.canGenerate())return;this.open.set(true);void this.options();}
  async submit(request:ReportRequest):Promise<void>{
   if(this.busy()||!this.canGenerate())return;this.busy.set(true);this.formError.set('');
-  if(!this.pending||JSON.stringify(this.pending.request)!==JSON.stringify(request))this.pending={id:crypto.randomUUID(),request};
+  if(!this.pending||JSON.stringify(this.pending.request)!==JSON.stringify(request))this.pending={id:reportRequestId(),request};
   try{await firstValueFrom(this.http.get('/api/auth/csrf').pipe(timeout(10000)));await firstValueFrom(this.http.post('/api/report-jobs',this.pending).pipe(timeout(20000),takeUntilDestroyed(this.destroy)));this.pending=undefined;this.open.set(false);this.offset.set(0);await this.refresh();}
   catch(error){this.formError.set(this.message(error));if(error instanceof HttpErrorResponse&&[401,403,404].includes(error.status)){this.vehicles.set([]);this.zones.set([]);this.groups.set([]);this.memberships.set([]);}}
   finally{this.busy.set(false);}

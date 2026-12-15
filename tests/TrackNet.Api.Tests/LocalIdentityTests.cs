@@ -82,7 +82,7 @@ public sealed class LocalIdentityTests
             CREATE TABLE user_authority(id integer PRIMARY KEY,name text,user_id integer);
             INSERT INTO user_authority VALUES(1,'ROLE_USER',42);
             CREATE TABLE user_group(id integer PRIMARY KEY,name text,rights jsonb,system boolean,vehicle_pattern text);
-            INSERT INTO user_group VALUES(7,'Drivers','{"map":{"view":true},"vehicles":{"view":true}}',false,null);
+            INSERT INTO user_group VALUES(7,'Drivers','{"map":{"view":true},"vehicles":{"view":true},"users":{}}',false,null);
             CREATE TABLE principal(id integer PRIMARY KEY,username text,password text,firstname text,lastname text,email text,
                 enabled boolean,authority_id integer,group_id integer,avatar bytea);
             INSERT INTO principal VALUES(42,'driver','old-plaintext','Test','Driver','',true,1,7,null);
@@ -92,11 +92,13 @@ public sealed class LocalIdentityTests
         await command.ExecuteNonQueryAsync();
     }
 
-    private static WebApplication Build(NpgsqlDataSource source)
+    private static WebApplication Build(NpgsqlDataSource source, bool? requireHttps = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Production" });
         builder.WebHost.UseTestServer();
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["ConnectionStrings:tracknet"] = OtherCollectorRegistrationTests.ConnectionString(source) });
+        if (requireHttps.HasValue)
+            builder.Configuration["Authentication:RequireHttps"] = requireHttps.Value.ToString();
         builder.AddTrackNetAuthentication();
         builder.Services.AddDbContext<TrackNetDbContext>(options => options.UseNpgsql(source));
         builder.Services.AddScoped<IIdentityUsers, LocalIdentityUsers>();
@@ -136,6 +138,39 @@ public sealed class LocalIdentityTests
         var changed = (await manager.FindByIdAsync("42"))!;
         Assert.True(await manager.CheckPasswordAsync(changed, "changed-password-12"));
         Assert.False(await manager.CheckPasswordAsync(changed, Password));
+    });
+
+    [ManagementDatabaseFact]
+    public Task HttpDemoKeepsCsrfAndSecuresCookiesOverHttps() => OtherCollectorRegistrationTests.Database(async source =>
+    {
+        await Setup(source);
+        await using var app = Build(source, requireHttps: false);
+        await using (var scope = app.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<UserImport>().FromKeycloak(Export(), true, default);
+        await app.StartAsync();
+        foreach (var scheme in new[] { "http", "https" })
+        {
+            using var client = app.GetTestClient();
+            client.BaseAddress = new Uri($"{scheme}://tracknet.test");
+            var input = new LoginRequest("driver", Password);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync("/api/auth/login", input)).StatusCode);
+            var csrf = await client.GetAsync("/api/auth/csrf");
+            var headers = csrf.Headers.GetValues("Set-Cookie").ToArray();
+            Assert.Equal(2, headers.Length);
+            var cookies = headers.Select(h => h.Split(';')[0]).ToArray();
+            client.DefaultRequestHeaders.Add("Cookie", string.Join("; ", cookies));
+            client.DefaultRequestHeaders.Add("X-XSRF-TOKEN", Uri.UnescapeDataString(cookies.Single(c => c.StartsWith("XSRF-TOKEN="))["XSRF-TOKEN=".Length..]));
+            var login = await client.PostAsJsonAsync("/api/auth/login", input);
+            Assert.Equal(HttpStatusCode.NoContent, login.StatusCode);
+            var session = Assert.Single(login.Headers.GetValues("Set-Cookie"));
+            Assert.Contains("httponly", session.ToLowerInvariant());
+            foreach (var header in headers.Append(session))
+                Assert.Equal(scheme == "https", header.Contains("; secure", StringComparison.OrdinalIgnoreCase));
+            client.DefaultRequestHeaders.Remove("Cookie");
+            client.DefaultRequestHeaders.Add("Cookie", session.Split(';')[0]);
+            Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/auth/me")).StatusCode);
+        }
+        await app.StopAsync();
     });
 
     [ManagementDatabaseFact]

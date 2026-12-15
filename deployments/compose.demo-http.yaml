@@ -1,0 +1,12 @@
+# Temporary KVK LAN demo only. Add AFTER compose.gateway.yaml.
+services:
+  api:
+    environment:
+      Authentication__RequireHttps: "false"
+      Authentication__PublicOrigin: http://srv4track03.kvk.lan
+      Authentication__CookieName: tracknet-kvk-demo
+  gateway:
+    environment:
+      TRACKNET_PROXY_PROTO: http
+    ports:
+      - "192.168.99.56:80:8080"

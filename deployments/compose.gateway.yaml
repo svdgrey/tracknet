@@ -1,0 +1,24 @@
+# Apply last, after the KVK database, preview, maps and collectors files.
+services:
+  api:
+    image: ghcr.io/svdgrey/tracknet/api:${TRACKNET_WEB_VERSION:-0.1.14}
+  frontend:
+    image: ghcr.io/svdgrey/tracknet/frontend:${TRACKNET_WEB_VERSION:-0.1.14}
+    ports: !reset []
+    volumes: !reset []
+  gateway:
+    image: nginx@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    restart: unless-stopped
+    networks: [aspire]
+    ports:
+      - "127.0.0.1:18420:8080"
+    environment:
+      NGINX_ENVSUBST_FILTER: "^TRACKNET_PROXY_PROTO$$"
+      TRACKNET_PROXY_PROTO: https
+    volumes:
+      - ./gateway/default.conf:/etc/nginx/templates/default.conf.template:ro
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"

@@ -20,6 +20,8 @@ public static class AuthenticationExtensions
 
     public static void AddTrackNetAuthentication(this WebApplicationBuilder builder)
     {
+        var requireHttps = builder.Configuration.GetValue("Authentication:RequireHttps", !builder.Environment.IsDevelopment());
+        var securePolicy = requireHttps ? CookieSecurePolicy.Always : CookieSecurePolicy.SameAsRequest;
         builder.AddServerSessions();
         builder.Services.AddScoped<IUserDirectory, UserDirectory>();
         builder.Services.AddScoped<SessionEvents>();
@@ -28,7 +30,7 @@ public static class AuthenticationExtensions
             options.HeaderName = "X-XSRF-TOKEN";
             options.Cookie.Name = "tracknet-antiforgery";
             options.Cookie.SameSite = SameSiteMode.Strict;
-            options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+            options.Cookie.SecurePolicy = securePolicy;
         });
         builder.Services.AddScoped<ApiKeys>();
         builder.Services.AddAuthentication(options =>
@@ -45,7 +47,7 @@ public static class AuthenticationExtensions
             options.Cookie.Name = builder.Configuration["Authentication:CookieName"] ?? "tracknet-session";
             options.Cookie.HttpOnly = true;
             options.Cookie.SameSite = SameSiteMode.Lax;
-            options.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+            options.Cookie.SecurePolicy = securePolicy;
             options.ExpireTimeSpan = TimeSpan.FromHours(8);
             options.SlidingExpiration = false;
             options.EventsType = typeof(SessionEvents);
@@ -105,13 +107,14 @@ public static class AuthenticationExtensions
         })
             .AllowApiKeys().WithTags("Authentication").Produces<CurrentUser>();
 
+        var csrfCookie = app.Services.GetRequiredService<Microsoft.Extensions.Options.IOptions<AntiforgeryOptions>>().Value.Cookie;
         app.MapGet("/api/auth/csrf", (HttpContext context, IAntiforgery antiforgery) =>
         {
             var tokens = antiforgery.GetAndStoreTokens(context);
             context.Response.Cookies.Append("XSRF-TOKEN", tokens.RequestToken!, new CookieOptions
             {
                 HttpOnly = false, SameSite = SameSiteMode.Strict, Path = "/",
-                Secure = !app.Environment.IsDevelopment() || context.Request.IsHttps
+                Secure = csrfCookie.SecurePolicy == CookieSecurePolicy.Always || context.Request.IsHttps
             });
             context.Response.Headers.CacheControl = "no-store";
             return Results.NoContent();
