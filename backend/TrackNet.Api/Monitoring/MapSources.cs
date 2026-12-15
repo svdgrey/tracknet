@@ -27,6 +27,7 @@ public static class MapSources
             {
                 Id = "osm", Name = configuration["Map:TileName"] ?? "OpenStreetMap",
                 Url = MapTiles.Path, Main = true, Opacity = 1,
+                MaxZoom = MapTiles.MaxZoom, MaxNativeZoom = MapTiles.MaxZoom,
                 Attribution = configuration["Map:Attribution"] ?? "© OpenStreetMap contributors",
                 AttributionUrl = "https://www.openstreetmap.org/copyright"
             }]);

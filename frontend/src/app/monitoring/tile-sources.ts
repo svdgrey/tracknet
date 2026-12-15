@@ -4,7 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { timeout } from 'rxjs';
 import * as L from 'leaflet/dist/leaflet-src.esm.js';
 
-interface Source {id:string;name:string;url:string;attribution:string;attributionUrl?:string;minZoom:number;maxZoom:number;maxNativeZoom?:number;main:boolean;opacity:number}
+interface Source {id:string;name:string;url:string;attribution:string;attributionUrl?:string;minZoom:number;maxZoom:number;maxNativeZoom?:number|null;main:boolean;opacity:number}
 interface Config {defaultSource:string|null;sources?:Source[];tileUrl?:string;attribution?:string;attributionUrl?:string}
 interface Selection {base:string|null;overlays:string[];opacity:Record<string,number>}
 const key='tracknet.map.sources.v1',widthKey='tracknet.map.sources.width';
@@ -72,7 +72,7 @@ export class TileSources {
       if(!layer){
         const link=document.createElement('a');link.textContent=source.attribution??'';
         if(source.attributionUrl && /^https?:\/\//.test(source.attributionUrl)){link.href=source.attributionUrl;link.target='_blank';link.rel='noopener';}
-        layer=L.tileLayer(source.url,{attribution:link.outerHTML,minZoom:source.minZoom??0,maxZoom:source.maxZoom??19,maxNativeZoom:source.maxNativeZoom,zIndex:!source.main?210+index:200,opacity:this.opacity(source)});
+        layer=L.tileLayer(source.url,{attribution:link.outerHTML,minZoom:source.minZoom??0,maxZoom:source.maxZoom??19,maxNativeZoom:source.maxNativeZoom??undefined,zIndex:!source.main?210+index:200,opacity:this.opacity(source)});
         layer.on('tileerror',()=>this.failures.update(ids=>ids.includes(source.id)?ids:[...ids,source.id]));
         this.layers.set(source.id,layer);layer.addTo(map);
       } else layer.setOpacity(this.opacity(source));

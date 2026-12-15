@@ -8,6 +8,7 @@ internal sealed class MapTiles : IDisposable
 {
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 32 * 1024 * 1024 });
     public void Dispose() => cache.Dispose();
+    public const int MaxZoom = 19;
     public const string Path = "/api/monitoring/tiles/{z}/{x}/{y}.png";
     private readonly string? template;
 
@@ -30,7 +31,7 @@ internal sealed class MapTiles : IDisposable
     public async Task<IResult> Get(int z, int x, int y, HttpContext context, IHttpClientFactory clients, CancellationToken ct)
     {
         context.Response.Headers.CacheControl = "private, no-store";
-        if (string.IsNullOrEmpty(template) || z is < 0 or > 19 || x < 0 || y < 0 || x >= (1 << z) || y >= (1 << z))
+        if (string.IsNullOrEmpty(template) || z is < 0 or > MaxZoom || x < 0 || y < 0 || x >= (1 << z) || y >= (1 << z))
             return Results.NotFound();
 
         // Authorization runs before every lookup, including cache hits.

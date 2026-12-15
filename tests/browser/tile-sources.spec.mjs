@@ -1,13 +1,23 @@
 import {test,expect} from '@playwright/test';
 const sources=[{id:'osm',name:'Основна OSM',url:'/test-tiles/base/{z}/{x}/{y}.png',main:true,minZoom:0,maxZoom:19,opacity:1,attribution:'© Test'},
 {id:'local',name:'Локальний шар',url:'/test-tiles/local/{z}/{x}/{y}.png',main:false,minZoom:0,maxZoom:19,opacity:.5,attribution:'© Local'}];
-async function setup(page){
+async function setup(page, layers = sources){
  await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{view:true,edit:true,delete:true}}}}));
- await page.route('**/api/monitoring/config',r=>r.fulfill({json:{defaultSource:'osm',sources}}));
+ await page.route('**/api/monitoring/config',r=>r.fulfill({json:{defaultSource:'osm',sources:layers}}));
  await page.route('**/api/monitoring',r=>r.fulfill({json:{vehicles:[],groups:[],memberships:[],geozones:[]}}));
  await page.route('**/api/geozones',r=>r.fulfill({json:[]}));await page.route('**/api/saved-routes',r=>r.fulfill({json:[]}));
  await page.route('**/test-tiles/**',r=>r.fulfill({contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256"><rect width="256" height="256" fill="#eef2f5"/></svg>'}));
 }
+test('null native zoom requests detailed tiles and follows zoom changes',async({page})=>{
+ await setup(page,[{...sources[0],maxNativeZoom:null}]);
+ await page.goto('/monitoring');
+ const tile=page.locator('img.leaflet-tile[src*="/base/"]').first();
+ await expect(tile).toBeVisible();
+ const zoom=Number((await tile.getAttribute('src')).split('/').at(-3));
+ expect(zoom).toBeGreaterThan(0);
+ await page.locator('.leaflet-control-zoom-in').click();
+ await expect(page.locator(`img.leaflet-tile[src*="/base/${zoom+1}/"]`).first()).toBeVisible();
+});
 for(const path of ['monitoring','geozones','saved-routes'])test(`tile source panel, layers and persistence on ${path}`,async({page})=>{
  await setup(page);await page.goto('/'+path);
  await expect(page.locator('img.leaflet-tile[src*="/base/"]').first()).toBeVisible();

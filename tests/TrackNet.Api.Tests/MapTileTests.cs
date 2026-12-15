@@ -41,6 +41,9 @@ public sealed partial class AuthenticationTests
         using var client = Client(factory);
         var config = await client.GetStringAsync("/api/monitoring/config");
         Assert.Contains("/api/monitoring/tiles/{z}/{x}/{y}.png", config);
+        using var document = JsonDocument.Parse(config);
+        var source = document.RootElement.GetProperty("sources")[0];
+        Assert.Equal(19, source.GetProperty("maxNativeZoom").GetInt32());
         Assert.DoesNotContain("tiles:8080", config);
         foreach (var invalid in new[] { "20/1/1", "3/8/1", "0/0/1", "5/-1/1" })
             Assert.Equal(HttpStatusCode.NotFound, (await client.GetAsync($"/api/monitoring/tiles/{invalid}.png")).StatusCode);
