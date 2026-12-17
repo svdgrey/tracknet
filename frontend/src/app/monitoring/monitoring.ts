@@ -138,7 +138,10 @@ export class MonitoringPage {
       if(id===null)return;
       const vehicle=rows.find(v=>v.id===id);
       if(!vehicle){this.stopFollowing();return;}
-      if(this.hasPosition(vehicle))this.map?.setView([vehicle.latitude!,vehicle.longitude!],this.map.getZoom(),{animate:false});
+      if(this.hasPosition(vehicle)){
+        this.map?.setView([vehicle.latitude!,vehicle.longitude!],this.map.getZoom(),{animate:false});
+        this.windows.get(id)?.followMarker();
+      }
     });
     effect(()=>{const menu=this.vehicleMenu();if(menu && !this.filtered().some(v=>v.id===menu.id))this.vehicleMenu.set(null);});
     effect(() => { this.paintGeozones(this.geozones(), this.showGeozones(), this.hiddenGeozones()); });
@@ -156,6 +159,10 @@ export class MonitoringPage {
     this.map = L.map(this.canvas().nativeElement, { zoomControl: true, fadeAnimation: false }).setView([50.45, 30.52], 11);
     L.control.scale({position:'bottomleft',metric:true,imperial:true}).addTo(this.map);
     this.map.on('dragstart',()=>this.stopFollowing());
+    this.map.on('zoomend',()=>{
+      const id=this.followingId();
+      if(id!==null)this.windows.get(id)?.followMarker();
+    });
     this.layer = L.layerGroup().addTo(this.map);
     this.map.createPane('geozones').style.zIndex = '350';
     this.geozoneLayer = L.layerGroup().addTo(this.map);

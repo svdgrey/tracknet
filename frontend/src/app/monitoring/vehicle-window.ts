@@ -18,6 +18,8 @@ export class VehicleWindow {
   private drag?:L.Draggable;
   private dragOrigin?:L.Point;
   private dragElementOrigin?:L.Point;
+  private dragOffset?:L.Point;
+  private dragging=false;
   private detached=false;
   private opened=false;
   private addressRequest?:Subscription;
@@ -46,6 +48,8 @@ export class VehicleWindow {
   destroy():void {this.popup.remove();this.close();this.marker.unbindPopup();this.marker.off('click',this.selected);this.popup.off();this.map.off('zoomend moveend',this.updateLine);this.map.off('resize',this.size);}
   private size=():void=>{
     const width=Math.max(100,Math.min(300,this.map.getContainer().clientWidth-60));
+    // Leave room for the map source button above the popup's close control.
+    this.popup.options.autoPanPaddingTopLeft=L.point(5,this.map.getContainer().clientWidth<440?50:5);
     this.popup.options.minWidth=width;this.popup.options.maxWidth=width;
     this.popup.getElement()?.style.setProperty('--vehicle-popup-width',`${width}px`);
     this.photo.style.maxHeight=`${Math.max(40,Math.min(innerHeight*.3,this.map.getContainer().clientHeight-190))}px`;
@@ -54,16 +58,18 @@ export class VehicleWindow {
   private open=():void=>{
     this.opened=true;this.detached=false;this.size();this.render();this.selected();
     const element=this.popup.getElement()!,wrapper=element.querySelector<HTMLElement>('.leaflet-popup-content-wrapper')!;
-    this.drag=new L.Draggable(element,wrapper);this.drag.enable();this.drag.on('dragstart',this.startDrag).on('drag dragend',this.dragged);
+    this.drag=new L.Draggable(element,wrapper);this.drag.enable();this.drag.on('dragstart',this.startDrag).on('drag',this.dragged).on('dragend',this.endDrag);
     this.resize=new ResizeObserver(this.updateLine);this.resize.observe(element);
     this.loadAddress();this.loadPhoto();
   };
   private close=():void=>{
+    this.dragging=false;this.dragOffset=undefined;
     this.opened=false;this.drag?.disable();this.drag?.off();this.drag=undefined;this.resize?.disconnect();this.resize=undefined;
     this.addressRequest?.unsubscribe();this.photoRequest?.unsubscribe();this.releasePhoto();this.line.remove();if(this.detached)this.marker.bindPopup(this.popup);this.detached=false;this.popup.options.autoPan=true;
     this.popup.getElement()?.classList.remove('vehicle-window-detached');
   };
   private startDrag=():void=>{
+    this.dragging=true;
     this.marker.unbindPopup();this.popup.options.autoPan=false;
     this.detached=true;this.popup.getElement()?.classList.add('vehicle-window-detached');
     this.dragOrigin=this.map.latLngToLayerPoint(this.popup.getLatLng()!);
@@ -74,6 +80,20 @@ export class VehicleWindow {
     if(!this.dragOrigin || !this.dragElementOrigin || !this.opened)return;
     const delta=L.DomUtil.getPosition(this.popup.getElement()!).subtract(this.dragElementOrigin);
     this.popup.setLatLng(this.map.layerPointToLatLng(this.dragOrigin.add(delta)));this.updateLine();
+  };
+  private endDrag=():void=>{
+    this.dragging=false;
+    if(!this.opened)return;
+    this.dragged();
+    this.dragOffset=this.map.latLngToLayerPoint(this.popup.getLatLng()!)
+      .subtract(this.map.latLngToLayerPoint(this.marker.getLatLng()));
+  };
+  // Leaflet no longer moves the popup after unbindPopup. Keep the user's screen offset.
+  followMarker=():void=>{
+    if(!this.opened || this.dragging || !this.dragOffset)return;
+    const point=this.map.latLngToLayerPoint(this.marker.getLatLng()).add(this.dragOffset);
+    this.popup.setLatLng(this.map.layerPointToLatLng(point));
+    this.updateLine();
   };
   private updateLine=():void=>{
     if(!this.opened || !this.detached)return;
