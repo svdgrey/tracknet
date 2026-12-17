@@ -96,12 +96,17 @@ public static class CollectorTraceExtensions
     }
     public sealed class TracedGpsStore(IGpsStore inner) : TracedRegistry(inner), IGpsStore
     {
-        public async Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct)
+        public Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct) =>
+            SaveWithCount(device, records, ct);
+
+        public async Task<int> SaveWithCount(GpsDevice device, GpsRecord[] records, CancellationToken ct)
         {
             DeviceTraceContext.Identify(device.ModuleId);
-            await inner.Save(device, records, ct);
-            DeviceTraceContext.Message(device.VehicleId == null ? "GPS прийнято без запису: транспорт не призначено" : $"GPS збережено: {records.Length}",
-                new { count = records.Length, device.VehicleId });
+            var count = await inner.SaveWithCount(device, records, ct);
+            if (count > 0 || device.VehicleId == null)
+                DeviceTraceContext.Message(device.VehicleId == null ? "GPS прийнято без запису: транспорт не призначено" : $"GPS збережено: {count}",
+                    new { count, device.VehicleId });
+            return count;
         }
     }
 }

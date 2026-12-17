@@ -13,6 +13,8 @@ services:
       postgres:
         condition: service_healthy
     environment: &gps
+      Gps__Quality__FuturePolicy: "${GPS_FUTURE_POLICY:-Discard}"
+      Gps__Quality__MaxFutureSeconds: "${GPS_MAX_FUTURE_SECONDS:-60}"
       Connections__Key: "${COLLECTORS_KEY:?Missing COLLECTORS_KEY}"
       ASPNETCORE_ENVIRONMENT: Production
       ASPNETCORE_URLS: http://0.0.0.0:5189

@@ -69,8 +69,7 @@ export class SavedRoutesPage {
   }
 
   readonly rows = signal<{ id: number; name: string }[]>([]);
-  readonly centralSearch=inject(TagSearchService);
-  readonly search=this.centralSearch.routeQuery;
+  readonly search = signal('');
   readonly filtered=computed(()=>{
     const rows=this.rows().filter(row=>row.name.toLocaleLowerCase().includes(this.search().toLocaleLowerCase())).map(row=>row.id===this.card()?.id?{...row,name:this.name()}:row);
     return this.card()?.id===0?[{id:0,name:this.name()},...rows]:rows;
@@ -251,7 +250,8 @@ export class SavedRoutesPage {
   removeProcessed():void{const track=this.track();if(!track?.processed||!this.canEdit()||this.busy()||this.matching())return;this.remember();const {processed,...original}=track;this.setTrack(original);this.dirty.set(true);this.showOriginal.set(true);this.render();}
 
   private readonly importDialog=viewChild.required<AppDialog>('importDialog');
-  readonly importVehicles=signal<ImportVehicle[]>([]);
+  private readonly tags = inject(TagSearchService);
+  readonly importVehicles = computed(() => this.importFleet().vehicles.filter(v => this.tags.matches(v)));
   readonly importVehicle=signal<number|null>(null);
   readonly importFleet=signal<ImportFleet>({vehicles:[]});
 
@@ -286,15 +286,15 @@ export class SavedRoutesPage {
   }
   async openImport():Promise<void>{
     if(!this.canEdit()||this.busy()||this.matching())return;
-    this.importError.set('');this.importFleet.set({vehicles:[]});this.importVehicle.set(null);this.importVehicles.set([]);this.importDialog().showModal();this.importBusy.set(true);
-    try{const result=await firstValueFrom(this.http.get<ImportFleet>('/api/monitoring').pipe(timeout(20000),takeUntilDestroyed(this.destroyRef)));this.importVehicles.set(result.vehicles);this.importFleet.set(result);}
+    this.importError.set('');this.importFleet.set({vehicles:[]});this.importVehicle.set(null);this.importDialog().showModal();this.importBusy.set(true);
+    try{const result=await firstValueFrom(this.http.get<ImportFleet>('/api/monitoring').pipe(timeout(20000),takeUntilDestroyed(this.destroyRef)));this.importFleet.set(result);}
     catch{this.importError.set('Не вдалося отримати доступний транспорт.');}
     finally{this.importBusy.set(false);}
   }
   closeImport(event?:Event):void{if(this.importBusy()){event?.preventDefault();return;}this.importDialog().close();}
   async importTrack():Promise<void>{
     const id=this.importVehicle(),name=this.importName().trim(),from=this.importFrom(),to=this.importTo(),times=this.importTimes();
-    if(!this.canEdit()||this.busy()||this.importBusy()||id===null||!name||name.length>200)return;
+    if(!this.canEdit()||this.busy()||this.importBusy()||id===null||!this.importSelection()||!name||name.length>200)return;
     if(!from||!to||from>to||(from===to&&times.start>times.end)){this.importError.set('Перевірте початок і кінець періоду.');return;}
     if(!this.card()&&!await this.confirmLeave())return;
     this.importBusy.set(true);this.busy.set(true);this.importError.set('');
@@ -406,8 +406,6 @@ export class SavedRoutesPage {
   private resize?: ResizeObserver;
   private disposed = false;
   constructor() {
-    this.centralSearch.routeMode.set(true);
-    this.destroyRef.onDestroy(()=>{this.centralSearch.routeMode.set(false);this.centralSearch.routeQuery.set('');});
     afterNextRender(() => { void this.initialize(); });
     const unload = (event: BeforeUnloadEvent) => { if (this.dirty()) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', unload);

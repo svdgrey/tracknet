@@ -35,3 +35,5 @@ small { color: #757575; font-size: 11px; padding: 6px; }
 .editing-zone{background:#5180ce;color:white;border-radius:2px;padding:1px 3px;}
 
 .zoom-fields{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px;}.zoom-fields label{flex:1;min-width:160px;}
+
+.list-search { width: calc(100% - 12px); margin: 6px; min-width: 0; flex-shrink: 0; }

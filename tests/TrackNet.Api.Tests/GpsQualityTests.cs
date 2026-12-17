@@ -16,6 +16,42 @@ public sealed class GpsQualityTests
     private static GpsRecord Position => new(Now.AddMinutes(-1), 50.45m, 30.52m, 90, 12, 40, 120,
         new("fixture", 0, 0, 0, [new(1, "01")]), new(8192, 3, 1, 0, 11, 22, 33));
 
+    [Theory]
+    [InlineData(2)]
+    [InlineData(-7)]
+    public void FuturePolicyUsesStrictThresholdAndRetainsValidNavigation(int offset)
+    {
+        var received = Now.ToOffset(TimeSpan.FromHours(offset));
+        var discard = new GpsQualityPolicy();
+        var correct = new GpsQualityPolicy(new() { FuturePolicy = FutureGpsPolicy.ServerTime });
+        var boundary = Position with { Time = Now.AddSeconds(60) };
+        Assert.False(discard.ShouldDiscard(boundary, received));
+        Assert.Same(boundary, correct.Evaluate(boundary, received));
+        var archived = Position;
+        Assert.Same(archived, correct.Evaluate(archived, Now));
+        var future = Position with { Time = boundary.Time.AddTicks(1) };
+        Assert.True(discard.ShouldDiscard(future, received));
+        Assert.False(correct.ShouldDiscard(future, received));
+        var saved = correct.Evaluate(future, received);
+        Assert.Equal(Now, saved.Time);
+        Assert.True(saved.Quality!.CoordinatesValid);
+        Assert.Equal(future.Time, saved.Quality.DeviceTime);
+        Assert.Equal(future, saved with { Time = future.Time, Quality = null });
+    }
+
+    [Fact]
+    public void ConfiguredToleranceAppliesToBothPolicies()
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationManager();
+        config["Gps:Quality:MaxFutureSeconds"] = "0";
+        var future = Position with { Time = Now.AddSeconds(1) };
+        Assert.True(new GpsQualityPolicy(GpsQualityOptions.Read(config)).ShouldDiscard(future, Now));
+        config["Gps:Quality:FuturePolicy"] = "ServerTime";
+        Assert.Equal(Now, new GpsQualityPolicy(GpsQualityOptions.Read(config)).Evaluate(future, Now).Time);
+        config["Gps:Quality:MaxFutureSeconds"] = "300";
+        Assert.Same(future, new GpsQualityPolicy(GpsQualityOptions.Read(config)).Evaluate(future, Now));
+    }
+
     [Fact]
     public void ProductionPacketKeepsPeripheralInputsAndOriginalGpsButUsesServerTime()
     {

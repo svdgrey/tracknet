@@ -49,6 +49,20 @@ public sealed class HistoryTests
         Assert.Equal(1, (HistoryReader.Range("2024-03-31", "2024-03-31").Until - new DateTime(2024, 3, 31)).TotalDays);
     }
     [Fact]
+    public void IsolatedFixesRemainVisibleButCannotFormATrip()
+    {
+        var result = HistoryReader.Analyze([
+            Point(0, 20), Point(10, null), Point(20, 24), Point(20, 25), Point(921, 20)
+        ]);
+        Assert.Equal(1, result.InvalidPointCount);
+        Assert.Equal(2, result.GapCount);
+        Assert.Equal(4, result.Tracks.Length);
+        Assert.All(result.Tracks, track => Assert.Single(track));
+        Assert.Empty(result.Trips);
+        Assert.Equal(0, result.DistanceMeters);
+    }
+
+    [Fact]
     public void LegacyThresholdsMergeShortStopsWithoutDoubleCountingDistance()
     {
         var result = HistoryReader.Analyze([Point(0, 20, 9999), Point(60, 20), Point(120, 0), Point(180, 20), Point(240, 20), Point(300, 0), Point(660, 20), Point(720, 0)]);

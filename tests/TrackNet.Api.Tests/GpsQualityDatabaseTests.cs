@@ -12,10 +12,73 @@ namespace TrackNet.Api.Tests;
 [Collection("Database")]
 public sealed class GpsQualityDatabaseTests
 {
+    private static GpsQualityOptions CorrectTime()
+    {
+        var options = GpsQualityTests.Ukraine();
+        options.FuturePolicy = FutureGpsPolicy.ServerTime;
+        return options;
+    }
+
     private sealed class Clock : TimeProvider
     {
-        public override DateTimeOffset GetUtcNow() => GpsQualityTests.Now;
+        public DateTimeOffset Now { get; set; } = GpsQualityTests.Now;
+        public override DateTimeOffset GetUtcNow() => Now;
     }
+
+    [ManagementDatabaseFact]
+    public Task DefaultDiscardsFuturePointsButAcknowledgesAndAcceptsTheNextPacket() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            await new PostgresDeviceMessageStore(source).Initialize(default);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, messagingProtocol: "vitex-legacy",
+                timeProvider: new Clock());
+            var session = new LegacySession(store, new());
+            var payload = Convert.FromHexString(GpsQualityTests.ProductionFrame)[5..^2];
+            BinaryPrimitives.WriteUInt32BigEndian(payload, 123);
+            await OtherCollectorRegistrationTests.Exchange(session.Run, async (stream, ct) =>
+            {
+                await stream.WriteAsync(VitexLegacyTests.ConfigurationFrame(), ct);
+                await stream.WriteAsync(LegacyPacket.Frame(150, 0x12, payload), ct);
+                var ack = new byte[12];
+                await stream.ReadExactlyAsync(ack, ct);
+                Assert.Equal(LegacyPacket.Frame(150, 0, new byte[5]), ack);
+                foreach (var table in new[] { "position", "tracknet_gps_io", "tracknet_device_inbox" })
+                    Assert.Equal(0L, await Scalar(source, $"SELECT count(*) FROM {table}"));
+                Assert.Equal(DBNull.Value, await Scalar(source, "SELECT latest_pos_time FROM vehicle WHERE id=34"));
+                await stream.WriteAsync(Convert.FromHexString((string)VitexLegacyTests.Vectors.Last()[0]), ct);
+                await stream.ReadExactlyAsync(ack, ct);
+                Assert.Equal(LegacyPacket.Frame(128, 0, new byte[5]), ack);
+                Assert.Equal(1L, await Scalar(source, "SELECT count(*) FROM position"));
+            });
+        });
+
+    [ManagementDatabaseFact]
+    public Task MixedBatchFiltersPerPointAndCorrectionRetainsOriginalTimeAndFix() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            var now = GpsQualityTests.Now;
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, timeProvider: new Clock());
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var current = new GpsRecord(now, 50.45m, 30.52m, 90, 12, 40, 12);
+            var future = current with { Time = now.AddDays(1), Speed = 33 };
+            Assert.Equal(2, await store.SaveWithCount(device,
+                [future, current, current with { Time = now.AddMinutes(-1) }], default));
+            Assert.Equal(2L, await Scalar(source, "SELECT count(*) FROM position"));
+            var correcting = new PostgresGpsStore(source, TimeZoneInfo.Utc,
+                qualityOptions: CorrectTime(), timeProvider: new Clock());
+            await correcting.Save(device, [future, future with { Time = now.AddSeconds(61) }], default);
+            Assert.Equal(4L, await Scalar(source, "SELECT count(DISTINCT time) FROM position"));
+            Assert.Equal(2L, await Scalar(source, """
+                SELECT count(*) FROM position WHERE latitude=50.45 AND speed=33 AND distance=12
+                AND time BETWEEN '2026-12-10 07:28:53' AND '2026-12-10 07:28:53.000002'
+                """));
+            Assert.Equal(2L, await Scalar(source, """
+                SELECT count(DISTINCT payload->'GpsQuality'->>'DeviceTime') FROM tracknet_gps_io
+                WHERE payload->'GpsQuality'->>'CoordinatesValid'='true'
+                """));
+        });
 
     [ManagementDatabaseFact]
     public Task SpoofedLegacyPacketsAreCommittedBeforeAckAndKeepSeparatePeripheralEvents() =>
@@ -23,8 +86,9 @@ public sealed class GpsQualityDatabaseTests
         {
             await Setup(source);
             await new PostgresDeviceMessageStore(source).Initialize(default);
+            var clock = new Clock();
             var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, messagingProtocol: "vitex-legacy",
-                qualityOptions: GpsQualityTests.Ukraine(), timeProvider: new Clock());
+                qualityOptions: CorrectTime(), timeProvider: clock);
             var session = new LegacySession(store, new());
             var payload = Convert.FromHexString(GpsQualityTests.ProductionFrame)[5..^2];
             BinaryPrimitives.WriteUInt32BigEndian(payload, 123);
@@ -83,6 +147,7 @@ public sealed class GpsQualityDatabaseTests
             // First real fix after the gap cannot import a spoofed odometer jump.
             var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
             var valid = new GpsRecord(GpsQualityTests.Now.AddMinutes(1), 50.45m, 30.52m, 90, 12, 40, 90000);
+            clock.Now = valid.Time;
             await store.Save(device, [valid], default);
             await store.Save(device, [valid], default); // Exact retransmission still succeeds.
             var withFix = await reader.ReadHistoryAsync(34, day, day.AddDays(1));
@@ -95,8 +160,9 @@ public sealed class GpsQualityDatabaseTests
         OtherCollectorRegistrationTests.Database(async source =>
         {
             await Setup(source);
+            var clock = new Clock();
             var store = new PostgresGpsStore(source, TimeZoneInfo.Utc,
-                qualityOptions: GpsQualityTests.Ukraine(), timeProvider: new Clock());
+                qualityOptions: CorrectTime(), timeProvider: clock);
             var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
             var valid = new GpsRecord(GpsQualityTests.Now.AddMinutes(-2), 50.45m, 30.52m, 90, 12, 40, null);
             await store.Save(device, [valid], default);
@@ -115,6 +181,7 @@ public sealed class GpsQualityDatabaseTests
             Assert.Equal(50.45m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
 
             // A no-fix packet also retains the map, but does not assert that the car stopped.
+            clock.Now = GpsQualityTests.Now.AddMinutes(2);
             await store.Save(device, [valid with { Time = GpsQualityTests.Now.AddSeconds(30), Satellites = 0 }], default);
             Assert.Equal(50.45m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
             Assert.Equal(DBNull.Value, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
@@ -134,7 +201,7 @@ public sealed class GpsQualityDatabaseTests
         {
             await Setup(source);
             var store = new PostgresGpsStore(source, TimeZoneInfo.Utc,
-                qualityOptions: GpsQualityTests.Ukraine(), timeProvider: new Clock());
+                qualityOptions: CorrectTime(), timeProvider: new Clock());
             var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
             var raw = LegacyPacket.Decode(Convert.FromHexString(GpsQualityTests.ProductionFrame).AsSpan(3)).Position();
             await store.Save(device, [raw], default);
@@ -166,7 +233,7 @@ public sealed class GpsQualityDatabaseTests
         OtherCollectorRegistrationTests.Database(async source =>
         {
             await Setup(source);
-            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, qualityOptions: GpsQualityTests.Ukraine(), timeProvider: new Clock());
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, qualityOptions: CorrectTime(), timeProvider: new Clock());
             var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
             var raw = LegacyPacket.Decode(Convert.FromHexString(GpsQualityTests.ProductionFrame).AsSpan(3)).Position();
             // This constraint simulates a failure after IO was written, before commit.

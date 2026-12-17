@@ -3,7 +3,7 @@ import { DateInput } from '../ui/date-input';
 import { TabsModule } from '@openng/optimus-ui/tabs';
 import { Select } from '@openng/optimus-ui/select';
 import { ButtonDirective } from '@openng/optimus-ui/button';
-import { ReportTree, ReportItem, ReportMembership } from './report-tree';
+import { vehicleSelection, ReportTree, ReportItem, ReportMembership } from './report-tree';
 import { TagSearchService } from '../home/tag-search.service';
 import { Component, DestroyRef, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -30,7 +30,7 @@ export class TripReportPage {
  readonly groups=signal<ReportItem[]>([]); readonly memberships=signal<ReportMembership[]>([]);
  readonly vehicles = signal<Item[]>([]);
   readonly filteredVehicles = computed(() => this.vehicles().filter(v => this.tagSearch.matches(v)));
-  readonly vehicleIds = signal<number[]>([]);
+  readonly vehicleIds = vehicleSelection(this.filteredVehicles);
   readonly mode = signal<'day' | 'period'>('day'); readonly from = signal(this.today()); readonly to = signal(this.today());
   readonly busy = signal(false); readonly error = signal(''); readonly report = signal<Report | null>(null);
   readonly trips = computed(() => this.report()?.totals.reduce((sum, t) => sum + t.trips, 0) ?? 0);

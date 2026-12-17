@@ -47,7 +47,7 @@ public sealed class ModuleManagement(TrackNetDbContext db, VehicleReader vehicle
         catch (CryptographicException) { }
         throw new ManagementException(409, "Модуль або його призначення змінилися. Оновіть форму.");
     }
-    public async Task<object> Read(int actor, int id, CancellationToken ct)
+    public async Task<object> Read(int actor, int id, CancellationToken ct, bool includeSearch = false)
     {
         if (id == 0) await RequireSystem(actor, ct);
         var row = id == 0 ? new Module() : await Visible(actor).SingleOrDefaultAsync(m => m.Id == id, ct) ?? throw Missing();
@@ -57,7 +57,8 @@ public sealed class ModuleManagement(TrackNetDbContext db, VehicleReader vehicle
         return new { data = new ModuleFields(row.SerialNo, row.Imei, assigned.Length == 1 ? assigned[0] : null, row.Manufacturer, row.DeviceName, row.AcceptData),
             version = Token(actor, "edit", id, await Snapshot(row, ct)), state = row.AcceptData && online.Contains(row.Id), row.SwitchTime, row.UpdateTime, firmware = row.Version, row.Type,
             assignmentConflict = assigned.Length > 1,
-            vehicles = await vehicles.VisibleVehicles(actor).Where(v => v.ModuleId == null || (id != 0 && v.ModuleId == id)).OrderBy(v => v.Name).Select(v => new { v.Id, v.Name }).ToArrayAsync(ct) };
+            vehicles = await VehicleReader.Options(vehicles.VisibleVehicles(actor)
+                .Where(v => v.ModuleId == null || (id != 0 && v.ModuleId == id)), includeSearch, ct) };
     }
     public async Task<int> Save(int actor, int id, ModuleUpdate input, CancellationToken ct)
     {

@@ -1,7 +1,8 @@
+import { TagSearchService } from '../home/tag-search.service';
 import { DateInput } from '../ui/date-input';
 import { TabsModule } from '@openng/optimus-ui/tabs';
 import { ButtonDirective } from '@openng/optimus-ui/button';
-import { ReportTree, ReportItem, ReportMembership } from './report-tree';
+import { vehicleSelection, ReportTree, ReportItem, ReportMembership } from './report-tree';
 import { Component, DestroyRef, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { firstValueFrom, Subject, takeUntil, timeout } from 'rxjs';
@@ -17,7 +18,9 @@ export class GeozoneStopReportPage {
   readonly auth = inject(AuthService); private readonly http = inject(HttpClient); private readonly destroy = inject(DestroyRef);
  readonly groups=signal<ReportItem[]>([]); readonly memberships=signal<ReportMembership[]>([]);
  readonly vehicles = signal<Item[]>([]); readonly zones = signal<Item[]>([]);
-  readonly vehicleIds = signal<number[]>([]); readonly zoneIds = signal<number[]>([]);
+  private readonly tagSearch = inject(TagSearchService);
+  readonly filteredVehicles = computed(() => this.vehicles().filter(v => this.tagSearch.matches(v)));
+  readonly vehicleIds = vehicleSelection(this.filteredVehicles); readonly zoneIds = signal<number[]>([]);
   readonly mode = signal<'day' | 'period'>('day'); readonly from = signal(this.today()); readonly to = signal(this.today());
   readonly busy = signal(false); readonly error = signal(''); readonly report = signal<Report | null>(null);
   readonly stops = computed(() => this.report()?.totals.reduce((sum, t) => sum + t.stops, 0) ?? 0);
@@ -34,7 +37,7 @@ export class GeozoneStopReportPage {
   }
   clear(): void { ++this.generation; this.cancel.next(); this.busy.set(false); this.report.set(null); this.error.set(''); }
   toggle(kind: 'vehicle' | 'zone', id: number, checked: boolean): void { this.clear(); const state = kind === 'vehicle' ? this.vehicleIds : this.zoneIds; state.update(ids => checked ? [...ids, id] : ids.filter(v => v !== id)); }
-  all(kind: 'vehicle' | 'zone', checked: boolean): void { this.clear(); (kind === 'vehicle' ? this.vehicleIds : this.zoneIds).set(checked ? (kind === 'vehicle' ? this.vehicles() : this.zones()).map(v => v.id) : []); }
+  all(kind: 'vehicle' | 'zone', checked: boolean): void { this.clear(); (kind === 'vehicle' ? this.vehicleIds : this.zoneIds).set(checked ? (kind === 'vehicle' ? this.filteredVehicles() : this.zones()).map(v => v.id) : []); }
   setMode(value: 'day' | 'period'): void { this.clear(); this.mode.set(value); }
   setDate(kind: 'from' | 'to', value: string): void { this.clear(); (kind === 'from' ? this.from : this.to).set(value); }
   async generate(action: 'view' | 'xlsx' | 'print'): Promise<void> {

@@ -3,7 +3,8 @@ import {setTransportTags} from './tag-search-helper.mjs';
 async function setup(page){
  const state={denied:false,calls:[]};
  const vehicles=[{id:1,name:'Авто 1',brand:'Volvo',driverFullname:'Іван',driverPhone:'+380 (67)',searchValues:['Авто 1','Volvo','Іван','+380 (67)']},{id:2,name:'Авто 2',brand:'Volvo',driverFullname:'Олена',searchValues:['Авто 2','Volvo','Олена']},{id:3,name:'Авто 3',brand:'MAN',searchValues:['Авто 3','MAN']}];
- await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,firstname:'Admin',rights:{vehicles:{view:true},map:{view:true}}}}));
+ await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,firstname:'Admin',rights:{routes:{view:true},geozones:{view:true},reports:{view:true,edit:true},vehicles:{view:true},map:{view:true}}}}));
+ await page.route('**/api/report-jobs/options',r=>r.fulfill({json:{vehicles,groups:[],memberships:[],geozones:[{id:7,name:'Центр'}]}}));
  await page.route('**/api/report-jobs?*',r=>r.fulfill({json:[]}));
  await page.route('**/api/vehicles',r=>r.fulfill({json:vehicles}));await page.route('**/api/vehicle-groups',r=>r.fulfill({json:[]}));
  await page.route('**/api/monitoring',r=>r.fulfill({json:{vehicles,groups:[],memberships:[],geozones:[]}}));await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
@@ -48,4 +49,42 @@ test('standard Optimus UI chips stay inside the centered input on desktop and mo
  await input.press('Backspace');await expect(page.locator('app-tag-search [data-pc-section=chipitem]')).toHaveCount(4);
  await page.setViewportSize({width:375,height:812});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
  await page.screenshot({path:'.local/screenshots/prime-tags-inline-mobile.png'});
+});
+
+test('vehicle tags filter report vehicle trees independently of geozones',async({page})=>{
+ await setup(page);
+ await setTransportTags(page,['Volvo']);
+ for(const form of ['geozones','geozone-stops','module-state','trips']){
+  await page.goto('/reports/'+form);
+  const tree=page.locator('app-report-tree').last();
+  await expect(tree).toContainText('Авто 1');
+  await expect(tree).not.toContainText('Авто 3');
+  if(form.startsWith('geozone'))await expect(page.locator('app-report-tree').first()).toContainText('Центр');
+ }
+});
+
+test('local geozone and route searches keep the top vehicle filter intact',async({page})=>{
+ await setup(page);
+ await setTransportTags(page,['Volvo']);
+ for(const [path,label] of [['geozones','Пошук геозон'],['saved-routes','Пошук маршрутів']]){
+  await page.route('**/api/'+path,r=>r.fulfill({json:[{id:1,name:'Центр'},{id:2,name:'Південь'}]}));
+  await page.getByRole('link',{name:path==='geozones'?'Геозони':'Маршрути',exact:true}).click();
+  const search=page.locator('aside').getByRole('searchbox',{name:label});
+  await expect(search).toHaveValue('');
+  await expect(page.getByRole('tree')).toContainText('Південь');
+  await search.fill('Центр');
+  await expect(page.getByRole('tree')).not.toContainText('Південь');
+  await expect(page.locator('app-tag-search')).toContainText('Volvo');
+ }
+});
+test('filtering clears hidden vehicles from a report selection',async({page})=>{
+ await setup(page);
+ await page.goto('/reports/geozones');
+ const picker=page.locator('.vehicle-options');
+ await picker.getByText('Авто 3',{exact:true}).click();
+ await expect(page.locator('summary')).toContainText('(1)');
+ await setTransportTags(page,['Volvo']);
+ await expect(page.locator('summary')).toContainText('(0)');
+ await picker.getByText('Підприємство',{exact:true}).click();
+ await expect(page.locator('summary')).toContainText('(2)');
 });

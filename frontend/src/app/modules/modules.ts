@@ -1,5 +1,6 @@
-import { Dialog } from '@openng/optimus-ui/dialog';
 import { TagSearchService } from '../home/tag-search.service';
+import { InputText } from '@openng/optimus-ui/inputtext';
+import { Dialog } from '@openng/optimus-ui/dialog';
 
 import { FormsModule } from '@angular/forms';
 import { TableModule } from '@openng/optimus-ui/table';
@@ -18,9 +19,15 @@ interface Row { acceptData: boolean; id: number; manufacturer: string | null; de
 interface Fields { acceptData: boolean; manufacturer: string | null; deviceName: string | null; serialNo: string | null; imei: string | null; vehicleId: number | null }
 interface Card { data: Fields; version: string; state: boolean; firmware: string | null; type: number | null; updateTime: string | null; switchTime: string | null; assignmentConflict: boolean; vehicles: Option[] }
 
-@Component({ selector: 'app-modules', imports: [Dialog, ButtonDirective, Select, TableModule, AppDialog, FormsModule], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../reports/report-wizard.scss', './modules.scss'] })
+@Component({ selector: 'app-modules', imports: [InputText, Dialog, ButtonDirective, Select, TableModule, AppDialog, FormsModule], templateUrl: './modules.html', styleUrls: ['../vehicles/vehicles.scss', '../reports/report-wizard.scss', './modules.scss'] })
 export class ModulesPage {
-  selectChoices0(rows:any[]):{value:any;label:string}[]{return [{value:'',label:'[Не призначено]'},...rows.map((vehicle:any)=>({value:vehicle.id,label:String(vehicle.name)}))];}
+  private readonly tags = inject(TagSearchService);
+  readonly assignmentOptions = computed(() => [
+    {value:'', label:'[Не призначено]'},
+    ...(this.card()?.vehicles ?? [])
+      .filter(vehicle => vehicle.id === this.card()?.data.vehicleId || this.tags.matches(vehicle))
+      .map(vehicle => ({value:vehicle.id, label:vehicle.name}))
+  ]);
 
   readonly section = signal(0);
   readonly sections = ['Пристрій', 'Транспорт', 'Стан і версія ПЗ'];
@@ -46,8 +53,7 @@ export class ModulesPage {
   readonly id = signal<number | null>(null);
   readonly card = signal<Card | null>(null);
   readonly data = signal<Fields>({ serialNo: '', imei: '', vehicleId: null, manufacturer: '', deviceName: '', acceptData: true });
-  readonly centralSearch = inject(TagSearchService);
-  readonly search = this.centralSearch.moduleQuery;
+  readonly search = signal('');
   readonly descending = signal(false);
   readonly selected = signal<number | null>(null);
   readonly filtered = computed(() => {
@@ -59,9 +65,9 @@ export class ModulesPage {
   readonly deletion = signal<{ id: number; name: string; version: string } | null>(null);
   readonly deleteError = signal('');
   constructor() {
-    this.destroyRef.onDestroy(() => { ++this.generation; this.centralSearch.moduleMode.set(false); });
+    this.destroyRef.onDestroy(() => { ++this.generation; });
     this.route.paramMap.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(params => {
-      this.id.set(params.has('id') ? Number(params.get('id')) : null); this.centralSearch.moduleMode.set(true); if(this.id() !== null && this.id()! <= 0){this.cancel();return;} void this.load();
+      this.id.set(params.has('id') ? Number(params.get('id')) : null); if(this.id() !== null && this.id()! <= 0){this.cancel();return;} void this.load();
     });
   }
   async load(): Promise<void> {

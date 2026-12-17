@@ -1,4 +1,4 @@
-import { Component, DestroyRef, computed, effect, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, computed, effect, inject, signal, untracked, viewChild } from '@angular/core';
 import { FormControl, ReactiveFormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { AutoComplete } from '@openng/optimus-ui/autocomplete';
@@ -18,12 +18,33 @@ export class TagSearch {
   readonly error = signal('');
   readonly allowed = computed(() => ['map','vehicles'].some(key => (this.auth.user()?.rights[key] as {view?:boolean}|undefined)?.view === true));
   readonly label = (tag: SearchTag | string): string => typeof tag === 'string' ? (this.search.tags().find(t=>t.value===tag)?.display ?? tag) : tag.display;
+  private storageKey?: string;
   private request?: Subscription;
   private version = 0;
   constructor() {
     this.control.valueChanges.pipe(takeUntilDestroyed()).subscribe(values=>this.changed(values));
-    effect(() => { if(this.allowed())this.control.enable({emitEvent:false});else { this.control.disable({emitEvent:false}); this.cancel(); this.search.tags.set([]); this.control.setValue([], {emitEvent:false}); } });
+    const owner = computed(() => this.allowed() ? this.auth.user()?.id : undefined);
+    effect(() => {
+      const id = owner();
+      untracked(() => this.restore(id));
+    });
     inject(DestroyRef).onDestroy(() => this.cancel());
+  }
+  private restore(id?: number): void {
+    this.cancel();
+    this.error.set('');
+    this.search.tags.set([]);
+    this.storageKey = id == null ? undefined : `tracknet.vehicleTags.${id}`;
+    if (this.storageKey) {
+      this.control.enable({emitEvent:false});
+      try {
+        const tags = JSON.parse(localStorage.getItem(this.storageKey) ?? '[]');
+        if (Array.isArray(tags)) for (const tag of tags.slice(0, 20)) {
+          if (typeof tag?.value === 'string' && typeof tag.display === 'string') this.search.add(tag);
+        }
+      } catch { /* Storage is optional. */ }
+    } else this.control.disable({emitEvent:false});
+    this.control.setValue(this.search.tags(), {emitEvent:false});
   }
   cancel(): void { ++this.version; this.request?.unsubscribe(); if(this.autocomplete()) this.autocomplete()!.loading=false; this.suggestions.set([]); }
   draft(): void { this.cancel(); this.error.set(''); }
@@ -36,9 +57,16 @@ export class TagSearch {
     });
   }
   changed(values: (SearchTag|string)[]): void {
+    if (!this.allowed()) return;
     const known=[...this.search.tags(),...this.suggestions()];
     this.search.tags.set([]);
     for(const tag of values ?? [])this.search.add(typeof tag==='string'?(known.find(s=>s.value===tag) ?? {value:tag,display:tag}):tag);
+    if (this.storageKey) {
+      try {
+        if (this.search.tags().length) localStorage.setItem(this.storageKey, JSON.stringify(this.search.tags()));
+        else localStorage.removeItem(this.storageKey);
+      } catch { /* Keep filtering in memory when storage is unavailable. */ }
+    }
   }
   key(event:KeyboardEvent):void {
     if(event.key==='Escape')this.cancel();

@@ -1,9 +1,19 @@
-import { Component, computed, input, output, signal } from '@angular/core';
+import { Component, computed, input, linkedSignal, output, signal, Signal } from '@angular/core';
 import { Tree } from '@openng/optimus-ui/tree';
 import { TreeNode } from '@openng/optimus-ui/api';
 
 export interface ReportItem { id:number; name:string; displayName?:string }
 export interface ReportMembership { vehicleId:number; groupId:number }
+
+export function vehicleSelection(items: Signal<ReportItem[]>) {
+  return linkedSignal<ReportItem[], number[]>({
+    source: items,
+    computation: (visible, previous) => {
+      const ids = new Set(visible.map(v => v.id));
+      return previous?.value.filter(id => ids.has(id)) ?? [];
+    }
+  });
+}
 
 @Component({selector:'app-report-tree', imports:[Tree], template:`
   <p-tree [trackBy]="trackNode" [value]="nodes()" selectionMode="checkbox" [selection]="selection()"
@@ -28,7 +38,7 @@ export class ReportTree {
       const rows=items.filter(v=>ids.has(v.id));rows.forEach(v=>assigned.add(v.id));
       const key='group:'+group.id;
       return {key,label:group.name || '[Без назви]',expanded:expanded[key] ?? false,children:rows.map(v=>leaf(v,key+':'+v.id)),selectable:rows.length>0};
-    });
+    }).filter(group => group.children.length > 0);
     children.push(...items.filter(v=>!assigned.has(v.id)).map(v=>leaf(v,'vehicle:'+v.id)));
     return [{key:'root',label:this.label(),expanded:expanded['root'],children,selectable:items.length>0}];
   });

@@ -13,6 +13,7 @@
           @if(canDelete()){<button pButton aria-label="Видалити маршрут" title="Видалити маршрут" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><i class="pi pi-trash" aria-hidden="true"></i></button>}
           <button pButton aria-label="Показати маршрут" title="Показати маршрут" [disabled]="busy() || !card() || (!points().length && !trackPointCount())" (click)="fit()"><i class="pi pi-expand" aria-hidden="true"></i></button>
         </div>
+        <input pInputText type="search" class="list-search" aria-label="Пошук маршрутів" placeholder="Пошук маршрутів" [value]="search()" (input)="search.set($any($event.target).value)" />
         <p-tree #routeTree class="zone-list" [value]="treeNodes()" selectionMode="single" [selection]="treeSelection()" (onNodeSelect)="selectNode($event.node)" (onNodeUnselect)="selectNode($event.node); routeTree.selection.set(treeSelection() ?? null)" (onNodeExpand)="expandNode($event.node,true)" (onNodeCollapse)="expandNode($event.node,false)" ariaLabel="Маршрути">
           <ng-template pTemplate="default" let-node><span [class.editing-zone]="node.key === treeSelection()?.key">{{node.label}}</span></ng-template>
         </p-tree>

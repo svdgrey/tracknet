@@ -1,0 +1,9 @@
+[Unit]
+Description=Nightly TrackNet database backup for %i
+
+[Timer]
+OnCalendar=*-*-* 02:30:00 Europe/Kyiv
+Persistent=true
+
+[Install]
+WantedBy=timers.target

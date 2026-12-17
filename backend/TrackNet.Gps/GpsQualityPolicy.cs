@@ -3,9 +3,12 @@ using System.Globalization;
 
 namespace TrackNet.Gps;
 
+public enum FutureGpsPolicy { Discard, ServerTime }
+
 public sealed class GpsQualityOptions
 {
-    public int MaxFutureSeconds { get; set; } = 86400;
+    public FutureGpsPolicy FuturePolicy { get; set; } = FutureGpsPolicy.Discard;
+    public int MaxFutureSeconds { get; set; } = 60;
     public int? MaxSpeedKmh { get; set; }
     public GpsHabitatArea HabitatArea { get; set; } = new();
 
@@ -18,6 +21,8 @@ public sealed class GpsQualityOptions
 
     public void Validate()
     {
+        if (!Enum.IsDefined(FuturePolicy))
+            throw new InvalidOperationException("Gps:Quality:FuturePolicy must be Discard or ServerTime.");
         if (MaxFutureSeconds is < 0 or > 86400 || MaxSpeedKmh is < 1 or > 65535)
             throw new InvalidOperationException("Invalid Gps:Quality time/speed limits.");
         HabitatArea.Validate();
@@ -71,11 +76,15 @@ public sealed class GpsQualityPolicy
         this.options.Validate();
     }
 
+    public bool ShouldDiscard(GpsRecord record, DateTimeOffset receivedAt) =>
+        options.FuturePolicy == FutureGpsPolicy.Discard && record.Time > receivedAt.AddSeconds(options.MaxFutureSeconds);
+
     public GpsRecord Evaluate(GpsRecord record, DateTimeOffset receivedAt)
     {
         var reasons = new List<string>();
-        if (record.Time < new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero)
-            || record.Time > receivedAt.AddSeconds(options.MaxFutureSeconds)) reasons.Add("device-time");
+        var future = record.Time > receivedAt.AddSeconds(options.MaxFutureSeconds);
+        if (record.Time < new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero) || future)
+            reasons.Add("device-time");
         if (record.Latitude is < -90 or > 90 || record.Longitude is < -180 or > 180)
             reasons.Add("coordinate-range");
         else if (!options.HabitatArea.Contains(record.Latitude, record.Longitude)) reasons.Add("outside-habitat");
@@ -84,6 +93,14 @@ public sealed class GpsQualityPolicy
         if (record.Speed is < 0 or > 65535 || (options.MaxSpeedKmh is int max && record.Speed > max)) reasons.Add("speed");
         if (record.DistanceMeters is < 0) reasons.Add("distance");
         if (reasons.Count == 0) return record;
+
+        if (future && options.FuturePolicy == FutureGpsPolicy.ServerTime && reasons.Count == 1)
+            return record with
+            {
+                Time = receivedAt,
+                Quality = new(true, reasons.ToArray(), record.Time, record.Latitude, record.Longitude,
+                    record.Direction, record.Satellites, record.Speed, record.DistanceMeters)
+            };
 
         return record with
         {

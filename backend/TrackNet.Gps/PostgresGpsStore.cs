@@ -19,7 +19,10 @@ public sealed partial class PostgresGpsStore(
     private readonly GpsQualityOptions qualitySettings = qualityOptions ?? new();
     private readonly TimeProvider clock = timeProvider ?? TimeProvider.System;
 
-    public async Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct)
+    public Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct) =>
+        SaveWithCount(device, records, ct);
+
+    public async Task<int> SaveWithCount(GpsDevice device, GpsRecord[] records, CancellationToken ct)
     {
         if (registrationScope != DeviceRegistrationScope.Vehicles)
             throw new InvalidOperationException("Module-only registration cannot write GPS positions.");
@@ -29,7 +32,8 @@ public sealed partial class PostgresGpsStore(
             throw new InvalidDataException("Invalid batch size.");
         }
         var receivedAt = clock.GetUtcNow();
-        var accepted = records.Select(record => qualityPolicy.Evaluate(record, receivedAt)).ToArray();
+        var accepted = records.Where(record => !qualityPolicy.ShouldDiscard(record, receivedAt))
+            .Select(record => qualityPolicy.Evaluate(record, receivedAt)).ToArray();
         foreach (var record in accepted)
         {
             Validate(record);
@@ -37,7 +41,7 @@ public sealed partial class PostgresGpsStore(
 
         await using var connection = await source.OpenConnectionAsync(ct);
         // DDL commits before inherited-table reads, avoiding read-to-schema lock upgrades.
-        if (createPartitions && device.VehicleId.HasValue)
+        if (createPartitions && device.VehicleId.HasValue && accepted.Length > 0)
         {
             await VerifyAssignment(connection, null, device, ct);
             await PrepareMonthTables(connection, accepted, ct);
@@ -50,14 +54,14 @@ public sealed partial class PostgresGpsStore(
         {
             // Detached devices are acknowledged without writing positions or IO.
             await transaction.CommitAsync(ct);
-            return;
+            return 0;
         }
 
-        var savedQuality = new List<object>();
+        var savedQuality = new List<(DateTimeOffset Time, GpsQuality Quality)>();
         var nextServerTime = receivedAt;
-        foreach (var index in Enumerable.Range(0, records.Length).OrderBy(i => accepted[i].Time))
+        foreach (var point in accepted.OrderBy(p => p.Time))
         {
-            var record = accepted[index];
+            var record = point;
             if (record.Quality != null)
             {
                 record = record with { Time = await AvailableServerTime(connection, transaction, device.VehicleId.Value, nextServerTime, ct) };
@@ -70,12 +74,18 @@ public sealed partial class PostgresGpsStore(
                 await PostgresDeviceMessageStore.InsertIncoming(connection, transaction, packet,
                     MessageProtocol.Serialize(packet, incoming: true), ct);
             }
-            if (record.Quality != null) savedQuality.Add(new { time = record.Time, quality = record.Quality });
+            if (record.Quality != null) savedQuality.Add((record.Time, record.Quality));
         }
         await UpdateModuleTimestamp(connection, transaction, device.ModuleId, ct);
         await transaction.CommitAsync(ct);
-        foreach (var quality in savedQuality)
-            DeviceTraceContext.Message("Телеметрію збережено: GPS недостовірний, використано час сервера", quality);
+        if (accepted.Length != records.Length)
+            DeviceTraceContext.Message("GPS відхилено: час пристрою випереджає сервер",
+                new { receivedAt, discarded = records.Length - accepted.Length });
+        foreach (var (time, quality) in savedQuality)
+            DeviceTraceContext.Message(quality.CoordinatesValid
+                ? "Час GPS скориговано до часу приймання сервером"
+                : "Телеметрію збережено: GPS недостовірний, використано час сервера", new { time, quality });
+        return accepted.Length;
     }
 
     private static async Task VerifyAssignment(

@@ -14,7 +14,6 @@ import { Router } from '@angular/router';
 import { firstValueFrom, timeout } from 'rxjs';
 import * as L from 'leaflet/dist/leaflet-src.esm.js';
 import type { FeatureCollection, Polygon, MultiPolygon } from 'geojson';
-import { TagSearchService } from '../home/tag-search.service';
 import { AuthService } from '../auth/auth.service';
 
 type Shapes = FeatureCollection<Polygon | MultiPolygon> & {visibility?:GeozoneVisibility};
@@ -80,11 +79,10 @@ export class GeozonesPage {
   }
 
   readonly rows = signal<{ id: number; name: string }[]>([]);
-  readonly centralSearch = inject(TagSearchService);
-  readonly search = this.centralSearch.geozoneQuery;
+  readonly search = signal('');
   readonly filtered = computed(() => {
     const rows=this.rows().filter(g => g.name.toLocaleLowerCase().includes(this.search().toLocaleLowerCase()));
-    // Unsaved zones must stay visible even when the central search filters saved rows.
+    // Unsaved zones must stay visible even when the local search filters saved rows.
     return this.card()?.id===0 ? [{id:0,name:this.name()},...rows] : rows.map(row=>row.id===this.card()?.id?{...row,name:this.name()}:row);
   });
   readonly treeExpanded=signal(true);
@@ -124,8 +122,6 @@ export class GeozonesPage {
   private resize?: ResizeObserver;
   private disposed = false;
   constructor() {
-    this.centralSearch.geozoneMode.set(true);
-    this.destroyRef.onDestroy(()=>{this.centralSearch.geozoneMode.set(false);this.centralSearch.geozoneQuery.set('');});
     effect(()=>{
       const shapes=this.shapes(),selected=this.selectedContour(),preview=this.colorOpen()?'#'+this.draftColor():null;
       this.layer?.getLayers().forEach((layer,index)=>{

@@ -35,7 +35,12 @@ public static class ModuleEndpoints
             .WithTags("Modules").Produces<PositionCount>();
         api.MapGet("", async (ModuleManagement service, HttpContext http, CancellationToken ct) => Results.Ok(await service.List(Actor(http), ct)))
             .AllowApiKeys().WithTags("Modules").Produces<ModuleDirectory>();
-        api.MapGet("/{id:int}/edit", async (int id, ModuleManagement service, HttpContext http, CancellationToken ct) => Results.Ok(await service.Read(Actor(http), id, ct))).RequireAuthorization("modules.edit")
+        api.MapGet("/{id:int}/edit", async (int id, ModuleManagement service, HttpContext http, CancellationToken ct) =>
+        {
+            var actor = (CurrentUser)http.Items[typeof(CurrentUser)]!;
+            var rights = UserRights.Parse(actor.Rights.GetRawText());
+            return Results.Ok(await service.Read(actor.Id, id, ct, rights.Map.View || rights.Vehicles.View));
+        }).RequireAuthorization("modules.edit")
             .AllowApiKeys().WithTags("Modules").Produces<ModuleCard>();
         api.MapPut("/{id:int}", async (int id, ModuleUpdate input, ModuleManagement service, HttpContext http, CancellationToken ct) => Results.Ok(new { id = await service.Save(Actor(http), id, input, ct) })).RequireAuthorization("modules.edit")
             .AllowApiKeys().WithTags("Modules").Produces<SavedId>();

@@ -31,6 +31,11 @@ public sealed class TagSearchTests
         var search = new TagSearch(db, new VehicleReader(db));
         Assert.Empty(await search.Suggest(actor.Id, prefix, default));
         await db.Database.ExecuteSqlAsync($"INSERT INTO public.vehicle_visibility(user_id, vehicle_id) VALUES ({actor.Id}, {car.Id})");
+        var rows = new VehicleReader(db).VisibleVehicles(actor.Id);
+        var option = Assert.Single(await VehicleReader.Options(rows, true, default));
+        Assert.Equal(car.Id, option.Id);
+        Assert.Contains(visible.Value, option.SearchValues!);
+        Assert.Null(Assert.Single(await VehicleReader.Options(rows, false, default)).SearchValues);
         var suggestion = Assert.Single(await search.Suggest(actor.Id, prefix.ToUpperInvariant(), default));
         Assert.Equal(visible.Value, suggestion.Value); Assert.Equal("Марка авто: " + visible.Value, suggestion.Display);
         Assert.Empty(await search.Suggest(actor.Id, "%_", default)); // Wildcards are literal text.

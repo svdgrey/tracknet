@@ -8,7 +8,7 @@ namespace TrackNet.Api.Reports;
 public static class ReportJobEndpoints
 {
     public static void AddReportJobs(this IServiceCollection services){services.AddScoped<TrackNet.Api.Monitoring.SpeedingReport>();services.AddSingleton<ReportJobStore>();services.AddScoped<ReportJobEngine>();services.AddScoped<IReportJobEngine>(p=>p.GetRequiredService<ReportJobEngine>());services.AddHostedService<ReportJobWorker>();}
-    internal sealed record ReportOptions(NamedItem[] Vehicles, VehicleGroupRow[] Groups, VehicleMembership[] Memberships, NamedItem[] Geozones);
+    internal sealed record ReportOptions(VehicleOption[] Vehicles, VehicleGroupRow[] Groups, VehicleMembership[] Memberships, NamedItem[] Geozones);
 
     public static void MapReportJobs(this WebApplication app)
     {
@@ -34,11 +34,12 @@ public static class ReportJobEndpoints
             var groups = reader.VisibleGroups(actor.Id);
             var links = db.VehicleGroupLinks.Where(l => vehicles.Any(v => v.Id == l.VehicleId) &&
                 groups.Any(g => g.Id == l.GroupId));
+            var rights = UserRights.Parse(actor.Rights.GetRawText());
             return Results.Ok(new ReportOptions(
-                await vehicles.OrderBy(v => v.Name).Select(v => new NamedItem(v.Id, v.Name)).ToArrayAsync(ct),
+                await VehicleReader.Options(vehicles, rights.Map.View || rights.Vehicles.View, ct),
                 await reader.Groups(actor.Id, ct),
                 await links.Select(l => new VehicleMembership(l.VehicleId, l.GroupId)).Distinct().ToArrayAsync(ct),
-                UserRights.Parse(actor.Rights.GetRawText()).Geozones.View
+                rights.Geozones.View
                     ? await db.Geozones.OrderBy(g => g.Name).Select(g => new NamedItem(g.Id, g.Name)).ToArrayAsync(ct) : []));
         }).AllowApiKeys().WithTags("Report jobs").Produces<ReportOptions>();
         api.MapGet("",async(int? offset,ReportJobStore store,HttpContext http,CancellationToken ct)=>Results.Ok((await store.List(((CurrentUser)http.Items[typeof(CurrentUser)]!).Id,Math.Clamp(offset??0,0,1000000),ct)).Select(Public)))

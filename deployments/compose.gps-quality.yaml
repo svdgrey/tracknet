@@ -3,11 +3,15 @@
 services:
   vitex-legacy:
     environment:
+      Gps__Quality__FuturePolicy: "${GPS_FUTURE_POLICY:-Discard}"
+      Gps__Quality__MaxFutureSeconds: "${GPS_MAX_FUTURE_SECONDS:-60}"
       Gps__Quality__HabitatArea__Enabled: "${GPS_HABITAT_ENABLED:-false}"
       Gps__Quality__HabitatArea__TopLeft: "${GPS_HABITAT_TOP_LEFT:-90,-180}"
       Gps__Quality__HabitatArea__BottomRight: "${GPS_HABITAT_BOTTOM_RIGHT:--90,180}"
   vitex-proto2:
     environment:
+      Gps__Quality__FuturePolicy: "${GPS_FUTURE_POLICY:-Discard}"
+      Gps__Quality__MaxFutureSeconds: "${GPS_MAX_FUTURE_SECONDS:-60}"
       Gps__Quality__HabitatArea__Enabled: "${GPS_HABITAT_ENABLED:-false}"
       Gps__Quality__HabitatArea__TopLeft: "${GPS_HABITAT_TOP_LEFT:-90,-180}"
       Gps__Quality__HabitatArea__BottomRight: "${GPS_HABITAT_BOTTOM_RIGHT:--90,180}"

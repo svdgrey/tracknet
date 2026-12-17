@@ -1,0 +1,27 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+cd /var/backups/tracknet
+exec 9>.backup.lock
+flock -n 9
+db=${1:?Specify the PostgreSQL container}
+docker inspect -f '{{.State.Health.Status}}' "$db" | grep -qx healthy
+test "$(df -Pk . | awk 'NR==2 {print $4}')" -gt 10485760
+file=tracknet-$(date -u +%Y%m%dT%H%M%SZ).dump
+tmp=$(mktemp .pgdump.XXXXXXXX)
+trap 'rm -f -- "$tmp"' EXIT
+docker exec "$db" sh -ec 'export PGPASSWORD="$POSTGRES_PASSWORD"; exec pg_dump -Fc -Z 3 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' > "$tmp"
+docker exec -i "$db" pg_restore -l < "$tmp" | grep -E 'TABLE DATA public vehicle ' >/dev/null
+docker exec -i "$db" pg_restore -f /dev/null < "$tmp"
+mv -T "$tmp" "$file"
+sha256sum "$file" > "$file.sha256"
+sha256sum -c "$file.sha256"
+# Only retire complete backups older than 14 days. Keep at least 14 verified archives.
+shopt -s nullglob
+archives=(tracknet-????????T??????Z.dump)
+for ((i=0; i<${#archives[@]}-14; i++)); do
+    old=${archives[i]}
+    if [[ -f "$old.sha256" && -n $(find "$old" -mtime +13 -print) ]]; then
+        rm -f -- "$old" "$old.sha256"
+    fi
+done

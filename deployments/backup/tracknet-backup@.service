@@ -1,0 +1,11 @@
+[Unit]
+Description=TrackNet PostgreSQL backup for %i
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/tracknet-backup %i
+TimeoutStartSec=2h
+Nice=10
+UMask=0077

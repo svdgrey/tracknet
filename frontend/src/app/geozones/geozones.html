@@ -9,6 +9,7 @@
           @if(canDelete()){<button pButton type="button" aria-label="Видалити геозону" title="Видалити геозону" [disabled]="busy() || !card()?.id" (click)="confirmDelete()"><i class="pi pi-trash" aria-hidden="true"></i></button>}
           <button pButton type="button" aria-label="Показати геозону" title="Показати геозону" [disabled]="busy() || !card() || !shapes().features.length" (click)="fit()"><i class="pi pi-expand" aria-hidden="true"></i></button>
         </div>
+        <input pInputText type="search" class="list-search" aria-label="Пошук геозон" placeholder="Пошук геозон" [value]="search()" (input)="search.set($any($event.target).value)" />
         <p-tree #zoneTree class="zone-list" [value]="treeNodes()" selectionMode="single" [selection]="treeSelection()" (onNodeSelect)="selectNode($event.node)" (onNodeUnselect)="zoneTree.selection.set(treeSelection() ?? null)" (onNodeExpand)="treeExpanded.set(true)" (onNodeCollapse)="treeExpanded.set(false)" ariaLabel="Геозони">
           <ng-template pTemplate="default" let-node><span [class.editing-zone]="node.data === card()?.id">{{node.label}}</span></ng-template>
         </p-tree>

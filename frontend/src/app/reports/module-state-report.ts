@@ -1,6 +1,6 @@
 import { InputText } from '@openng/optimus-ui/inputtext';
 import { ButtonDirective } from '@openng/optimus-ui/button';
-import { ReportTree, ReportItem, ReportMembership } from './report-tree';
+import { vehicleSelection, ReportTree, ReportItem, ReportMembership } from './report-tree';
 import { TagSearchService } from '../home/tag-search.service';
 import { Component, DestroyRef, inject, signal, computed } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
@@ -19,7 +19,7 @@ export class ModuleStateReportPage {
  readonly groups=signal<ReportItem[]>([]); readonly memberships=signal<ReportMembership[]>([]);
  readonly vehicles = signal<Item[]>([]);
   readonly filteredVehicles = computed(() => this.vehicles().filter(v => this.tagSearch.matches(v)));
-  readonly vehicleIds = signal<number[]>([]);
+  readonly vehicleIds = vehicleSelection(this.filteredVehicles);
   readonly at = signal(this.now());
   readonly busy = signal(false); readonly error = signal(''); readonly report = signal<Report | null>(null);
   private generation = 0; private cancel = new Subject<void>();

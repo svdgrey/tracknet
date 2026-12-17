@@ -6,7 +6,7 @@
         <div class="toolbar"><label>{{ mode() === 'day' ? 'Дата' : 'Час початку' }}<app-date-input class="ui-inputtext" [value]="from()" (changed)="setDate('from', $event)" /></label>
           @if (mode() === 'period') { <label>Час закінчення<app-date-input class="ui-inputtext" [value]="to()" (changed)="setDate('to', $event)" /></label> }
         </div>
-        <details open><summary>Вибір транспорту ({{ vehicleIds().length }})</summary><div class="vehicle-options"><app-report-tree [items]="vehicles()" [groups]="groups()" [memberships]="memberships()" [selected]="vehicleIds()" (changed)="clear();vehicleIds.set($event)" /></div></details>
+        <details open><summary>Вибір транспорту ({{ vehicleIds().length }})</summary><div class="vehicle-options"><app-report-tree [items]="filteredVehicles()" [groups]="groups()" [memberships]="memberships()" [selected]="vehicleIds()" (changed)="clear();vehicleIds.set($event)" /></div></details>
         <p class="count">До 31 дня, 50 автомобілів та 100 геозон. Межі геозон — поточні.</p>
         <div class="toolbar actions"><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('view')">Сформувати звіт</button><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('xlsx')">Сформувати Excel файл</button><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('print')">Друк</button>@if (busy()) { <button pButton class="ui-button ui-widget" (click)="clear()">Скасувати</button> }</div>
       </div>
