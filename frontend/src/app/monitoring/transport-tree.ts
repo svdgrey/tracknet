@@ -1,3 +1,4 @@
+import {enterprise,vehicleBranches,vehicleLabel} from '../vehicles/vehicle-tree';
 import {Component,computed,effect,input,output,signal} from '@angular/core';
 import {Tree} from '@openng/optimus-ui/tree';
 import {PrimeTemplate,TreeNode} from '@openng/optimus-ui/api';
@@ -25,22 +26,15 @@ export class TransportTree {
   readonly folderSelection=signal<string|null>(null);
   constructor(){effect(()=>{this.selectedId();this.folderSelection.set(null);});}
   readonly root=computed<Branch>(()=>{
-    const rows=[...new Map(this.vehicles().map(v=>[v.id,v])).values()].sort((a,b)=>a.name.localeCompare(b.name)||a.id-b.id);
-    const visible=new Set(this.matching()),assigned=new Set<number>();
-    const groups=this.groups().map(group=>{
-      const ids=new Set(this.memberships().filter(m=>m.groupId===group.id).map(m=>m.vehicleId));
-      const members=rows.filter(v=>ids.has(v.id));members.forEach(v=>assigned.add(v.id));
-      return {key:`group-${group.id}`,name:group.name,counts:counts(members),children:[],vehicles:members.filter(v=>visible.has(v.id))};
-    }).filter(g=>g.counts.total>0).sort((a,b)=>a.name.localeCompare(b.name)||a.key.localeCompare(b.key));
-    // Direct grants outside visible groups must not disappear from the new protected API.
-    const direct=rows.filter(v=>!assigned.has(v.id)),total=counts(direct);
+    const groups=vehicleBranches(this.vehicles(),this.groups(),this.memberships(),new Set(this.matching()))
+      .map(({key,name,all,vehicles})=>({key,name,counts:counts(all),children:[],vehicles}));
+    const total=counts([]);
     for(const group of groups)for(const key of ['moving','stopped','offline','total'] as const)total[key]+=group.counts[key];
-    if(direct.length)groups.push({key:'ungrouped',name:'Без групи',counts:counts(direct),children:[],vehicles:direct.filter(v=>visible.has(v.id))});
-    return {key:'root',name:'Підприємство',counts:total,children:groups,vehicles:[]};
+    return {key:'root',name:enterprise,counts:total,children:groups,vehicles:[]};
   });
   readonly nodes=computed<TreeNode[]>(()=>{
     const branch=(b:Branch):TreeNode=>({key:b.key,label:b.name,expanded:this.expanded().has(b.key),data:{counts:b.counts},
-      children:[...b.children.map(branch),...b.vehicles.map(v=>({key:b.key+'-vehicle-'+v.id,label:v.displayName?.trim() || v.name?.trim() || v.licenseNo?.trim() || '[Без назви]',leaf:true,data:{vehicle:v}}))]});
+      children:[...b.children.map(branch),...b.vehicles.map(v=>({key:b.key+'-vehicle-'+v.id,label:vehicleLabel(v),leaf:true,data:{vehicle:v}}))]});
     return [branch(this.root())];
   });
   readonly selection=computed(()=>{

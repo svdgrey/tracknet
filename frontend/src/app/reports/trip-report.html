@@ -1,7 +1,7 @@
 <div class="layout-content"><section class="card">
     <h1>{{ title() }}</h1>
     <div class="report-controls">
-      <aside aria-label="Вибір транспорту"><app-report-tree [items]="filteredVehicles()" [groups]="groups()" [memberships]="memberships()" [selected]="vehicleIds()" (changed)="clear();vehicleIds.set($event)" /></aside>
+      <aside aria-label="Вибір транспорту"><app-report-tree [fleet]="vehicles()" [items]="filteredVehicles()" [groups]="groups()" [memberships]="memberships()" [selected]="vehicleIds()" (changed)="clear();vehicleIds.set($event)" /></aside>
       <div class="parameters"><label>Вид звіту<p-select class="ui-inputtext" [ngModel]="view()" (ngModelChange)="setView($event)" [ngModelOptions]="{standalone:true}" [options]="selectChoices0()" optionLabel="label" optionValue="value" appendTo="body" /></label><p-tabs [value]="mode()"><p-tablist><p-tab value="day"  [class.active]="mode() === 'day'" (click)="setMode('day')">День</p-tab><p-tab value="period"  [disabled]="view() === 'daily'" [class.active]="mode() === 'period'" (click)="setMode('period')">Період</p-tab></p-tablist></p-tabs>
         <div class="toolbar"><label>{{ mode() === 'day' ? 'Дата' : 'Час початку' }}<app-date-input class="ui-inputtext" [value]="from()" (changed)="setDate('from', $event)" /></label>
           @if (mode() === 'period') { <label>Час закінчення<app-date-input class="ui-inputtext" [value]="to()" (changed)="setDate('to', $event)" /></label> }

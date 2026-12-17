@@ -1,3 +1,4 @@
+import {enterprise,vehicleBranches,vehicleLabel} from '../vehicles/vehicle-tree';
 import { TileSources } from '../monitoring/tile-sources';
 import { detachConvertedTracks, endpoints, roadSections, releaseEdge, gpsEdgePoints, nearestRoadPoint, Waypoint, GpsTrack, TrackPoint, MatchResult } from './route-parts';
 import { RouteHistoryDraft } from './route-history-draft';
@@ -258,19 +259,15 @@ export class SavedRoutesPage {
   readonly importNodes=computed<TreeNode[]>(()=>{
     const fleet=this.importFleet();
 
-    const leaf=(v:ImportVehicle,prefix:string):TreeNode & {searchText:string}=>({key:prefix+v.id,label:v.displayName?.trim()||v.name?.trim()||v.licenseNo?.trim()||'[Без назви]',searchText:[v.displayName,v.name,v.licenseNo].filter(Boolean).join(' '),icon:'pi pi-car',data:v.id,leaf:true});
-    const assigned=new Set<number>(),nodes:TreeNode[]=[];
-    for(const group of fleet.groups??[]){
-      const ids=new Set((fleet.memberships??[]).filter(m=>m.groupId===group.id).map(m=>m.vehicleId));
-      const members=this.importVehicles().filter(v=>ids.has(v.id));members.forEach(v=>assigned.add(v.id));
-      const children=members.map(v=>leaf(v,'g'+group.id+':'));
-      if(children.length)nodes.push({key:'g'+group.id,label:group.name,icon:'pi pi-folder',selectable:false,expanded:false,children});
-    }
-    const direct=this.importVehicles().filter(v=>!assigned.has(v.id)).map(v=>leaf(v,'direct:'));
-    if(direct.length)nodes.push({key:'direct',label:'Без групи',icon:'pi pi-folder',selectable:false,expanded:false,children:direct});
-    return nodes;
+    const visible=new Set(this.importVehicles().map(v=>v.id));
+    const children=vehicleBranches(fleet.vehicles,fleet.groups??[],fleet.memberships??[],visible)
+      .map(({key,name,vehicles})=>({key,label:name,icon:'pi pi-folder',selectable:false,expanded:false,
+        children:vehicles.map(v=>({key:key+'-vehicle-'+v.id,label:vehicleLabel(v),
+          searchText:[v.displayName,v.name,v.licenseNo].filter(Boolean).join(' '),icon:'pi pi-car',data:v.id,leaf:true}))}));
+    return [{key:'root',label:enterprise,icon:'pi pi-folder',selectable:false,expanded:true,children}];
   });
-  readonly importSelection=computed(()=>this.importNodes().flatMap(n=>n.children??[]).find(n=>n.data===this.importVehicle())??null);
+  readonly importSelection=computed(()=>this.importNodes().flatMap(n=>n.children??[])
+    .flatMap(n=>n.children??[]).find(n=>n.data===this.importVehicle())??null);
   chooseImportNode(node:TreeNode):void{if(!this.importBusy()&&typeof node.data==='number')this.changeImportVehicle(node.data);}
 
   readonly importName=signal('');

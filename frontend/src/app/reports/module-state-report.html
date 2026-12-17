@@ -1,7 +1,7 @@
 <div class="layout-content"><section class="card">
     <h1>Звіт по стану GPS-модулів</h1>
     <div class="report-controls">
-      <aside aria-label="Вибір транспорту"><app-report-tree [items]="filteredVehicles()" [groups]="groups()" [memberships]="memberships()" [selected]="vehicleIds()" (changed)="clear();vehicleIds.set($event)" /></aside>
+      <aside aria-label="Вибір транспорту"><app-report-tree [fleet]="vehicles()" [items]="filteredVehicles()" [groups]="groups()" [memberships]="memberships()" [selected]="vehicleIds()" (changed)="clear();vehicleIds.set($event)" /></aside>
       <div class="parameters"><div class="toolbar"><label>Час<input pInputText class="ui-inputtext" type="datetime-local" [value]="at()" (change)="setTime($any($event.target).value)"></label></div>
         <p class="count">До 50 автомобілів. Час — як у GPS, без конвертації часового поясу.</p>
         <div class="toolbar actions"><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('view')">Сформувати звіт</button><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('xlsx')">Сформувати Excel файл</button><button pButton class="ui-button ui-widget" [disabled]="busy()" (click)="generate('print')">Друк</button>@if (busy()) { <button pButton class="ui-button ui-widget" (click)="clear()">Скасувати</button> }</div>

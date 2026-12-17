@@ -7,7 +7,7 @@ namespace TrackNet.Api.Vehicles;
 
 public sealed record VehicleRow(int Id, string Name, string? Module, string? Type, string? Brand,
     string? LicenseNo, string? Motorcade, string? Dept, string? Area, string? Vincode, string? DriverFullname, string? DriverPhone);
-public sealed record VehicleOption(int Id, string Name, string?[]? SearchValues);
+public sealed record VehicleOption(int Id, string Name, string?[]? SearchValues, string? DisplayName = null, string? LicenseNo = null);
 public sealed record VehicleGroupRow(int Id, string Name);
 
 public sealed class VehicleReader(TrackNetDbContext db)
@@ -55,7 +55,7 @@ public sealed class VehicleReader(TrackNetDbContext db)
     {
         var rows = visible.OrderBy(v => v.Name).ThenBy(v => v.Id);
         if (!includeSearch)
-            return await rows.Select(v => new VehicleOption(v.Id, v.Name, null)).ToArrayAsync(ct);
+            return await rows.Select(v => new VehicleOption(v.Id, v.Name, null, null, null)).ToArrayAsync(ct);
 
         return (await rows.Select(Projection).ToArrayAsync(ct)).Select(v => new VehicleOption(v.Id, v.Name,
             [v.Name, v.Module, v.Vincode, v.LicenseNo, v.DriverFullname, v.DriverPhone,

@@ -1,3 +1,4 @@
+import {enterprise,vehicleBranches,vehicleLabel} from '../vehicles/vehicle-tree';
 import { Component, computed, input, linkedSignal, output, signal, Signal } from '@angular/core';
 import { Tree } from '@openng/optimus-ui/tree';
 import { TreeNode } from '@openng/optimus-ui/api';
@@ -27,19 +28,18 @@ export class ReportTree {
   readonly groups=input<ReportItem[]>([]);
   readonly memberships=input<ReportMembership[]>([]);
   readonly selected=input<number[]>([]);
-  readonly label=input('Підприємство');
+  readonly label=input(enterprise);
+  readonly fleet=input<ReportItem[]>();
   readonly changed=output<number[]>();
   private readonly expanded=signal<Record<string,boolean>>({root:true});
   readonly nodes=computed<TreeNode[]>(()=>{
-    const items=this.items(),assigned=new Set<number>(),expanded=this.expanded();
-    const leaf=(item:ReportItem,key:string):TreeNode=>({key,label:item.displayName || item.name || '[Без назви]',data:item.id,leaf:true});
-    const children:TreeNode[]=this.groups().map(group=>{
-      const ids=new Set(this.memberships().filter(m=>m.groupId===group.id).map(m=>m.vehicleId));
-      const rows=items.filter(v=>ids.has(v.id));rows.forEach(v=>assigned.add(v.id));
-      const key='group:'+group.id;
-      return {key,label:group.name || '[Без назви]',expanded:expanded[key] ?? false,children:rows.map(v=>leaf(v,key+':'+v.id)),selectable:rows.length>0};
-    }).filter(group => group.children.length > 0);
-    children.push(...items.filter(v=>!assigned.has(v.id)).map(v=>leaf(v,'vehicle:'+v.id)));
+    const items=this.items(),expanded=this.expanded(),fleet=this.fleet();
+    const leaf=(item:ReportItem,key:string):TreeNode=>({key,label:vehicleLabel(item),data:item.id,leaf:true});
+    const children:TreeNode[]=fleet
+      ? vehicleBranches(fleet,this.groups(),this.memberships(),new Set(items.map(v=>v.id)))
+        .map(({key,name,vehicles})=>({key,label:name,expanded:expanded[key] ?? false,
+          children:vehicles.map(v=>leaf(v,key+'-vehicle-'+v.id)),selectable:vehicles.length>0}))
+      : items.map(v=>leaf(v,'zone:'+v.id));
     return [{key:'root',label:this.label(),expanded:expanded['root'],children,selectable:items.length>0}];
   });
   readonly selection=computed<TreeNode[]>(()=>{

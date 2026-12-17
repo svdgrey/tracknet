@@ -4,6 +4,7 @@ test('speeding report validates the limit and retains it in the queued request',
  const dialog=page.getByRole('dialog',{name:'Створити звіт'}),steps=dialog.getByRole('navigation');
  await dialog.getByRole('button',{name:'Перевищення швидкості',exact:true}).click();
  await steps.getByRole('button',{name:'2 Транспорт'}).click();
+ await dialog.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();
  await dialog.getByRole('treeitem',{name:'Авто 1',exact:true}).getByRole('checkbox').click();
  await steps.getByRole('button',{name:'3 Період'}).click();
  const limit=dialog.getByRole('spinbutton',{name:'Максимальна швидкість, км/год'});
@@ -37,8 +38,8 @@ test('speeding report validates the limit and retains it in the queued request',
  expect(request).not.toHaveProperty('maxSpeed');
 });
 async function setup(page,allowed=true){
- await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,username:'admin',rights:{map:{view:allowed}}}}));
- await page.route('**/api/monitoring',r=>r.fulfill({json:{vehicles:[{id:1,name:'Авто 1'},{id:2,name:'Авто 2'}],groups:[],memberships:[]}}));
+ await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,username:'admin',rights:{geozones:{view:allowed},modules:{view:allowed},reports:{view:allowed,edit:allowed},map:{view:allowed}}}}));
+ await page.route('**/api/report-jobs/options',r=>r.fulfill({json:{vehicles:[{id:1,name:'Авто 1'},{id:2,name:'Авто 2'}],groups:[],memberships:[]}}));
  await page.route('**/api/report-jobs?*',r=>r.fulfill({json:[]}));await page.route('**/api/auth/csrf',r=>r.fulfill({json:{}}));await page.goto('/reports/new');
 }
 test('report overlay keeps choices across steps, validates period and sends existing Excel request',async({page})=>{
@@ -46,6 +47,7 @@ test('report overlay keeps choices across steps, validates period and sends exis
  await expect(dialog).toBeVisible();await steps.getByRole('button',{name:'4 Перевірка'}).click();
  await expect(dialog.getByRole('button',{name:'Запустити звіт'})).toBeDisabled();
  await steps.getByRole('button',{name:'2 Транспорт'}).click();
+ await dialog.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();
  await dialog.getByRole('treeitem',{name:'Авто 1',exact:true}).getByRole('checkbox').click();
  await steps.getByRole('button',{name:'3 Період'}).click();
  await dialog.getByRole('button',{name:'Період',exact:true}).click();
@@ -60,7 +62,7 @@ test('report overlay keeps choices across steps, validates period and sends exis
  await dialog.getByRole('button',{name:'Запустити звіт'}).click();await expect.poll(()=>params).toMatchObject({kind:'combined',from:'2026-11-01',to:'2026-11-02',vehicles:[1]});
  await expect(dialog.getByRole('alert')).toContainText('Недостатньо прав');await expect(dialog.getByRole('button',{name:'Запустити звіт'})).toBeDisabled();
 });
-test('report overlay fits mobile and denies creation without map rights',async({page})=>{
+test('report overlay fits mobile and denies creation without report rights',async({page})=>{
  await page.setViewportSize({width:375,height:812});await setup(page);
  const dialog=page.getByRole('dialog',{name:'Створити звіт'});await expect(dialog).toBeVisible();
  await dialog.evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(a=>a.finished.catch(()=>{}))));
@@ -79,3 +81,22 @@ test('report overlay fits mobile and denies creation without map rights',async({
  await steps.getByRole('button',{name:'3 Період'}).click();await dialog.getByLabel('Час',{exact:true}).fill('15:45');
  await steps.getByRole('button',{name:'4 Перевірка'}).click();await expect(dialog.locator('dl')).toContainText('Станом на');await expect(dialog.locator('dl')).toContainText('2026-11-20 15:45');await expect(dialog.locator('dl')).not.toContainText('23:59');
  });
+
+test('wizard uses monitoring labels, group order and direct grants',async({page})=>{
+ await setup(page);
+ await page.route('**/api/report-jobs/options',r=>r.fulfill({json:{
+  vehicles:[{id:2,name:'B'},{id:1,name:'A',displayName:'Z 123'},{id:3,name:'C'},{id:2,name:'B'}],
+  groups:[{id:2,name:'Beta'},{id:3,name:'Empty'},{id:1,name:'Alpha'}],
+  memberships:[{vehicleId:2,groupId:1},{vehicleId:1,groupId:1},{vehicleId:1,groupId:1},{vehicleId:1,groupId:2},{vehicleId:3,groupId:99}],
+  geozones:[]
+ }}));
+ await page.reload();
+ const dialog=page.getByRole('dialog',{name:'Створити звіт'});
+ await dialog.getByRole('button',{name:'2 Транспорт'}).click();
+ const labels=dialog.locator('[role=treeitem]');
+ await expect(labels).toHaveCount(4);
+ for(const group of ['Alpha','Beta','Без групи'])
+  await dialog.getByRole('treeitem',{name:group,exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();
+ await expect.poll(()=>labels.evaluateAll(nodes=>nodes.map(n=>n.getAttribute('aria-label'))))
+  .toEqual(['Підприємство','Alpha','Z 123','B','Beta','Z 123','Без групи','C']);
+});

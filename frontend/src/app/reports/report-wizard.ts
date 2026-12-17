@@ -13,6 +13,7 @@ export const reportTypes=[{value:'combined',label:'Поїздки і стоян�
 @Component({selector:'app-report-wizard',imports:[FormsModule,Dialog,ButtonDirective,InputText,DateInput,ReportTree],templateUrl:'./report-wizard.html',styleUrl:'./report-wizard.scss'})
 export class ReportWizard {
   readonly visible=model(false);
+  readonly fleet=input.required<ReportItem[]>();
   readonly items=input<ReportItem[]>([]);readonly groups=input<ReportItem[]>([]);readonly memberships=input<ReportMembership[]>([]);
   readonly busy=input(false);readonly error=input('');readonly loading=input(false);
   readonly submitted=output<ReportRequest>();

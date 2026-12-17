@@ -19,10 +19,10 @@ test('legacy tags commit on Enter or suggestion, combine with AND, survive route
  await input.fill('Іван');await input.press('Enter');await expect(page.locator('.vehicles-table tbody tr')).toHaveCount(1);
  await input.fill('volvo');await input.press('Enter');await expect(page.locator('app-tag-search [data-pc-section=chipitem] p-chip')).toHaveCount(2);
  await page.getByRole('link',{name:'Звіти',exact:true}).click();await page.getByRole('button',{name:'Створити звіт',exact:true}).click();await page.getByRole('button',{name:'2 Транспорт',exact:true}).click();
- const picker=page.getByRole('dialog').locator('.tree').first();await expect(picker.getByRole('checkbox')).toHaveCount(2);await expect(picker).toContainText('Авто 1');
- await page.getByRole('button',{name:'Закрити',exact:true}).click();await page.locator('app-tag-search [data-pc-section=chipitem]').filter({hasText:'Іван'}).locator('span[data-pc-section=chipicon]').click();await page.getByRole('button',{name:'Створити звіт',exact:true}).click();await expect(picker.getByRole('checkbox')).toHaveCount(3);
- await page.getByRole('button',{name:'Закрити',exact:true}).click();await page.locator('app-tag-search [data-pc-section=chipitem]').filter({hasText:'Марка авто: Volvo'}).locator('span[data-pc-section=chipicon]').click();await page.getByRole('button',{name:'Створити звіт',exact:true}).click();await expect(picker.getByRole('checkbox')).toHaveCount(4);
- await page.getByRole('button',{name:'Закрити',exact:true}).click();await setTransportTags(page,['+380 (67)']);await page.getByRole('button',{name:'Створити звіт',exact:true}).click();await expect(picker.getByRole('checkbox')).toHaveCount(2);
+ const picker=page.getByRole('dialog').locator('.tree').first();const expandDirect=()=>picker.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();await expandDirect();await expect(picker.getByRole('checkbox')).toHaveCount(3);await expect(picker).toContainText('Авто 1');
+ await page.getByRole('button',{name:'Закрити',exact:true}).click();await page.locator('app-tag-search [data-pc-section=chipitem]').filter({hasText:'Іван'}).locator('span[data-pc-section=chipicon]').click();await page.getByRole('button',{name:'Створити звіт',exact:true}).click();await expandDirect();await expect(picker.getByRole('checkbox')).toHaveCount(4);
+ await page.getByRole('button',{name:'Закрити',exact:true}).click();await page.locator('app-tag-search [data-pc-section=chipitem]').filter({hasText:'Марка авто: Volvo'}).locator('span[data-pc-section=chipicon]').click();await page.getByRole('button',{name:'Створити звіт',exact:true}).click();await expandDirect();await expect(picker.getByRole('checkbox')).toHaveCount(5);
+ await page.getByRole('button',{name:'Закрити',exact:true}).click();await setTransportTags(page,['+380 (67)']);await page.getByRole('button',{name:'Створити звіт',exact:true}).click();await expandDirect();await expect(picker.getByRole('checkbox')).toHaveCount(3);
  await page.setViewportSize({width:375,height:812});expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
  await page.screenshot({path:'.local/screenshots/tag-search-mobile.png'});
 });
@@ -57,6 +57,7 @@ test('vehicle tags filter report vehicle trees independently of geozones',async(
  for(const form of ['geozones','geozone-stops','module-state','trips']){
   await page.goto('/reports/'+form);
   const tree=page.locator('app-report-tree').last();
+  await tree.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();
   await expect(tree).toContainText('Авто 1');
   await expect(tree).not.toContainText('Авто 3');
   if(form.startsWith('geozone'))await expect(page.locator('app-report-tree').first()).toContainText('Центр');
@@ -81,6 +82,7 @@ test('filtering clears hidden vehicles from a report selection',async({page})=>{
  await setup(page);
  await page.goto('/reports/geozones');
  const picker=page.locator('.vehicle-options');
+ await picker.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();
  await picker.getByText('Авто 3',{exact:true}).click();
  await expect(page.locator('summary')).toContainText('(1)');
  await setTransportTags(page,['Volvo']);

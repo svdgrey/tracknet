@@ -1,3 +1,4 @@
+using TrackNet.Api.Monitoring;
 using Microsoft.AspNetCore.Antiforgery;
 using TrackNet.Api.Authentication;
 using TrackNet.Api.Users;
@@ -35,8 +36,18 @@ public static class ReportJobEndpoints
             var links = db.VehicleGroupLinks.Where(l => vehicles.Any(v => v.Id == l.VehicleId) &&
                 groups.Any(g => g.Id == l.GroupId));
             var rights = UserRights.Parse(actor.Rights.GetRawText());
+            VehicleOption[] options;
+            if (rights.Map.View || rights.Vehicles.View)
+            {
+                var pattern = await VehicleTreeLabel.Pattern(db, actor.Id, ct);
+                var rows = await VehicleTreeLabel.Rows(vehicles, rights.Modules.View)
+                    .Select(row => new { row.Vehicle.Id, row.Vehicle.Name, row.Vehicle.LicenseNo, row.Values }).ToArrayAsync(ct);
+                options = rows.Select(row => new VehicleOption(row.Id, row.Name, VehicleTreeLabel.SearchValues(row.Values),
+                        VehicleTreeLabel.Format(pattern, row.Values), row.LicenseNo)).ToArray();
+            }
+            else options = await VehicleReader.Options(vehicles, false, ct);
             return Results.Ok(new ReportOptions(
-                await VehicleReader.Options(vehicles, rights.Map.View || rights.Vehicles.View, ct),
+                options,
                 await reader.Groups(actor.Id, ct),
                 await links.Select(l => new VehicleMembership(l.VehicleId, l.GroupId)).Distinct().ToArrayAsync(ct),
                 rights.Geozones.View

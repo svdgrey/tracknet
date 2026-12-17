@@ -18,7 +18,7 @@
  </p-table>
  @if(offset()>0||hasNext()){<footer class="pagination"><button pButton [disabled]="offset()===0||loading()" (click)="page(-50)">Назад</button><span>{{jobs().length?offset()+1:0}}–{{offset()+jobs().length}}</span><button pButton [disabled]="!hasNext()||loading()" (click)="page(50)">Далі</button></footer>}
  <p class="note">Формування продовжується, коли ви залишаєте сторінку. Готові файли зберігаються на сервері.</p>
- <app-report-wizard [(visible)]="open" [items]="matching()" [groups]="groups()" [memberships]="memberships()" [zones]="zones()" [busy]="busy()" [loading]="optionsLoading()" [error]="formError()" (submitted)="submit($event)" />
+ <app-report-wizard [(visible)]="open" [fleet]="vehicles()" [items]="matching()" [groups]="groups()" [memberships]="memberships()" [zones]="zones()" [busy]="busy()" [loading]="optionsLoading()" [error]="formError()" (submitted)="submit($event)" />
  }
 </section></div>
 
