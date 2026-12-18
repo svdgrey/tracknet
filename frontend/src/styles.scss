@@ -12,6 +12,19 @@
 .leaflet-popup-content { max-width: min(280px, calc(100vw - 150px)); overflow-wrap: anywhere; }
 .zone-vertex { background: white; border: 2px solid #315f9d; }
 .zone-midpoint { background: #aac3df; border: 1px solid #315f9d; border-radius: 50%; }
+.history-number {
+  display:inline-grid;place-items:center;border-radius:50%;width:24px;height:24px;
+  font:700 12px/1 system-ui,sans-serif;color:white;background:#08765c;
+}
+.history-number.history-end { background:#a84b0b; }
+.leaflet-marker-icon.history-endpoint { pointer-events:none; }
+.history-endpoint .history-number {
+  pointer-events:auto;width:28px;height:28px;border:2px solid white;
+  box-shadow:0 1px 4px #0006;
+}
+.history-endpoint.selected .history-number, .timeline-row.selected .history-number {
+  background:#1556aa;box-shadow:0 0 0 2px white,0 0 0 4px #1556aa;
+}
 .route-point { border: 2px solid #315f9d; background: white; border-radius: 50%; text-align: center; line-height: 20px; font-weight: bold; color: #315f9d; }
 .route-point.route-point-selected { background: #d33; border-color: #b91c1c; color: white; }
 .leaflet-control-measure {

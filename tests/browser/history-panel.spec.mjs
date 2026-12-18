@@ -11,7 +11,7 @@ async function setup(page,edit=false) {
   await page.route('**/api/monitoring/vehicles/1/address',r=>r.fulfill({json:{latitude:50.45,longitude:30.52,address:null}}));
   await page.route('**/api/monitoring/vehicles/1/history/address?*',r=>r.fulfill({json:{address:new URL(r.request().url()).searchParams.get('time')===points[0].time?'Початкова адреса':'Кінцева адреса'}}));
   await page.route('**/api/monitoring/vehicles/1/history?*',r=>{state.calls.push(new URL(r.request().url()).searchParams.toString());return r.fulfill(state.denied?{status:403,json:{}}:{json:result});});
-  await page.goto('/monitoring');await page.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();await page.locator('app-transport-tree .vehicle').click();await monitoringAction(page, 'Історія поїздок');
+  await page.goto('/monitoring');await page.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();await page.locator('app-transport-tree .vehicle').click();await monitoringAction(page, 'Пройдений шлях');
   await expect(page.locator('app-history .trip')).toHaveCount(1);await expect(page.locator('.event-text')).toHaveText(['Кінцева адреса','Початкова адреса']);return state;
 }
 test('legacy overlay and tabs auto-load independent dates; per-day selection and closing clear tracks',async({page})=>{
@@ -61,6 +61,42 @@ test('denied address request clears both the history and previously loaded addre
   await expect(page.locator('app-history')).toHaveCount(0);await expect(page.locator('.history-track')).toHaveCount(0);
 });
 
+test('numbered endpoints follow the checked trips across days in both directions',async({page})=>{
+  await setup(page);
+  const older=structuredClone(result.trips[0]);
+  older.id=7;
+  older.points.forEach(p=>{p.time=p.time.replace('28T','27T');p.latitude-=0.01;p.longitude-=0.01;});
+  older.begin=older.points[0].time;older.end=older.points[1].time;
+  await page.route('**/api/monitoring/vehicles/1/history?*',r=>r.fulfill({json:{
+    ...result,trips:[older,result.trips[0]],tracks:[older.points,points]
+  }}));
+  await page.getByRole('tab',{name:'Период',exact:true}).click();
+  const panel=page.locator('app-history'), markers=page.locator('.history-endpoint .history-number');
+  await expect(markers).toHaveText(['1','2','3','4']);
+  await expect(panel.locator('.history-number')).toHaveText(['4','3','2','1']);
+  await markers.nth(1).click();
+  await expect(panel.locator('details').last()).toHaveAttribute('open','');
+  const selected=panel.locator('.timeline-row.selected .history-number');
+  await expect(selected).toHaveText('2');
+  await panel.getByRole('button',{name:/^3\. Початок/}).click();
+  await expect(page.locator('.history-endpoint.selected')).toHaveText('3');
+  const checkCenter=async()=>{
+    const map=await page.locator('.leaflet-map').boundingBox(), edge=await panel.boundingBox();
+    const pin=await page.locator('.history-endpoint.selected').boundingBox();
+    return Math.abs(pin.x+pin.width/2-(map.x+edge.x)/2);
+  };
+  await expect.poll(checkCenter).toBeLessThan(2);
+  await panel.getByRole('separator').press('ArrowLeft');
+  await expect(panel).toHaveCSS('width','450px');
+  await expect.poll(checkCenter).toBeLessThan(2);
+  const earlier=panel.getByRole('checkbox',{name:'Поїздка 7',exact:true});
+  await earlier.uncheck();
+  await expect(markers).toHaveText(['1','2']);
+  await expect(selected).toHaveText('1');
+  await expect(page.locator('.history-endpoint.selected')).toHaveText('1');
+  await earlier.check();
+  await expect(selected).toHaveText('3');
+});
 test('only newest day starts open; expanding loads addresses once and preserves track selection',async({page})=>{
   await setup(page);const calls=[];
   const older=structuredClone(result.trips[0]);older.id=2;older.begin=older.begin.replace('28T','27T');older.end=older.end.replace('28T','27T');older.points.forEach(p=>p.time=p.time.replace('28T','27T'));
@@ -101,9 +137,9 @@ test('Optimus UI calendar fits mobile, dismisses without committing and disappea
 test('history width persists after closing and reloading with safe storage fallback',async({page})=>{
  await setup(page);const panel=page.locator('app-history'),handle=panel.getByRole('separator');
  const box=await handle.boundingBox();await page.mouse.move(box.x+2,box.y+100);await page.mouse.down();await page.mouse.move(box.x-98,box.y+100);await page.mouse.up();
- await page.keyboard.press('Escape');await panel.getByRole('button',{name:'Закрити історію'}).click();await monitoringAction(page,'Історія поїздок');await expect(panel).toHaveCSS('width','530px');
- await handle.press('ArrowRight');await page.reload();await page.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();await page.locator('app-transport-tree .vehicle').click();await monitoringAction(page,'Історія поїздок');await expect(panel).toHaveCSS('width','510px');
- await page.keyboard.press('Escape');await panel.getByRole('button',{name:'Закрити історію'}).click();await page.evaluate(()=>localStorage.setItem('tracknet.monitoring.historyWidth','invalid'));await monitoringAction(page,'Історія поїздок');await expect(panel).toHaveCSS('width','430px');
+ await page.keyboard.press('Escape');await panel.getByRole('button',{name:'Закрити історію'}).click();await monitoringAction(page,'Пройдений шлях');await expect(panel).toHaveCSS('width','530px');
+ await handle.press('ArrowRight');await page.reload();await page.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();await page.locator('app-transport-tree .vehicle').click();await monitoringAction(page,'Пройдений шлях');await expect(panel).toHaveCSS('width','510px');
+ await page.keyboard.press('Escape');await panel.getByRole('button',{name:'Закрити історію'}).click();await page.evaluate(()=>localStorage.setItem('tracknet.monitoring.historyWidth','invalid'));await monitoringAction(page,'Пройдений шлях');await expect(panel).toHaveCSS('width','430px');
 });
 
 test('calendar time bounds apply to day and period independently and reject reversed day times',async({page})=>{
@@ -138,7 +174,7 @@ test('clock toggle hides time, uses whole days and persists across tabs and relo
  await panel.getByRole('button',{name:'Відкрити календар'}).click();await expect(page.getByLabel('Час початку',{exact:true})).toHaveCount(0);await page.keyboard.press('Escape');
  await panel.getByRole('tab',{name:'Период',exact:true}).click();await expect(toggle).toHaveAttribute('aria-pressed','false');
  await panel.getByRole('tab',{name:'День',exact:true}).click();await toggle.click();await expect(panel.locator('.time-summary')).toHaveText('08:15 — 23:59');await expect.poll(()=>new URLSearchParams(state.calls.at(-1)).get('fromTime')).toBe('08:15');
- await toggle.click();await page.reload();await page.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();await page.locator('app-transport-tree .vehicle').click();await monitoringAction(page,'Історія поїздок');await expect(toggle).toHaveAttribute('aria-pressed','false');
+ await toggle.click();await page.reload();await page.getByRole('treeitem',{name:'Без групи',exact:true}).locator(':scope > [data-pc-section=nodecontent] > button').click();await page.locator('app-transport-tree .vehicle').click();await monitoringAction(page,'Пройдений шлях');await expect(toggle).toHaveAttribute('aria-pressed','false');
  await toggle.click();await expect.poll(()=>page.evaluate(()=>localStorage.getItem('tracknet.monitoring.historyTimeEnabled'))).toBe('true');
 });
 
