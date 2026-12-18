@@ -10,6 +10,7 @@ public sealed class GpsQualityOptions
     public FutureGpsPolicy FuturePolicy { get; set; } = FutureGpsPolicy.Discard;
     public int MaxFutureSeconds { get; set; } = 60;
     public int? MaxSpeedKmh { get; set; }
+    public bool UkraineOnly { get; set; } = true;
     public GpsHabitatArea HabitatArea { get; set; } = new();
 
     public static GpsQualityOptions Read(IConfiguration configuration)
@@ -79,23 +80,33 @@ public sealed class GpsQualityPolicy
     public bool ShouldDiscard(GpsRecord record, DateTimeOffset receivedAt) =>
         options.FuturePolicy == FutureGpsPolicy.Discard && record.Time > receivedAt.AddSeconds(options.MaxFutureSeconds);
 
+    public string? CoordinateError(decimal latitude, decimal longitude)
+    {
+        if (latitude is < -90 or > 90 || longitude is < -180 or > 180) return "coordinate-range";
+        if (latitude == 0 && longitude == 0) return "zero-position";
+        if (options.UkraineOnly && !UkraineBoundary.Contains(latitude, longitude)) return "outside-ukraine";
+        return options.HabitatArea.Contains(latitude, longitude) ? null : "outside-habitat";
+    }
+
     public GpsRecord Evaluate(GpsRecord record, DateTimeOffset receivedAt)
     {
         var reasons = new List<string>();
         var future = record.Time > receivedAt.AddSeconds(options.MaxFutureSeconds);
         if (record.Time < new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero) || future)
             reasons.Add("device-time");
-        if (record.Latitude is < -90 or > 90 || record.Longitude is < -180 or > 180)
-            reasons.Add("coordinate-range");
-        else if (!options.HabitatArea.Contains(record.Latitude, record.Longitude)) reasons.Add("outside-habitat");
-        if (record.Satellites is < 0 or > 255) reasons.Add("satellites");
-        if (record.Direction is < 0 or > 360) reasons.Add("direction");
-        if (record.Speed is < 0 or > 65535 || (options.MaxSpeedKmh is int max && record.Speed > max)) reasons.Add("speed");
+        if (CoordinateError(record.Latitude, record.Longitude) is { } error) reasons.Add(error);
+        if (record.Satellites is < 1 or > 255) reasons.Add("satellites");
+        if (record.Direction < 0) reasons.Add("direction");
+        if (record.Speed is null or < 0 or > 65535 || (options.MaxSpeedKmh is int max && record.Speed > max)) reasons.Add("speed");
         if (record.DistanceMeters is < 0) reasons.Add("distance");
-        if (reasons.Count == 0) return record;
+        // Subtract full turns while preserving the valid 360° endpoint and raw diagnostics.
+        var normalized = record.Direction > 360
+            ? record with { Direction = (record.Direction - 1) % 360 + 1 }
+            : record;
+        if (reasons.Count == 0) return normalized;
 
         if (future && options.FuturePolicy == FutureGpsPolicy.ServerTime && reasons.Count == 1)
-            return record with
+            return normalized with
             {
                 Time = receivedAt,
                 Quality = new(true, reasons.ToArray(), record.Time, record.Latitude, record.Longitude,

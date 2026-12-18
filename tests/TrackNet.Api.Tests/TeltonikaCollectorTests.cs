@@ -130,14 +130,13 @@ public sealed class TeltonikaCollectorTests
     }
 
     [Fact]
-    public void InvalidDirectionKeepsIoForQualityAssessment()
+    public void ExcessDirectionWrapsAndKeepsNavigationAndIo()
     {
-        var data = Example[8..^4]; data[21] = 0xff;
+        var data = Frame(Start)[8..^4]; data[21] = 0xff;
         var raw = Assert.Single(Codec8.Decode(data, Codec8.Crc(data)));
-        var saved = new GpsQualityPolicy().Evaluate(raw, DateTimeOffset.UtcNow);
-        Assert.Contains("direction", saved.Quality!.Reasons);
-        Assert.Equal(raw.Telemetry, saved.Telemetry);
-        Assert.Null(saved.Speed);
+        var saved = new GpsQualityPolicy(new() { UkraineOnly = false }).Evaluate(raw, DateTimeOffset.UtcNow);
+        Assert.True(raw.Direction > 360);
+        Assert.Equal(raw with { Direction = (raw.Direction - 1) % 360 + 1 }, saved);
     }
 
     [Fact]
@@ -199,7 +198,7 @@ public sealed class TeltonikaCollectorTests
         db.Add(vehicle); await db.SaveChangesAsync();
         try
         {
-            await using var peer = await Peer.Open(new PostgresGpsStore(source, TimeZoneInfo.Utc), external: true);
+            await using var peer = await Peer.Open(new PostgresGpsStore(source, TimeZoneInfo.Utc, qualityOptions: new() { UkraineOnly = false }), external: true);
             await Handshake(peer.Stream, module.Imei!, peer.Token);
             foreach (var time in new[] { Start, Start, Start.AddMinutes(2), Start.AddMinutes(1) })
             {
@@ -228,9 +227,9 @@ public sealed class TeltonikaCollectorTests
             var latest = await db.Vehicles.Where(v => v.Id == vehicle.Id).Select(v => new { v.Latitude, v.Speed, v.LatestPosTime }).SingleAsync();
             Assert.Equal(50m, latest.Latitude);
             Assert.Null(latest.Speed);
-            Assert.Equal(Start.AddMinutes(3).DateTime, latest.LatestPosTime);
+            Assert.Equal(Start.AddMinutes(2).DateTime, latest.LatestPosTime);
             Assert.Equal(4, await IoCount(db, vehicle.Id));
-            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, qualityOptions: new() { UkraineOnly = false });
             var device = (await store.Resolve(new(IdentityKind.Imei, module.Imei!), default))!;
             var repeated = Assert.Single(Decode(ExtendedFrame(Start.AddMinutes(2))));
             // Same values in different order/case are an identical repeat.

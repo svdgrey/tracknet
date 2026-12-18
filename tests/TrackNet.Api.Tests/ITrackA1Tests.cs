@@ -118,7 +118,7 @@ public sealed class ITrackA1Tests
             CREATE TABLE tracknet_gps_io(mobile_id int,time timestamp,source text,payload jsonb,PRIMARY KEY(mobile_id,time,source));
             """);
         await create.ExecuteNonQueryAsync();
-        var session = new ITrackA1Session(new PostgresGpsStore(source, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv"), false), new());
+        var session = new ITrackA1Session(new PostgresGpsStore(source, TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv"), false, qualityOptions: new() { UkraineOnly = false }), new());
         await OtherCollectorRegistrationTests.Exchange(session.Run, async (stream, ct) =>
         {
             var retry = Frame(125, 2);

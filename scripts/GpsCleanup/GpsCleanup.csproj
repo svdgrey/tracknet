@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Update="cleanup-gps.sh" CopyToPublishDirectory="PreserveNewest" />
+    <None Include="../../docs/gps-quality.md" Link="README.md" CopyToPublishDirectory="PreserveNewest" />
+    <ProjectReference Include="../../backend/TrackNet.Gps/TrackNet.Gps.csproj" />
+  </ItemGroup>
+</Project>

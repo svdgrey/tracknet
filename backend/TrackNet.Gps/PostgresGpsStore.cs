@@ -41,10 +41,11 @@ public sealed partial class PostgresGpsStore(
 
         await using var connection = await source.OpenConnectionAsync(ct);
         // DDL commits before inherited-table reads, avoiding read-to-schema lock upgrades.
-        if (createPartitions && device.VehicleId.HasValue && accepted.Length > 0)
+        var positions = accepted.Where(p => p.Quality?.CoordinatesValid != false).ToArray();
+        if (createPartitions && device.VehicleId.HasValue && positions.Length > 0)
         {
             await VerifyAssignment(connection, null, device, ct);
-            await PrepareMonthTables(connection, accepted, ct);
+            await PrepareMonthTables(connection, positions, ct);
         }
 
         await using var transaction = await connection.BeginTransactionAsync(ct);
@@ -85,7 +86,7 @@ public sealed partial class PostgresGpsStore(
             DeviceTraceContext.Message(quality.CoordinatesValid
                 ? "Час GPS скориговано до часу приймання сервером"
                 : "Телеметрію збережено: GPS недостовірний, використано час сервера", new { time, quality });
-        return accepted.Length;
+        return positions.Length;
     }
 
     private static async Task VerifyAssignment(
@@ -125,6 +126,18 @@ public sealed partial class PostgresGpsStore(
             var telemetry = record.Telemetry ?? new GpsTelemetry(messagingProtocol ?? "gps", 0, 0, 0, []);
             await SaveTelemetry(connection, transaction, vehicleId, time, telemetry, record.Quality, ct);
         }
+        // IO and inbox events survive a bad fix, but it must not break a track or
+        // advance the last fix past an archived point that arrives out of order.
+        if (record.Quality is { CoordinatesValid: false })
+        {
+            await using var clear = Command(connection, transaction, """
+                UPDATE public.vehicle SET speed = NULL
+                WHERE id = @id AND speed IS NOT NULL AND (latest_pos_time IS NULL OR latest_pos_time < @time)
+                """, ("id", vehicleId), ("time", time));
+            await clear.ExecuteNonQueryAsync(ct);
+            await RestoreLastKnownPosition(connection, transaction, vehicleId, ct);
+            return record;
+        }
         if (await FindDuplicatePosition(connection, transaction, vehicleId, time, record, ct) is { } duplicate)
         {
             return duplicate;
@@ -155,7 +168,10 @@ public sealed partial class PostgresGpsStore(
         while (true)
         {
             await using var command = Command(connection, transaction,
-                "SELECT EXISTS(SELECT 1 FROM public.position WHERE mobile_id=@vehicle AND time=@time)",
+                """
+                SELECT EXISTS(SELECT 1 FROM public.position WHERE mobile_id=@vehicle AND time=@time)
+                    OR EXISTS(SELECT 1 FROM public.tracknet_gps_io WHERE mobile_id=@vehicle AND time=@time)
+                """,
                 ("vehicle", vehicleId), ("time", ToPositionTime(result, preserveSubsecond: true)));
             if (await command.ExecuteScalarAsync(ct) is false) return result;
             result = result.AddTicks(10);
@@ -257,9 +273,7 @@ public sealed partial class PostgresGpsStore(
                 digital_os, analog_is1, analog_is2, analog_is3
             ) VALUES (
                 @time, @vehicle, @state,
-                CASE WHEN @sat > 0 THEN @lat ELSE NULL END,
-                CASE WHEN @sat > 0 THEN @lon ELSE NULL END,
-                CASE WHEN @sat > 0 THEN NULLIF(@speed, -1) ELSE NULL END,
+                @lat, @lon, @speed,
                 @direction, @sat, @distance, @mask, @inputs, @outputs,
                 @analog1, @analog2, @analog3
             )
@@ -288,10 +302,11 @@ public sealed partial class PostgresGpsStore(
     {
         await using var command = Command(connection, transaction, """
             UPDATE public.vehicle
-            SET latitude = CASE WHEN @sat > 0 THEN @lat ELSE latitude END,
-                longitude = CASE WHEN @sat > 0 THEN @lon ELSE longitude END,
-                speed = CASE WHEN @sat > 0 THEN NULLIF(@speed, -1) ELSE NULL END,
-                direction = CASE WHEN @sat > 0 THEN @direction ELSE direction END,
+            SET latitude = @lat,
+                longitude = @lon,
+                speed = @speed,
+                -- Course over ground is unreliable at rest. Match the trip movement threshold.
+                direction = CASE WHEN @speed > 4 THEN @direction ELSE direction END,
                 latest_pos_time = @time
             WHERE id = @id AND (latest_pos_time IS NULL OR latest_pos_time < @time)
             """,
@@ -300,10 +315,8 @@ public sealed partial class PostgresGpsStore(
             ("lat", record.Latitude),
             ("lon", record.Longitude),
             ("speed", record.Speed ?? -1),
-            ("direction", record.Direction),
-            ("sat", record.Satellites));
+            ("direction", record.Direction));
         await command.ExecuteNonQueryAsync(ct);
-        await RestoreLastKnownPosition(connection, transaction, vehicleId, ct);
     }
 
     private async Task UpdateModuleTimestamp(

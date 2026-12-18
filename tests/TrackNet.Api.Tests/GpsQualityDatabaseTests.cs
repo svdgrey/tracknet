@@ -14,7 +14,7 @@ public sealed class GpsQualityDatabaseTests
 {
     private static GpsQualityOptions CorrectTime()
     {
-        var options = GpsQualityTests.Ukraine();
+        var options = GpsQualityTests.RectangleOnly();
         options.FuturePolicy = FutureGpsPolicy.ServerTime;
         return options;
     }
@@ -105,7 +105,7 @@ public sealed class GpsQualityDatabaseTests
                     var ack = new byte[12];
                     await stream.ReadExactlyAsync(ack, ct);
                     Assert.Equal(LegacyPacket.Frame((byte)(150 + i), 0, new byte[5]), ack);
-                    Assert.Equal((long)i + 1, await Scalar(source, "SELECT count(*) FROM position"));
+                    Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM position"));
                     Assert.Equal((long)i + 1, await Scalar(source, "SELECT count(*) FROM tracknet_device_inbox"));
                 }
                 // The same socket must still accept a normal GPS packet.
@@ -116,10 +116,8 @@ public sealed class GpsQualityDatabaseTests
                 Assert.Equal(LegacyPacket.Frame(128, 0, new byte[5]), lastAck);
             });
 
-            Assert.Equal(4L, await Scalar(source, "SELECT count(*) FROM position"));
-            Assert.Equal(3L, await Scalar(source, "SELECT count(*) FROM position WHERE latitude IS NULL AND longitude IS NULL AND speed IS NULL AND distance=0"));
-            Assert.Equal(3L, await Scalar(source, "SELECT count(DISTINCT time) FROM position WHERE latitude IS NULL"));
-            Assert.Equal(2L, await Scalar(source, "SELECT count(DISTINCT digital_is) FROM position WHERE latitude IS NULL"));
+            Assert.Equal(1L, await Scalar(source, "SELECT count(*) FROM position"));
+            Assert.Equal(3L, await Scalar(source, "SELECT count(DISTINCT time) FROM tracknet_gps_io WHERE payload ? 'GpsQuality'"));
             Assert.Equal(3L, await Scalar(source, """
                 SELECT count(*) FROM tracknet_gps_io WHERE payload->'GpsQuality'->>'CoordinatesValid'='false'
                   AND (payload->'GpsQuality'->>'Speed')::int=210
@@ -128,31 +126,64 @@ public sealed class GpsQualityDatabaseTests
                   AND payload->'GpsQuality'->>'DeviceTime' LIKE '2028-%'
                 """));
             Assert.Equal(GpsQualityTests.Now.UtcDateTime.AddTicks(30).Ticks,
-                ((DateTime)(await Scalar(source, "SELECT max(time) FROM position"))!).Ticks);
-            // The archived valid packet restores the map, without making its speed current.
+                ((DateTime)(await Scalar(source, "SELECT max(time) FROM tracknet_gps_io"))!).Ticks);
+            // Only the valid packet contributes to the map.
             Assert.Equal(50.5m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
-            Assert.Equal(DBNull.Value, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
+            Assert.Equal(40, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
             Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM pg_class WHERE relname LIKE 'position_y2028%'"));
 
-            // Readers still return a gap for navigation and retain analog telemetry.
             var reader = new PositionReader(source);
             var day = DateTime.SpecifyKind(GpsQualityTests.Now.Date, DateTimeKind.Unspecified);
             var history = await reader.ReadHistoryAsync(34, day, day.AddDays(1));
-            Assert.Equal(3, history.Points.Count);
-            Assert.Equal(3, HistoryReader.Analyze(history.Points).InvalidPointCount);
-            Assert.Empty(HistoryReader.Analyze(history.Points).Tracks);
-            var last = await reader.ReadLastAsync(34, day.AddDays(1));
-            Assert.NotNull(last.Point); Assert.Null(last.Point.Latitude); Assert.NotNull(last.Point.Battery);
+            Assert.Empty(history.Points);
 
-            // First real fix after the gap cannot import a spoofed odometer jump.
             var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
             var valid = new GpsRecord(GpsQualityTests.Now.AddMinutes(1), 50.45m, 30.52m, 90, 12, 40, 90000);
             clock.Now = valid.Time;
             await store.Save(device, [valid], default);
             await store.Save(device, [valid], default); // Exact retransmission still succeeds.
             var withFix = await reader.ReadHistoryAsync(34, day, day.AddDays(1));
-            Assert.Equal(4, withFix.Points.Count);
-            Assert.Equal(0, withFix.Points[^1].Distance);
+            Assert.Single(withFix.Points);
+            Assert.Equal(90000, withFix.Points[^1].Distance);
+        });
+
+    [ManagementDatabaseFact]
+    public Task PostFilterKeepsOnlyValidPositionsAndPreservesIoBetweenFixes() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, timeProvider: new Clock(),
+                qualityOptions: new() { UkraineOnly = true });
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var p = new GpsRecord(GpsQualityTests.Now.AddMinutes(-2), 50.45m, 30.52m, 361, 8, 38, 209);
+            Assert.Equal(2, await store.SaveWithCount(device, [
+                p, p with { Satellites = 0 }, p with { Speed = null }, p with { DistanceMeters = -1 },
+                p with { Latitude = 47, Longitude = 28.83m }, p with { Time = p.Time.AddSeconds(20) }
+            ], default));
+            Assert.Equal(4L, await Scalar(source, "SELECT count(*) FROM tracknet_gps_io"));
+            Assert.Equal(2L, await Scalar(source, "SELECT count(*) FROM position WHERE direction=1"));
+            var day = DateTime.SpecifyKind(GpsQualityTests.Now.Date, DateTimeKind.Unspecified);
+            var history = await new PositionReader(source).ReadHistoryAsync(34, day, day.AddDays(1));
+            Assert.Equal(2, Assert.Single(HistoryReader.Analyze(history.Points).Tracks).Length);
+            Assert.Equal(209, history.Points[1].Distance);
+        });
+
+    [ManagementDatabaseFact]
+    public Task MapRetainsMovingCourseWhileStoppedButHistoryKeepsReportedCourse() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, timeProvider: new Clock());
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var point = new GpsRecord(GpsQualityTests.Now.AddMinutes(-1), 50.45m, 30.52m, 90, 12, 20);
+            await store.Save(device, [point], default);
+            foreach (int? speed in new[] { 0, 4, 5 })
+            {
+                point = point with { Time = point.Time.AddSeconds(5), Speed = speed, Direction = point.Direction + 45 };
+                await store.Save(device, [point], default);
+                Assert.Equal(speed == 5 ? point.Direction : 90, await Scalar(source, "SELECT direction FROM vehicle WHERE id=34"));
+                Assert.Equal(point.Direction, await Scalar(source, "SELECT direction FROM position ORDER BY time DESC LIMIT 1"));
+            }
         });
 
     [ManagementDatabaseFact]
@@ -172,9 +203,9 @@ public sealed class GpsQualityDatabaseTests
             Assert.Equal(30.52m, await Scalar(source, "SELECT longitude FROM vehicle WHERE id=34"));
             Assert.Equal(90, await Scalar(source, "SELECT direction FROM vehicle WHERE id=34"));
             Assert.Equal(DBNull.Value, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
-            Assert.Equal(GpsQualityTests.Now.UtcDateTime.AddTicks(20).Ticks,
+            Assert.Equal(valid.Time.UtcDateTime.Ticks,
                 ((DateTime)(await Scalar(source, "SELECT latest_pos_time FROM vehicle WHERE id=34"))!).Ticks);
-            Assert.Equal(2L, await Scalar(source, "SELECT count(*) FROM position WHERE latitude IS NULL AND speed IS NULL AND distance=0"));
+            Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM position WHERE latitude IS NULL AND speed IS NULL AND distance=0"));
 
             // An older archive must not replace the retained location.
             await store.Save(device, [valid with { Time = valid.Time.AddMinutes(-1), Latitude = 49 }], default);
@@ -236,8 +267,8 @@ public sealed class GpsQualityDatabaseTests
             var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, qualityOptions: CorrectTime(), timeProvider: new Clock());
             var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
             var raw = LegacyPacket.Decode(Convert.FromHexString(GpsQualityTests.ProductionFrame).AsSpan(3)).Position();
-            // This constraint simulates a failure after IO was written, before commit.
-            await using var alter = source.CreateCommand("ALTER TABLE position ADD CONSTRAINT test_fail CHECK (mobile_id <> 34)");
+            // This constraint simulates a failure during IO storage, before commit.
+            await using var alter = source.CreateCommand("ALTER TABLE tracknet_gps_io ADD CONSTRAINT test_fail CHECK (mobile_id <> 34)");
             await alter.ExecuteNonQueryAsync();
             await Assert.ThrowsAsync<PostgresException>(() => store.Save(device, [raw], default));
             Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM position"));

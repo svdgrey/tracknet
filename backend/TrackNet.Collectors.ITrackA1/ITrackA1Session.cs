@@ -44,8 +44,8 @@ public sealed class ITrackA1Session(IGpsStore store, CollectorConnections connec
                     var delta = (long)packet.Odometer - previous;
                     int distance = previous != 0 && point.Time > last && delta is > 0 and <= int.MaxValue
                         ? (int)delta : 0;
-                    await store.Save(device, [point with { DistanceMeters = distance }], ct);
-                    if (point.Time > last && point.Time <= DateTimeOffset.UtcNow && point.Satellites > 0)
+                    var saved = await store.SaveWithCount(device, [point with { DistanceMeters = distance }], ct);
+                    if (saved > 0 && point.Time > last && point.Time <= DateTimeOffset.UtcNow && point.Satellites > 0)
                     {
                         last = point.Time;
                         previous = packet.Odometer;

@@ -45,21 +45,22 @@ public sealed class VitexCollectorTests
             await client.SendAsync(Position(2,Start),Timeout); Assert.Equal(2,(await client.ReceiveAsync(Timeout)).Number); Assert.Equal(1,await Count(db,vehicle.Id));
             await client.SendAsync(Position(3,Start.AddMinutes(2),speed:null),Timeout); var ack=await client.ReceiveAsync(Timeout); Assert.DoesNotContain(ack.Blocks,b=>b.Type==0x24);
             Assert.Null(await db.Vehicles.Where(v=>v.Id==vehicle.Id).Select(v=>v.Speed).SingleAsync());
+            Assert.Equal(1,await Count(db,vehicle.Id)); // Missing speed produces IO only.
             await client.SendAsync(Position(4,Start.AddMinutes(1),51),Timeout); await client.ReceiveAsync(Timeout);
-            Assert.Equal(Start.AddMinutes(2).DateTime,await db.Vehicles.Where(v=>v.Id==vehicle.Id).Select(v=>v.LatestPosTime).SingleAsync());
+            Assert.Equal(Start.AddMinutes(1).DateTime,await db.Vehicles.Where(v=>v.Id==vehicle.Id).Select(v=>v.LatestPosTime).SingleAsync());
             await client.SendAsync(new(5,PacketFlags.WaitAnswer,[Blocks.Navigation(new(30,50,10,90,8,20))]),Timeout); var invalid=await client.ReceiveAsync(Timeout);
-            Assert.Equal(OperationError.Failed,Assert.Single(Blocks.ReadErrors(invalid.Blocks.Single(b=>b.Type==0x24))).Error); Assert.Equal(3,await Count(db,vehicle.Id));
+            Assert.Equal(OperationError.Failed,Assert.Single(Blocks.ReadErrors(invalid.Blocks.Single(b=>b.Type==0x24))).Error); Assert.Equal(2,await Count(db,vehicle.Id));
             await client.SendAsync(new(6,PacketFlags.WaitAnswer,[Measurements.MeterLitres(2,42)]),Timeout); var unsupported=await client.ReceiveAsync(Timeout);
             Assert.Equal(new ErrorEntry(0x15,OperationError.Unsupported,2),Assert.Single(Blocks.ReadErrors(unsupported.Blocks.Single(b=>b.Type==0x24))));
             // Same legacy timestamp with different data must fail, never overwrite or acknowledge success.
-            await client.SendAsync(Position(7,Start,52),Timeout); await Assert.ThrowsAsync<EndOfStreamException>(()=>client.ReceiveAsync(Timeout));
-            Assert.Equal(3,await Count(db,vehicle.Id));
+            await client.SendAsync(Position(7,Start,50.5f),Timeout); await Assert.ThrowsAsync<EndOfStreamException>(()=>client.ReceiveAsync(Timeout));
+            Assert.Equal(2,await Count(db,vehicle.Id));
             var identity=new GpsIdentity(IdentityKind.SerialNumber,module.SerialNo!); var binding=await store.Resolve(identity,default); Assert.NotNull(binding);
-            await Assert.ThrowsAsync<InvalidDataException>(()=>store.Save(binding,[new(Start.AddSeconds(-1),50,30,90,8,20),new(Start,52,30,90,8,20)],default));
-            Assert.Equal(3,await Count(db,vehicle.Id)); // Earlier insert rolled back when the later record conflicted.
+            await Assert.ThrowsAsync<InvalidDataException>(()=>store.Save(binding,[new(Start.AddSeconds(-1),50,30,90,8,20),new(Start,50.5m,30,90,8,20)],default));
+            Assert.Equal(2,await Count(db,vehicle.Id)); // Earlier insert rolled back when the later record conflicted.
             var repeat=new GpsRecord(Start.AddMinutes(4),50,30,90,8,20,100);
             await Task.WhenAll(store.Save(binding,[repeat],default),store.Save(binding,[repeat],default));
-            Assert.Equal(4,await Count(db,vehicle.Id));
+            Assert.Equal(3,await Count(db,vehicle.Id));
             await db.Vehicles.Where(v=>v.Id==vehicle.Id).ExecuteUpdateAsync(s=>s.SetProperty(v=>v.ModuleId,(int?)null));
             await Assert.ThrowsAsync<InvalidDataException>(()=>store.Save(binding,[new(Start.AddMinutes(5),50,30,0,8,10)],default));
             Assert.Null((await store.Resolve(identity,default))!.VehicleId);
@@ -68,6 +69,7 @@ public sealed class VitexCollectorTests
         {
             if(client!=null) await client.DisposeAsync(); stopping.Cancel(); listener?.Stop();
             if(server!=null) { try { await server; } catch(Exception ex) when(ex is OperationCanceledException or IOException or SocketException){} }
+            await db.Database.ExecuteSqlAsync($"DELETE FROM public.tracknet_gps_io WHERE mobile_id={vehicle.Id}");
             await db.Database.ExecuteSqlAsync($"DELETE FROM public.position WHERE mobile_id={vehicle.Id} AND time >= '2001-12-14' AND time < '2001-12-16'");
             await db.Vehicles.Where(v=>v.Id==vehicle.Id).ExecuteDeleteAsync(); await db.Modules.Where(m=>m.Id==module.Id).ExecuteDeleteAsync();
         }

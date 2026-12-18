@@ -105,7 +105,7 @@ public sealed class Gl200Tests
     [ManagementDatabaseFact]
     public Task RegistersUpdatesPassportAndPersistsGpsWithDeduplication() => OtherCollectorRegistrationTests.Database(async source =>
     {
-        var store = new PostgresGpsStore(source, TimeZoneInfo.Utc);
+        var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, qualityOptions: new() { UkraineOnly = false });
         var session = new Gl200Session(store, new CollectorConnections());
         async Task Send(string message, string expected) => await OtherCollectorRegistrationTests.Exchange(session.Run, async (stream, ct) =>
         {
