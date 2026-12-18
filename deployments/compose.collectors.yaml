@@ -13,6 +13,7 @@ services:
       postgres:
         condition: service_healthy
     environment: &gps
+      Gps__TrackGapMinutes: "${GPS_TRACK_GAP_MINUTES:-60}"
       Gps__Quality__FuturePolicy: "${GPS_FUTURE_POLICY:-Discard}"
       Gps__Quality__MaxFutureSeconds: "${GPS_MAX_FUTURE_SECONDS:-60}"
       Connections__Key: "${COLLECTORS_KEY:?Missing COLLECTORS_KEY}"

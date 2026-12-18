@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Configuration;
 using System.Globalization;
+using TrackNet.Data;
 
 namespace TrackNet.Gps;
 
@@ -11,11 +12,13 @@ public sealed class GpsQualityOptions
     public int MaxFutureSeconds { get; set; } = 60;
     public int? MaxSpeedKmh { get; set; }
     public bool UkraineOnly { get; set; } = true;
+    public GpsTrackGap TrackGap { get; private set; } = GpsTrackGap.Default;
     public GpsHabitatArea HabitatArea { get; set; } = new();
 
     public static GpsQualityOptions Read(IConfiguration configuration)
     {
         var options = configuration.GetSection("Gps:Quality").Get<GpsQualityOptions>() ?? new();
+        options.TrackGap = GpsTrackGap.Read(configuration);
         options.Validate();
         return options;
     }

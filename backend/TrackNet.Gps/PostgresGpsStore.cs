@@ -233,7 +233,7 @@ public sealed partial class PostgresGpsStore(
         return samePosition;
     }
 
-    private static async Task<int> GetDistance(
+    private async Task<int> GetDistance(
         NpgsqlConnection connection, NpgsqlTransaction transaction,
         int vehicleId, DateTime time, GpsRecord record, CancellationToken ct)
     {
@@ -251,7 +251,7 @@ public sealed partial class PostgresGpsStore(
             return distance;
         }
         var previousTime = reader.GetDateTime(0);
-        if (time > previousTime && time - previousTime <= TimeSpan.FromMinutes(15))
+        if (qualitySettings.TrackGap.Connects(previousTime, time))
         {
             distance = record.DistanceMeters ?? Distance(
                 reader.GetDecimal(1), reader.GetDecimal(2), record.Latitude, record.Longitude);

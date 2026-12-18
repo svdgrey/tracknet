@@ -1,8 +1,12 @@
 # For an existing nav deployment. Include explicitly with -f, or merge only these
 # environment entries into its existing compose.override.yaml.
 services:
+  api:
+    environment:
+      Gps__TrackGapMinutes: "${GPS_TRACK_GAP_MINUTES:-60}"
   vitex-legacy:
     environment:
+      Gps__TrackGapMinutes: "${GPS_TRACK_GAP_MINUTES:-60}"
       Gps__Quality__FuturePolicy: "${GPS_FUTURE_POLICY:-Discard}"
       Gps__Quality__MaxFutureSeconds: "${GPS_MAX_FUTURE_SECONDS:-60}"
       Gps__Quality__HabitatArea__Enabled: "${GPS_HABITAT_ENABLED:-false}"
@@ -10,6 +14,7 @@ services:
       Gps__Quality__HabitatArea__BottomRight: "${GPS_HABITAT_BOTTOM_RIGHT:--90,180}"
   vitex-proto2:
     environment:
+      Gps__TrackGapMinutes: "${GPS_TRACK_GAP_MINUTES:-60}"
       Gps__Quality__FuturePolicy: "${GPS_FUTURE_POLICY:-Discard}"
       Gps__Quality__MaxFutureSeconds: "${GPS_MAX_FUTURE_SECONDS:-60}"
       Gps__Quality__HabitatArea__Enabled: "${GPS_HABITAT_ENABLED:-false}"

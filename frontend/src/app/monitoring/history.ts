@@ -13,7 +13,7 @@ import { RouteHistoryDraft } from '../saved-routes/route-history-draft';
 import * as L from 'leaflet/dist/leaflet-src.esm.js';
 
 interface Coordinate { time: string; latitude: number; longitude: number; speed: number | null }
-interface Trip { id: number; begin: string; end: string; endedWithStop: boolean; durationSeconds: number; stopBeforeSeconds: number | null; distanceMeters: number; points: Coordinate[] }
+interface Trip { id: number; begin: string; end: string; endedWithStop: boolean; durationSeconds: number; stopBeforeSeconds: number | null; estimatedStopBeforeSeconds?: number | null; distanceMeters: number; points: Coordinate[] }
 interface Result { pointCount: number; invalidPointCount: number; gapCount: number; distanceMeters: number; trips: Trip[]; tracks: Coordinate[][] }
 
 @Component({ selector: 'app-history', imports:[ButtonDirective, Checkbox, TabsModule, FormsModule, HistoryCalendar], templateUrl: './history.html', styleUrl: './history.scss',host:{'[style.width.px]':'width()'} })

@@ -92,10 +92,6 @@ public sealed partial class PostgresGpsStore
 
     public static int Distance(decimal lat1, decimal lon1, decimal lat2, decimal lon2)
     {
-        const double radians = Math.PI / 180;
-        var haversine = Math.Pow(Math.Sin((double)(lat2 - lat1) * radians / 2), 2)
-            + Math.Cos((double)lat1 * radians) * Math.Cos((double)lat2 * radians)
-            * Math.Pow(Math.Sin((double)(lon2 - lon1) * radians / 2), 2);
-        return (int)Math.Round(6371000 * 2 * Math.Asin(Math.Sqrt(Math.Clamp(haversine, 0, 1))));
+        return (int)Math.Round(TrackNet.Data.GpsTrackGap.DistanceMeters(lat1, lon1, lat2, lon2));
     }
 }

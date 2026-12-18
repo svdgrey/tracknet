@@ -32,6 +32,7 @@ builder.Services.AddScoped<PositionDeletion>();
 builder.Services.AddScoped<CatalogManagement>();
 builder.Services.AddScoped<TagSearch>();
 TrackNet.Api.Users.ModulePolicies.AddModulePolicies(builder.Services);
+builder.Services.AddSingleton(GpsTrackGap.Read(builder.Configuration));
 builder.Services.AddMonitoring();
 builder.Services.AddReportJobs();
 builder.Services.AddGeozones();

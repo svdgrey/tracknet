@@ -22,6 +22,7 @@ services:
     image: ghcr.io/svdgrey/tracknet/api:${TRACKNET_VERSION:?Set TRACKNET_VERSION}
     environment:
       ASPNETCORE_ENVIRONMENT: Production
+      Gps__TrackGapMinutes: "${GPS_TRACK_GAP_MINUTES:-60}"
       ASPNETCORE_URLS: http://0.0.0.0:8080
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
       Authentication__CookieName: ${SESSION_COOKIE_NAME:-tracknet-session}

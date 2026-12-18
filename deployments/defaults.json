@@ -1,5 +1,8 @@
 {
   "Parameters": {
+    "gps-track-gap-minutes": "60",
+    "gps-future-policy": "Discard",
+    "gps-max-future-seconds": "60",
     "gps-habitat-enabled": "false",
     "gps-habitat-top-left": "90,-180",
     "gps-habitat-bottom-right": "-90,180"

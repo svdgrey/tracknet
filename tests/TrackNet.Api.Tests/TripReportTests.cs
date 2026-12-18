@@ -34,7 +34,7 @@ public sealed class TripReportTests
     [Fact]
     public void MissingDataIsNotAStopAndStopsCanCrossMidnight()
     {
-        Assert.Empty(Rows(P(0,0),P(901,0)));
+        Assert.Empty(Rows(P(0,0),P(3601,0)));
         Assert.Empty(Rows(P(0,0),P(300,null),P(600,0)));
         Assert.Empty(Rows(P(0,0),P(300,0) with { Latitude=91 },P(600,0)));
         var stop = Assert.Single(Rows(P(86300,0),P(86700,0)));

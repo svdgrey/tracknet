@@ -7,10 +7,10 @@ using TrackNet.Data;
 namespace TrackNet.Api.Monitoring;
 
 public sealed record HistoryCoordinate(DateTime Time, decimal Latitude, decimal Longitude, int? Speed);
-public sealed record HistoryTrip(int Id, DateTime Begin, DateTime End, bool EndedWithStop, long DurationSeconds, long? StopBeforeSeconds, long DistanceMeters, HistoryCoordinate[] Points);
+public sealed record HistoryTrip(int Id, DateTime Begin, DateTime End, bool EndedWithStop, long DurationSeconds, long? StopBeforeSeconds, long DistanceMeters, HistoryCoordinate[] Points, long? EstimatedStopBeforeSeconds = null);
 public sealed record HistoryResult(int PointCount, int InvalidPointCount, int GapCount, long DistanceMeters, HistoryTrip[] Trips, HistoryCoordinate[][] Tracks);
 
-public sealed class HistoryReader(VehicleReader visibility, PositionReader positions)
+public sealed class HistoryReader(VehicleReader visibility, PositionReader positions, GpsTrackGap? trackGap = null)
 {
     public static (DateTime From, DateTime Until) Range(string from, string to)
     {
@@ -39,7 +39,7 @@ public sealed class HistoryReader(VehicleReader visibility, PositionReader posit
     }
     public async Task<HistoryResult> ReadWindow(int actor, int id, DateTime from, DateTime until, CancellationToken ct)
     {
-        return Analyze(await ReadRawWindow(actor,id,from,until,ct));
+        return Analyze(await ReadRawWindow(actor,id,from,until,ct), trackGap);
     }
     public async Task<IReadOnlyList<PositionPoint>> ReadRawWindow(int actor,int id,DateTime from,DateTime until,CancellationToken ct)
     {
@@ -49,21 +49,35 @@ public sealed class HistoryReader(VehicleReader visibility, PositionReader posit
         if (page.HasMore) throw new ManagementException(422, "За цей період понад 100 000 позицій. Скоротіть період: неповний трек не відображається.");
         return page.Points;
     }
-    public static HistoryResult Analyze(IReadOnlyList<PositionPoint> points)
+    public static HistoryResult Analyze(IReadOnlyList<PositionPoint> points, GpsTrackGap? trackGap = null)
     {
-        var blocks = new List<List<PositionPoint>>(); List<PositionPoint>? block = null;
+        trackGap ??= GpsTrackGap.Default;
+        var blocks = new List<(List<PositionPoint> Points, DateTime? EstimatedStopStart)>();
+        List<PositionPoint>? block = null;
+        DateTime? parkedSince = null;
         var invalid = 0; var gaps = 0;
         foreach (var point in points)
         {
             if (point.Latitude is null or < -90 or > 90 || point.Longitude is null or < -180 or > 180 || point.Speed is null or < 0)
-            { invalid++; block = null; continue; }
-            if (block != null && (point.Time <= block[^1].Time || point.Time - block[^1].Time > TimeSpan.FromMinutes(15))) { gaps++; block = null; }
-            if (block == null) { block = []; blocks.Add(block); }
+            { invalid++; block = null; parkedSince = null; continue; }
+            if (block != null && !trackGap.Connects(block[^1].Time, point.Time))
+            {
+                var last = block[^1];
+                // A nearby fix after a silent stop is evidence of parking, not proof of continuity.
+                if (point.Time <= last.Time || parkedSince == null ||
+                    GpsTrackGap.DistanceMeters(last.Latitude!.Value, last.Longitude!.Value,
+                        point.Latitude.Value, point.Longitude.Value) > 100)
+                    parkedSince = null;
+                gaps++;
+                block = null;
+            }
+            if (block == null) { block = []; blocks.Add((block, parkedSince)); }
             block.Add(point);
+            parkedSince = point.Speed <= 4 ? parkedSince ?? point.Time : null;
         }
         var trips = new List<HistoryTrip>();
         static HistoryCoordinate Coordinate(PositionPoint p) => new(p.Time, p.Latitude!.Value, p.Longitude!.Value, p.Speed);
-        foreach (var part in blocks)
+        foreach (var (part, estimatedStopStart) in blocks)
         {
             var runs = new List<(bool Moving, int Start, int End)>();
             var start = 0;
@@ -81,7 +95,10 @@ public sealed class HistoryReader(VehicleReader visibility, PositionReader posit
                     (long)(part[tripEnd].Time - part[begin].Time).TotalSeconds,
                     previousEnd.HasValue ? (long)(part[begin].Time - part[previousEnd.Value].Time).TotalSeconds :
                         begin > 0 ? (long)(part[begin].Time - part[0].Time).TotalSeconds : null,
-                    distance, selected.Select(Coordinate).ToArray()));
+                    distance, selected.Select(Coordinate).ToArray(),
+                    previousEnd == null && estimatedStopStart is DateTime parked &&
+                    !part.Take(begin).Any(p => p.Speed > 4)
+                        ? (long)(part[begin].Time - parked).TotalSeconds : null));
                 previousEnd = tripEnd; tripStart = null;
             }
             foreach (var run in runs)
@@ -97,6 +114,6 @@ public sealed class HistoryReader(VehicleReader visibility, PositionReader posit
             Finish();
         }
         return new(points.Count, invalid, gaps, trips.Sum(t => t.DistanceMeters), trips.ToArray(),
-            blocks.Select(b => b.Select(Coordinate).ToArray()).ToArray());
+            blocks.Select(b => b.Points.Select(Coordinate).ToArray()).ToArray());
     }
 }

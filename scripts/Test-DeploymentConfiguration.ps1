@@ -11,7 +11,7 @@ function Prepare([string] $profile, [string] $output) {
     & "$PSScriptRoot/Prepare-Compose.ps1" -Config $profile -OutputDirectory $output -ReuseImagesFrom $ImagesFile *> "$output.log"
 }
 function Read-Model([string] $output, [string] $name) {
-    $json = & docker compose --env-file "$output/.env.$name" -f "$output/docker-compose.yaml" config --format json
+    $json = & docker compose --profile routing --env-file "$output/.env.$name" -f "$output/docker-compose.yaml" config --format json
     Assert ($LASTEXITCODE -eq 0) 'Compose config failed.'
     return ($json | ConvertFrom-Json)
 }
@@ -25,7 +25,7 @@ $profileA = @{ Name=$nameA; Settings=@{
 } }
 $profileB = @{ Name=$nameB; Settings=@{
     Parameters=@{'public-origin'='https://b.example.invalid';'auth-authority'='https://login.example.invalid/realms/other';
-        'gps-habitat-enabled'='true';'gps-habitat-top-left'='50.65,30.20';'gps-habitat-bottom-right'='50.20,31.10'}
+        'gps-track-gap-minutes'='180';'gps-habitat-enabled'='true';'gps-habitat-top-left'='50.65,30.20';'gps-habitat-bottom-right'='50.20,31.10'}
     Frontend=@{Port=14401}; Database=@{UseContainer=$false}; Identity=@{UseContainer=$false}
     Collectors=@{LegacyTimeZone='Europe/Kyiv'; CreatePartitions=$false; VitexLegacy=@{Enabled=$true;Port=16085}}
     Routing=@{UseContainer=$false;BaseUrl='http://routing-b:5000'}
@@ -37,7 +37,7 @@ Write-Json "$directory/b.json" $profileB
 $password = 'test-$dollar-quote''-backslash\end'
 $connection = "Host=db-b;Database=other;Username=test;Password=$password"
 Write-Json "$directory/$nameB.secrets.json" @{
-    Parameters=@{'identity-client-secret'=$password;'identity-management-secret'=$password}
+    Parameters=@{'collector-connection-key'=$password}
     ConnectionStrings=@{tracknet=$connection}
 }
 $oldConfig = [Environment]::GetEnvironmentVariable('TRACKNET_DEPLOYMENT_CONFIG','Process')
@@ -57,6 +57,8 @@ try {
     Assert ($a.services.'vitex-proto2'.ports[0].published -eq '16086') 'Wrong A collector port.'
     Assert ($b.services.'vitex-legacy'.ports[0].published -eq '16085') 'Wrong B collector port.'
     Assert ($a.services.'vitex-proto2'.environment.Gps__CreatePartitions -ieq 'true') 'Partition creation should default to true.'
+    Assert ($a.services.api.environment.Gps__TrackGapMinutes -eq '60' -and $a.services.'vitex-proto2'.environment.Gps__TrackGapMinutes -eq '60') 'Default track gap must be 60 minutes for API and collector.'
+    Assert ($b.services.api.environment.Gps__TrackGapMinutes -eq '180' -and $b.services.'vitex-legacy'.environment.Gps__TrackGapMinutes -eq '180') 'Custom track gap must reach API and collector.'
     Assert ($b.services.'vitex-legacy'.environment.Gps__CreatePartitions -ieq 'false') 'Explicit partition creation opt-out was ignored.'
     Assert ($a.services.'vitex-proto2'.environment.Gps__Quality__HabitatArea__Enabled -ieq 'false') 'A inherited another installation habitat.'
     Assert ($b.services.'vitex-legacy'.environment.Gps__Quality__HabitatArea__Enabled -ieq 'true') 'B habitat was not enabled.'
@@ -65,7 +67,8 @@ try {
     Assert (!$b.services.postgres -and !$b.services.identity -and !$b.services.osrm) 'External services unexpectedly added containers.'
     # Compose config escapes literal dollars for round-tripping its rendered model.
     Assert ($b.services.api.environment.ConnectionStrings__tracknet.Replace('$$','$') -ceq $connection) 'External database connection string changed.'
-    Assert ($b.services.api.environment.Authentication__ClientSecret.Replace('$$','$') -ceq $password) 'Secret changed during dotenv encoding.'
+    Assert ($b.services.api.environment.Connections__Key.Replace('$$','$') -ceq $password) 'Secret changed during dotenv encoding.'
+    Assert ($b.services.'vitex-legacy'.environment.Connections__Key -ceq $b.services.api.environment.Connections__Key) 'Collector and API keys differ.'
     Assert ($a.services.api.image -eq $b.services.api.image) 'Reuse rebuilt or changed the API image.'
     Assert ($a.services.api.environment.Connections__Key -cne $b.services.api.environment.Connections__Key) 'Secrets are shared across installations.'
     $before = Get-FileHash "$directory/$nameA.secrets.json"
@@ -73,7 +76,8 @@ try {
     Assert ((Get-FileHash "$directory/$nameA.secrets.json").Hash -eq $before.Hash) 'Repeated preparation rotated secrets.'
     & "$PSScriptRoot/Prepare-Compose.ps1" -Config "$directory/a.json" -OutputDirectory "$directory/last" *> "$directory/last.log"
     $last = Read-Model "$directory/last" $nameA
-    foreach ($service in 'api','frontend','identity','vitex-proto2') {
+    Assert (!$last.services.identity) 'Unexpected external identity service with local authentication.'
+    foreach ($service in 'api','frontend','vitex-proto2') {
         Assert ($last.services.$service.image -ceq "ghcr.io/svdgrey/tracknet/${service}:last") "Missing last image: $service"
         Assert ($last.services.$service.pull_policy -ceq 'always') "Missing pull policy: $service"
     }

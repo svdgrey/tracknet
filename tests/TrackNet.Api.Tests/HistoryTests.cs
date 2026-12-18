@@ -48,11 +48,69 @@ public sealed class HistoryTests
         Assert.Equal(new DateTime(2024, 3, 3), range.Until);
         Assert.Equal(1, (HistoryReader.Range("2024-03-31", "2024-03-31").Until - new DateTime(2024, 3, 31)).TotalDays);
     }
+    [Theory]
+    [InlineData(null, 3600)]
+    [InlineData("180", 10800)]
+    [InlineData("15", 900)]
+    public void TrackGapIncludesTheExactLimitForHistoryAndCollectors(string? minutes, int seconds)
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationManager();
+        if (minutes != null) config["Gps:TrackGapMinutes"] = minutes;
+        var gap = GpsTrackGap.Read(config);
+        var collector = TrackNet.Gps.GpsQualityOptions.Read(config).TrackGap;
+        Assert.True(collector.Connects(Start, Start.AddSeconds(seconds)));
+        Assert.False(collector.Connects(Start, Start.AddSeconds(seconds + 1)));
+        var history = HistoryReader.Analyze([Point(0, 20), Point(seconds, 20), Point(2 * seconds + 1, 20)], gap);
+        Assert.Equal(1, history.GapCount);
+        Assert.Equal(2, history.Tracks.Length);
+        Assert.Equal(2, history.Tracks[0].Length);
+        Assert.Equal(100, history.DistanceMeters);
+    }
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public void WorkdayParkingSeparatesTripsButOnlyMissingFixesSplitTheLine(bool reportsWhileParked, int tracks)
+    {
+        var points = new List<PositionPoint> { Point(0, 35), Point(600, 0) };
+        if (reportsWhileParked)
+            for (var hour = 1; hour <= 8; hour++) points.Add(Point(hour * 3600, 0, 0));
+        points.Add(Point(9 * 3600, 30));
+        points.Add(Point(9 * 3600 + 600, 0));
+        var result = HistoryReader.Analyze(points, new GpsTrackGap(180));
+        Assert.Equal(tracks, result.Tracks.Length);
+        Assert.Equal(2, result.Trips.Length);
+        Assert.Equal(reportsWhileParked ? 31800L : (long?)null, result.Trips[1].StopBeforeSeconds);
+        Assert.Equal(reportsWhileParked ? (long?)null : 31800L, result.Trips[1].EstimatedStopBeforeSeconds);
+        Assert.Equal(200, result.DistanceMeters);
+    }
+
+    [Theory]
+    [InlineData(0, 0.00089, true)]
+    [InlineData(0, 0.00091, false)]
+    [InlineData(35, 0, false)]
+    public void SilentParkingRequiresNearbyFixAndEvidenceOfStopping(int speed, double offset, bool estimated)
+    {
+        var result = HistoryReader.Analyze([Point(0, speed), Point(12000, 30) with { Latitude = 50m + (decimal)offset },
+            Point(12100, 0)]);
+        Assert.Equal(estimated ? 12000L : (long?)null, Assert.Single(result.Trips).EstimatedStopBeforeSeconds);
+        Assert.Equal(100, result.DistanceMeters);
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData("-1")]
+    public void InvalidGapIsRejectedAtStartup(string value)
+    {
+        var config = new Microsoft.Extensions.Configuration.ConfigurationManager { ["Gps:TrackGapMinutes"] = value };
+        Assert.Throws<ArgumentOutOfRangeException>(() => GpsTrackGap.Read(config));
+    }
+
     [Fact]
     public void IsolatedFixesRemainVisibleButCannotFormATrip()
     {
         var result = HistoryReader.Analyze([
-            Point(0, 20), Point(10, null), Point(20, 24), Point(20, 25), Point(921, 20)
+            Point(0, 20), Point(10, null), Point(20, 24), Point(20, 25), Point(3621, 20)
         ]);
         Assert.Equal(1, result.InvalidPointCount);
         Assert.Equal(2, result.GapCount);
@@ -80,7 +138,7 @@ public sealed class HistoryTests
     public void GapsInvalidCoordinatesAndUnknownSpeedDoNotBecomeTravelOrStops()
     {
         var result = HistoryReader.Analyze([Point(0, 20), Point(60, 20), Point(70, 0) with { Latitude = 91 },
-            Point(80, 20), Point(140, 20), Point(150, null), Point(160, 20), Point(220, 20), Point(2000, 20), Point(2060, 20, -10)]);
+            Point(80, 20), Point(140, 20), Point(150, null), Point(160, 20), Point(220, 20), Point(4000, 20), Point(4060, 20, -10)]);
         Assert.Equal(2, result.InvalidPointCount); Assert.Equal(1, result.GapCount);
         Assert.Equal(4, result.Tracks.Length); Assert.Equal(4, result.Trips.Length);
         Assert.All(result.Trips, t => { Assert.Null(t.StopBeforeSeconds); Assert.False(t.EndedWithStop); });
