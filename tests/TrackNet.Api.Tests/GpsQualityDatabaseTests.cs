@@ -275,6 +275,71 @@ public sealed class GpsQualityDatabaseTests
             Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM tracknet_gps_io"));
         });
 
+    [ManagementDatabaseFact]
+    public Task AntiSpoofSurvivesRetriesRestartAndResumesWithZeroDistance() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            PostgresGpsStore Open() => new(source, TimeZoneInfo.Utc, timeProvider: new Clock());
+            var store = Open();
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var first = new GpsRecord(GpsQualityTests.Now.AddMinutes(-2), 50.45m, 30.52m, 10, 8, 0, 12);
+            var jump = first with { Time = first.Time.AddSeconds(1), Latitude = 50.60m,
+                Telemetry = new("vitex-legacy", 0, 0, 0, [new(0,"DEADBEEF")]),
+                LegacyInputs = new(0,0,0,0,0,12,0) };
+            var fast = jump with { Time = first.Time.AddSeconds(2), Latitude = 50.60225m,
+                Telemetry = new("teltonika", 1, 0, 0, [new(1,"AB")]) };
+            Assert.Equal(1, await store.SaveWithCount(device, [jump, first], default));
+            Assert.Equal(0, await store.SaveWithCount(device, [jump, fast], default));
+            Assert.Equal(50.45m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
+            Assert.Equal(DBNull.Value, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
+            Assert.Equal(1L, await Scalar(source, "SELECT count(*) FROM module WHERE update_time IS NOT NULL"));
+            Assert.Equal(1L, await Scalar(source, "SELECT count(*) FROM tracknet_gps_io WHERE source='teltonika'"));
+            Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM tracknet_gps_io WHERE payload::text LIKE '%DEADBEEF%'"));
+            store = Open();
+            var recovery = Enumerable.Range(3, 5).Select(i => first with { Time = first.Time.AddSeconds(i) }).ToArray();
+            Assert.Equal(0, await store.SaveWithCount(device, recovery[..4], default));
+            Assert.Equal(1, await store.SaveWithCount(device, [recovery[^1]], default));
+            Assert.Equal(1, await store.SaveWithCount(device, [jump, fast, .. recovery], default));
+            var day = first.Time.Date;
+            var page = await new PositionReader(source).ReadHistoryAsync(34, day, day.AddDays(1));
+            Assert.Equal(2, page.Points.Count);
+            Assert.Equal(0, page.Points[1].Distance);
+            Assert.Equal(2, HistoryReader.Analyze(page.Points).Tracks.Length);
+        });
+
+    [ManagementDatabaseFact]
+    public Task AntiSpoofCanBeDisabledWithoutDisablingGpsQuality() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, timeProvider: new Clock(),
+                qualityOptions: new() { AntiSpoofEnabled = false });
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var first = new GpsRecord(GpsQualityTests.Now.AddMinutes(-2), 50.45m, 30.52m, 10, 8, 0);
+            Assert.Equal(2, await store.SaveWithCount(device, [first,
+                first with { Time = first.Time.AddSeconds(1), Latitude = 50.6m },
+                first with { Time = first.Time.AddSeconds(2), Satellites = 0 }], default));
+            Assert.Equal(2L, await Scalar(source, "SELECT count(*) FROM position"));
+            Assert.Equal(0L, await Scalar(source, "SELECT count(*) FROM tracknet_gps_io WHERE source='gps-antispoof'"));
+        });
+
+    [ManagementDatabaseFact]
+    public Task AntiSpoofRollbackDoesNotAdvanceFilter() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, timeProvider: new Clock());
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var first = new GpsRecord(GpsQualityTests.Now.AddMinutes(-2), 50.45m, 30.52m, 10, 8, 0);
+            await store.Save(device, [first, first with { Time = first.Time.AddSeconds(1), Latitude = 50.6m }], default);
+            var recovery = Enumerable.Range(2, 5).Select(i => first with { Time = first.Time.AddSeconds(i) }).ToArray();
+            var conflict = recovery[^1] with { Direction = 20 };
+            await Assert.ThrowsAsync<InvalidDataException>(() => store.Save(device, [.. recovery, conflict], default));
+            Assert.Equal(0, await store.SaveWithCount(device, recovery[..4], default));
+            Assert.Equal(1L, await Scalar(source, "SELECT count(*) FROM position"));
+        });
+
     private static async Task Setup(NpgsqlDataSource source)
     {
         await using var command = source.CreateCommand("""

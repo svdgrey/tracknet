@@ -4,7 +4,11 @@ using NpgsqlTypes;
 namespace TrackNet.Data;
 
 public sealed record PositionPoint(DateTime Time, int MobileId, int State, decimal? Latitude,
-    decimal? Longitude, int? Speed, int? Direction, int? Satellites, int Distance);
+    decimal? Longitude, int? Speed, int? Direction, int? Satellites, int Distance)
+{
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool SegmentStart { get; init; }
+}
 
 public sealed record PositionPage(IReadOnlyList<PositionPoint> Points, bool HasMore);
 public sealed record TelemetryPoint(DateTime Time, decimal? Latitude, decimal? Longitude, int? Speed, int? Satellites, int? Battery, int? Onboard);
@@ -45,9 +49,14 @@ public sealed class PositionReader(NpgsqlDataSource source)
         if (until <= from || until - from > TimeSpan.FromDays(31))
             throw new ArgumentOutOfRangeException(nameof(until), "Use a positive interval of at most 31 days.");
 
-        await using var command = source.CreateCommand("""
-            SELECT time, mobile_id, state, latitude, longitude, speed, direction, sattelits, distance
-            FROM public.position
+        // Unmigrated legacy snapshots have no IO table and cannot contain resume markers.
+        await using var check = source.CreateCommand("SELECT to_regclass('public.tracknet_gps_io') IS NOT NULL");
+        var resume = await check.ExecuteScalarAsync(cancellationToken) is true
+            ? """EXISTS (SELECT 1 FROM public.tracknet_gps_io io WHERE io.mobile_id=p.mobile_id AND io.time=p.time AND io.source='gps-antispoof' AND io.payload->>'Decision'='Resume')"""
+            : "false";
+        await using var command = source.CreateCommand($"""
+            SELECT time, mobile_id, state, latitude, longitude, speed, direction, sattelits, distance, {resume}
+            FROM public.position p
             WHERE mobile_id = @mobile AND time >= @from AND time < @until
             ORDER BY time
             LIMIT @limit
@@ -72,7 +81,7 @@ public sealed class PositionReader(NpgsqlDataSource source)
                 reader.IsDBNull(4) ? null : reader.GetDecimal(4),
                 reader.IsDBNull(5) ? null : reader.GetInt32(5),
                 reader.IsDBNull(6) ? null : reader.GetInt32(6),
-                reader.IsDBNull(7) ? null : reader.GetInt32(7), distance));
+                reader.IsDBNull(7) ? null : reader.GetInt32(7), distance) { SegmentStart = reader.GetBoolean(9) });
         }
         return new(points, false);
     }

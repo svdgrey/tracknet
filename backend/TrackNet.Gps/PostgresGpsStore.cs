@@ -59,6 +59,11 @@ public sealed partial class PostgresGpsStore(
         }
 
         var savedQuality = new List<(DateTimeOffset Time, GpsQuality Quality)>();
+        var vehicle = device.VehicleId.Value;
+        var screening = qualitySettings.AntiSpoofEnabled && positions.Length > 0
+            ? await BeginScreening(connection, transaction, vehicle, ct) : null;
+        var rejected = 0;
+        var resumed = 0;
         var nextServerTime = receivedAt;
         foreach (var point in accepted.OrderBy(p => p.Time))
         {
@@ -68,7 +73,23 @@ public sealed partial class PostgresGpsStore(
                 record = record with { Time = await AvailableServerTime(connection, transaction, device.VehicleId.Value, nextServerTime, ct) };
                 nextServerTime = record.Time.AddTicks(10);
             }
-            record = await SavePosition(connection, transaction, device.VehicleId.Value, record, ct);
+            if (screening != null && record.Quality?.CoordinatesValid != false)
+            {
+                var time = ToPositionTime(record.Time, preserveSubsecond: record.Quality != null);
+                var fix = new TrackFix(time, record.Latitude, record.Longitude, record.Speed!.Value);
+                var result = await Screen(connection, transaction, vehicle, screening, fix, record, ct);
+                if (result is FixDecision.Jump or FixDecision.Impossible or FixDecision.Recovering)
+                {
+                    rejected++;
+                    continue;
+                }
+                if (result == FixDecision.Resume)
+                {
+                    resumed++;
+                    record = record with { DistanceMeters = 0 };
+                }
+            }
+            record = await SavePosition(connection, transaction, vehicle, record, ct);
             if (messagingProtocol != null)
             {
                 var packet = GpsMessages.CreatePacket(messagingProtocol, device, record);
@@ -77,8 +98,22 @@ public sealed partial class PostgresGpsStore(
             }
             if (record.Quality != null) savedQuality.Add((record.Time, record.Quality));
         }
+        if (rejected > 0 && screening?.Live.Active == true)
+        {
+            // Keep the last known location and its time, but don't show stale motion.
+            await using var clear = Command(connection, transaction,
+                "UPDATE public.vehicle SET speed=NULL WHERE id=@id AND speed IS NOT NULL", ("id", vehicle));
+            await clear.ExecuteNonQueryAsync(ct);
+        }
         await UpdateModuleTimestamp(connection, transaction, device.ModuleId, ct);
         await transaction.CommitAsync(ct);
+        if (screening != null)
+        {
+            if (screening.Live.Active) activeFilters[vehicle] = screening.Live;
+            else activeFilters.TryRemove(vehicle, out _);
+        }
+        if (rejected + resumed > 0)
+            DeviceTraceContext.Message("GPS антиспуфінг", new { vehicle, rejected, resumed });
         if (accepted.Length != records.Length)
             DeviceTraceContext.Message("GPS відхилено: час пристрою випереджає сервер",
                 new { receivedAt, discarded = records.Length - accepted.Length });
@@ -86,7 +121,7 @@ public sealed partial class PostgresGpsStore(
             DeviceTraceContext.Message(quality.CoordinatesValid
                 ? "Час GPS скориговано до часу приймання сервером"
                 : "Телеметрію збережено: GPS недостовірний, використано час сервера", new { time, quality });
-        return positions.Length;
+        return positions.Length - rejected;
     }
 
     private static async Task VerifyAssignment(

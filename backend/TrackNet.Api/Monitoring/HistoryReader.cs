@@ -60,11 +60,11 @@ public sealed class HistoryReader(VehicleReader visibility, PositionReader posit
         {
             if (point.Latitude is null or < -90 or > 90 || point.Longitude is null or < -180 or > 180 || point.Speed is null or < 0)
             { invalid++; block = null; parkedSince = null; continue; }
-            if (block != null && !trackGap.Connects(block[^1].Time, point.Time))
+            if (block != null && (point.SegmentStart || !trackGap.Connects(block[^1].Time, point.Time)))
             {
                 var last = block[^1];
                 // A nearby fix after a silent stop is evidence of parking, not proof of continuity.
-                if (point.Time <= last.Time || parkedSince == null ||
+                if (point.SegmentStart || point.Time <= last.Time || parkedSince == null ||
                     GpsTrackGap.DistanceMeters(last.Latitude!.Value, last.Longitude!.Value,
                         point.Latitude.Value, point.Longitude.Value) > 100)
                     parkedSince = null;

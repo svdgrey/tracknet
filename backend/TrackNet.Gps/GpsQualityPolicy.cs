@@ -11,6 +11,8 @@ public sealed class GpsQualityOptions
     public FutureGpsPolicy FuturePolicy { get; set; } = FutureGpsPolicy.Discard;
     public int MaxFutureSeconds { get; set; } = 60;
     public int? MaxSpeedKmh { get; set; }
+    public bool AntiSpoofEnabled { get; set; } = true;
+    public AntiSpoofLimits AntiSpoof { get; set; } = new();
     public bool UkraineOnly { get; set; } = true;
     public GpsTrackGap TrackGap { get; private set; } = GpsTrackGap.Default;
     public GpsHabitatArea HabitatArea { get; set; } = new();
@@ -30,6 +32,7 @@ public sealed class GpsQualityOptions
         if (MaxFutureSeconds is < 0 or > 86400 || MaxSpeedKmh is < 1 or > 65535)
             throw new InvalidOperationException("Invalid Gps:Quality time/speed limits.");
         HabitatArea.Validate();
+        _ = new GpsAntiSpoof(AntiSpoof);
     }
 }
 

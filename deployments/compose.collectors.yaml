@@ -15,6 +15,12 @@ services:
     environment: &gps
       Gps__TrackGapMinutes: "${GPS_TRACK_GAP_MINUTES:-60}"
       Gps__Quality__FuturePolicy: "${GPS_FUTURE_POLICY:-Discard}"
+      Gps__Quality__AntiSpoofEnabled: "${GPS_ANTISPOOF_ENABLED:-true}"
+      Gps__Quality__AntiSpoof__MaxSpeedKmh: "${GPS_ANTISPOOF_MAX_SPEED_KMH:-220}"
+      Gps__Quality__AntiSpoof__MinJumpMeters: "${GPS_ANTISPOOF_MIN_JUMP_METERS:-100}"
+      Gps__Quality__AntiSpoof__RecoveryPoints: "${GPS_ANTISPOOF_RECOVERY_POINTS:-5}"
+      Gps__Quality__AntiSpoof__ReturnRadiusMeters: "${GPS_ANTISPOOF_RETURN_RADIUS_METERS:-100}"
+      Gps__Quality__AntiSpoof__SpeedToleranceKmh: "${GPS_ANTISPOOF_SPEED_TOLERANCE_KMH:-80}"
       Gps__Quality__MaxFutureSeconds: "${GPS_MAX_FUTURE_SECONDS:-60}"
       Connections__Key: "${COLLECTORS_KEY:?Missing COLLECTORS_KEY}"
       ASPNETCORE_ENVIRONMENT: Production
