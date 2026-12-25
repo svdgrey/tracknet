@@ -2,7 +2,12 @@ import * as L from 'leaflet/dist/leaflet-src.esm.js';
 import {HttpClient} from '@angular/common/http';
 import {Subscription,timeout} from 'rxjs';
 
-export interface WindowVehicle {id:number;name:string;displayName?:string;latitude:number|null;longitude:number|null;speed:number|null;moduleState:boolean|null;latestPosTime:string|null;imageViewId?:number|null}
+export interface AntiSpoofStatus {startedAt:string;rejectedCount:number}
+export interface WindowVehicle {id:number;name:string;displayName?:string;latitude:number|null;longitude:number|null;speed:number|null;moduleState:boolean|null;latestPosTime:string|null;imageViewId?:number|null;antiSpoof?:AntiSpoofStatus|null}
+
+function displayTime(raw:string|null):string {
+  return raw ? raw.slice(0,19).replace(/^(\d{4})-(\d{2})-(\d{2})T?/,'$3.$2.$1 ').trim() : 'немає даних';
+}
 
 // Port of legacy VehicleMarker: keep the popup alive when the marker position updates.
 export class VehicleWindow {
@@ -52,6 +57,7 @@ export class VehicleWindow {
     this.popup.options.autoPanPaddingTopLeft=L.point(5,this.map.getContainer().clientWidth<440?50:5);
     this.popup.options.minWidth=width;this.popup.options.maxWidth=width;
     this.popup.getElement()?.style.setProperty('--vehicle-popup-width',`${width}px`);
+    this.popup.getElement()?.style.setProperty('--gps-window-height',`${Math.max(140,this.map.getContainer().clientHeight-115)}px`);
     this.photo.style.maxHeight=`${Math.max(40,Math.min(innerHeight*.3,this.map.getContainer().clientHeight-190))}px`;
     if(this.opened)this.popup.update();
   };
@@ -103,12 +109,36 @@ export class VehicleWindow {
   private render():void {
     const v=this.vehicle;this.info.replaceChildren();const name=document.createElement('b');name.textContent=v.displayName??v.name;this.info.append(name);
     if(this.group){const group=document.createElement('div');group.textContent=`Група: ${this.group}`;this.info.append(group);}
-    this.state.replaceChildren();const status=document.createElement('div');status.append('Статус: ');const value=document.createElement('span');
+    this.state.replaceChildren();
+    if(v.antiSpoof){
+      const panel=document.createElement('section');
+      panel.className='gps-warning';
+      panel.setAttribute('role','status');
+      const heading=document.createElement('strong');
+      heading.textContent='Активний антиспуфінг GPS';
+      const icon=document.createElement('i');
+      icon.className='pi pi-exclamation-triangle';
+      icon.setAttribute('aria-hidden','true');
+      heading.prepend(icon);
+      const link=document.createElement('div');
+      link.textContent=v.moduleState===true?'Пристрій на зв’язку':v.moduleState===false?'Пристрій не в мережі':'Стан зв’язку невідомий';
+      const details=document.createElement('dl');
+      for(const [label,text] of [
+        ['Початок аномалії',displayTime(v.antiSpoof.startedAt)],
+        ['Відхилено позицій',v.antiSpoof.rejectedCount.toLocaleString('uk-UA')],
+        ['Остання достовірна позиція',displayTime(v.latestPosTime)]
+      ]){
+        const term=document.createElement('dt'),data=document.createElement('dd');
+        term.textContent=label;data.textContent=text;details.append(term,data);
+      }
+      panel.append(heading,link,details);this.state.append(panel);this.popup.update();return;
+    }
+    const status=document.createElement('div');status.append('Статус: ');const value=document.createElement('span');
     value.textContent=v.moduleState!==true?'Не в мережі':v.speed===null?'Немає достовірних даних руху':v.speed>0?'Рухається':'Стоїть';value.style.color=v.moduleState!==true || v.speed===null?'grey':v.speed>0?'green':'orange';status.append(value);this.state.append(status);
     if(v.speed===null && v.latitude!==null && v.longitude!==null){const location=document.createElement('div');location.textContent='Останні відомі координати. Актуальне положення не підтверджено.';this.state.append(location);}
     if(v.speed!==null && v.speed!==undefined){const speed=document.createElement('div');speed.textContent=`Швидкість: ${v.speed} км/ч`;this.state.append(speed);}
-    const time=document.createElement('div'),raw=v.latestPosTime;
-    time.textContent='Остання телеметрія: '+(raw?raw.slice(0,19).replace(/^(\d{4})-(\d{2})-(\d{2})T?/,'$3.$2.$1 ').trim():'відсутнє');this.state.append(time);this.popup.update();
+    const time=document.createElement('div');
+    time.textContent='Остання телеметрія: '+displayTime(v.latestPosTime);this.state.append(time);this.popup.update();
   }
   private loadAddress():void {
     this.addressRequest?.unsubscribe();this.address.replaceChildren(document.createElement('br'),document.createTextNode('Адрес: визначається'));

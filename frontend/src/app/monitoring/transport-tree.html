@@ -3,10 +3,18 @@
  <ng-template pTemplate="default" let-node>
  @if(node.data.vehicle; as vehicle){
   <span tabindex="0" class="vehicle node-label" [class.selected]="selectedId()===vehicle.id && !folderSelection()" (contextmenu)="open($event,vehicle.id)" (keydown)="open($event,vehicle.id)" aria-haspopup="menu">
-   <i [class]="'pi pi-car ui-'+color(vehicle)+'-treenode-icon'" aria-hidden="true"></i> {{node.label}}
+   <i [class]="'pi pi-car ui-'+color(vehicle)+'-treenode-icon'" aria-hidden="true"></i>
+   @if(vehicle.antiSpoof; as alert){
+    <span class="gps-warning-badge" role="img" aria-label="Активний антиспуфінг GPS"
+      [title]="'Активний антиспуфінг GPS. Відхилено позицій: '+alert.rejectedCount">!</span>
+   }
+   {{node.label}}
   </span>
  } @else {
   <span class="node-label"><span class="counters" [attr.aria-label]="'Лічильники '+node.label">
+   @if(node.data.counts.blocked){
+    <span class="count-box gps-blocked" title="Активний антиспуфінг GPS" aria-label="Активний антиспуфінг GPS">! {{node.data.counts.blocked}}</span>
+   }
    <span class="count-box moving" title="Рухаються" aria-label="Рухаються">{{node.data.counts.moving}}</span><span class="count-box stopped" title="Стоять" aria-label="Стоять">{{node.data.counts.stopped}}</span><span class="count-box offline" title="Не в мережі" aria-label="Не в мережі">{{node.data.counts.offline}}</span><span class="count-box total" title="Усього" aria-label="Усього">{{node.data.counts.total}}</span>
   </span><span class="folder-name">{{node.label}}</span></span>
  }

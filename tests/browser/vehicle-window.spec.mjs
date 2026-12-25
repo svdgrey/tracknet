@@ -1,16 +1,54 @@
 import { monitoringAction } from './monitoring-action.mjs';
 import {test,expect} from '@playwright/test';
-async function setup(page) {
+async function setup(page,address='Київ, <img src=x>') {
   const state={vehicle:{id:1,name:'Авто',displayName:'AA1234 <b>Тест</b>',latitude:50.45,longitude:30.52,speed:12,moduleState:true,latestPosTime:'2026-11-28T10:20:30',imageId:1,imageViewId:10,direction:0},denied:false};
   await page.route('**/api/auth/me',r=>r.fulfill({json:{id:1,rights:{map:{view:true},vehicles:{},users:{}}}}));
   await page.route('**/api/monitoring/config',r=>r.fulfill({json:{tileUrl:''}}));
   await page.route('**/api/monitoring',r=>r.fulfill(state.denied?{status:403,json:{}}:{json:{vehicles:[state.vehicle],groups:[{id:10,name:'Доступна група'}],memberships:[{vehicleId:1,groupId:10}],geozones:[]}}));
   await page.route('**/api/monitoring/vehicles/1/sensors',r=>r.fulfill({json:{sensors:[]}}));
-  await page.route('**/api/monitoring/vehicles/1/address',r=>r.fulfill({json:{latitude:state.vehicle.latitude,longitude:state.vehicle.longitude,address:'Київ, <img src=x>'}}));
+  await page.route('**/api/monitoring/vehicles/1/address',r=>r.fulfill({json:{latitude:state.vehicle.latitude,longitude:state.vehicle.longitude,address}}));
   await page.route('**/api/monitoring/vehicles/1/photo',r=>r.fulfill({contentType:'image/png',body:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jZ1kAAAAASUVORK5CYII=','base64')}));
   await page.goto('/monitoring');await page.locator('.leaflet-marker-icon').click();
   await expect(page.locator('.vehicle-map-window')).toBeVisible();return state;
 }
+test('GPS anti-spoof warning follows a live episode and clears on recovery',async({page})=>{
+  const state=await setup(page,'Київ, Україна');
+  await page.getByRole('treeitem',{name:/Доступна група/}).locator('.p-tree-node-toggle-button').click();
+  const badge=page.locator('app-transport-tree .gps-warning-badge');
+  const marker=page.locator('.gps-warning-marker');
+  const panel=page.locator('.vehicle-map-window .gps-warning');
+  state.vehicle.speed=null;
+  state.vehicle.displayName='Renault Kangoo';
+  state.vehicle.imageViewId=null;
+  await monitoringAction(page,'Оновити');
+  await expect(page.locator('.vehicle-map-window')).toContainText('Актуальне положення не підтверджено');
+  await expect(badge).toHaveCount(0);
+  state.vehicle.antiSpoof={startedAt:'2026-11-28T10:21:12',rejectedCount:157};
+  await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
+  await expect(badge).toBeVisible();
+  await expect(page.locator('.gps-blocked')).toHaveText(['! 1','! 1']);
+  await expect(marker).toBeVisible();
+  await expect(panel).toContainText('Активний антиспуфінг GPS');
+  await expect(panel).toContainText('Пристрій на зв’язку');
+  await expect(panel.locator('dd')).toHaveText(['28.11.2026 10:21:12','157','28.11.2026 10:20:30']);
+  await page.screenshot({path:'.local/screenshots/anti-spoof.png'});
+  state.vehicle.antiSpoof.rejectedCount++;
+  state.vehicle.moduleState=false;
+  await monitoringAction(page,'Оновити');
+  await expect(panel).toContainText('Пристрій не в мережі');
+  await expect(panel).toContainText('158');
+  await expect(marker).toHaveAttribute('title',/158/);
+  await page.locator('.vehicle-map-window .leaflet-popup-close-button').click();
+  await marker.click();
+  await expect(panel).toBeVisible();
+  state.vehicle={...state.vehicle,moduleState:true,speed:12,antiSpoof:null};
+  await monitoringAction(page,'Оновити');
+  await expect(page.locator('.vehicle-map-window')).toContainText('Рухається');
+  await expect(panel).toHaveCount(0);
+  await expect(badge).toHaveCount(0);
+  await expect(marker).toHaveCount(0);
+  await expect(page.locator('.gps-blocked')).toHaveCount(0);
+});
 test('legacy content, photo, draggable red connector and persistent updates',async({page})=>{
   const state=await setup(page),popup=page.locator('.vehicle-map-window');
   await expect(popup).toContainText('AA1234 <b>Тест</b>');await expect(popup).toContainText('Група: Доступна група');await expect(popup).toContainText('Швидкість: 12 км/ч');await expect(popup).toContainText('28.11.2026 10:20:30');await expect(popup).toContainText('Київ, <img src=x>');

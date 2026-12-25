@@ -2,13 +2,19 @@ import {enterprise,vehicleBranches,vehicleLabel} from '../vehicles/vehicle-tree'
 import {Component,computed,effect,input,output,signal} from '@angular/core';
 import {Tree} from '@openng/optimus-ui/tree';
 import {PrimeTemplate,TreeNode} from '@openng/optimus-ui/api';
+import type {AntiSpoofStatus} from './vehicle-window';
 
-export interface TreeVehicle {id:number;name:string;displayName?:string;licenseNo:string|null;speed:number|null;moduleState:boolean|null}
-interface Counts {moving:number;stopped:number;offline:number;total:number}
+export interface TreeVehicle {id:number;name:string;displayName?:string;licenseNo:string|null;speed:number|null;moduleState:boolean|null;antiSpoof?:AntiSpoofStatus|null}
+interface Counts {moving:number;stopped:number;offline:number;blocked:number;total:number}
 interface Branch {key:string;name:string;counts:Counts;children:Branch[];vehicles:TreeVehicle[]}
 const counts=(rows:TreeVehicle[]):Counts=>{
-  const result={moving:0,stopped:0,offline:0,total:rows.length};
-  for(const row of rows) {if(row.moduleState!==true)result.offline++;else if((row.speed??0)>1)result.moving++;else result.stopped++;}
+  const result={moving:0,stopped:0,offline:0,blocked:0,total:rows.length};
+  for(const row of rows) {
+    if(row.antiSpoof)result.blocked++;
+    else if(row.moduleState!==true)result.offline++;
+    else if((row.speed??0)>1)result.moving++;
+    else result.stopped++;
+  }
   return result;
 };
 
@@ -29,7 +35,7 @@ export class TransportTree {
     const groups=vehicleBranches(this.vehicles(),this.groups(),this.memberships(),new Set(this.matching()))
       .map(({key,name,all,vehicles})=>({key,name,counts:counts(all),children:[],vehicles}));
     const total=counts([]);
-    for(const group of groups)for(const key of ['moving','stopped','offline','total'] as const)total[key]+=group.counts[key];
+    for(const group of groups)for(const key of ['moving','stopped','offline','blocked','total'] as const)total[key]+=group.counts[key];
     return {key:'root',name:enterprise,counts:total,children:groups,vehicles:[]};
   });
   readonly nodes=computed<TreeNode[]>(()=>{

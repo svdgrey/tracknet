@@ -1,4 +1,5 @@
 using System.Buffers.Binary;
+using Microsoft.EntityFrameworkCore;
 using Npgsql;
 using TrackNet.Collectors.VitexLegacy;
 using TrackNet.Gps;
@@ -291,6 +292,10 @@ public sealed class GpsQualityDatabaseTests
                 Telemetry = new("teltonika", 1, 0, 0, [new(1,"AB")]) };
             Assert.Equal(1, await store.SaveWithCount(device, [jump, first], default));
             Assert.Equal(0, await store.SaveWithCount(device, [jump, fast], default));
+            await using var db = new TrackNetDbContext(new DbContextOptionsBuilder<TrackNetDbContext>().UseNpgsql(source).Options);
+            var alerts = await MonitoringReader.ActiveAntiSpoof(db, [34], default);
+            Assert.Equal(new AntiSpoofStatus(jump.Time.DateTime, 2), alerts[34]);
+            Assert.Empty(await MonitoringReader.ActiveAntiSpoof(db, [35], default));
             Assert.Equal(50.45m, await Scalar(source, "SELECT latitude FROM vehicle WHERE id=34"));
             Assert.Equal(DBNull.Value, await Scalar(source, "SELECT speed FROM vehicle WHERE id=34"));
             Assert.Equal(1L, await Scalar(source, "SELECT count(*) FROM module WHERE update_time IS NOT NULL"));
@@ -299,8 +304,13 @@ public sealed class GpsQualityDatabaseTests
             store = Open();
             var recovery = Enumerable.Range(3, 5).Select(i => first with { Time = first.Time.AddSeconds(i) }).ToArray();
             Assert.Equal(0, await store.SaveWithCount(device, recovery[..4], default));
+            Assert.Equal(6, (await MonitoringReader.ActiveAntiSpoof(db, [34], default))[34].RejectedCount);
             Assert.Equal(1, await store.SaveWithCount(device, [recovery[^1]], default));
             Assert.Equal(1, await store.SaveWithCount(device, [jump, fast, .. recovery], default));
+            Assert.Empty(await MonitoringReader.ActiveAntiSpoof(db, [34], default));
+            var next = jump with {Time = first.Time.AddSeconds(8)};
+            Assert.Equal(0, await store.SaveWithCount(device, [next], default));
+            Assert.Equal(new AntiSpoofStatus(next.Time.DateTime, 1), (await MonitoringReader.ActiveAntiSpoof(db, [34], default))[34]);
             var day = first.Time.Date;
             var page = await new PositionReader(source).ReadHistoryAsync(34, day, day.AddDays(1));
             Assert.Equal(2, page.Points.Count);

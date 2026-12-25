@@ -20,9 +20,9 @@ import { RulerControl } from './ruler';
 import { AddressSearchControl } from './address-search';
 import { MapPrintControl } from './map-print';
 import { TransportTree } from './transport-tree';
-import { VehicleWindow } from './vehicle-window';
+import { VehicleWindow, type WindowVehicle } from './vehicle-window';
 
-interface Vehicle { id: number; name: string; licenseNo: string | null; latitude: number | null; longitude: number | null; direction: number | null; speed: number | null; latestPosTime: string | null; imageId: number; moduleState: boolean | null; moduleUpdateTime: string | null }
+interface Vehicle extends WindowVehicle { licenseNo: string | null; direction: number | null; imageId: number; moduleUpdateTime: string | null }
 interface Geozone { id: number; name: string; shapes: string | null }
 interface Snapshot { vehicles: Vehicle[]; groups: { id: number; name: string }[]; memberships: { vehicleId: number; groupId: number }[]; geozones?: Geozone[] }
 
@@ -277,17 +277,25 @@ export class MonitoringPage {
       const imageId = row.imageId >= 1 && row.imageId <= 8 ? row.imageId : 1;
       const frame = Math.max(1, Math.min(45, Math.round((row.direction ?? 0) / 8)));
       const state = row.moduleState !== true || row.speed === null ? 'off' : row.speed > 0 ? 'move' : 'stay';
-      const icon=L.icon({iconUrl:`/assets/images/cars/${imageId}/${state}/${frame}.png`,iconSize:[50,50],iconAnchor:[25,25]});
+      const iconUrl=`/assets/images/cars/${Number(imageId)}/${state}/${frame}.png`;
+      const title=row.antiSpoof ? `${row.name} — Активний антиспуфінг GPS. Відхилено позицій: ${row.antiSpoof.rejectedCount}` : row.name;
+      const icon=row.antiSpoof
+        ? L.divIcon({className:'gps-warning-marker',iconSize:[50,50],iconAnchor:[25,25],
+            html:`<img src="${iconUrl}" width="50" height="50" alt=""><span aria-hidden="true">!</span>`})
+        : L.icon({iconUrl,iconSize:[50,50],iconAnchor:[25,25]});
       const groups=this.snapshot().groups.filter(g=>this.snapshot().memberships.some(m=>m.vehicleId===row.id && m.groupId===g.id));
       const group=groups[0]?.name;
       let marker=this.markers.get(row.id);
-      if(marker){marker.setLatLng([row.latitude!,row.longitude!]);marker.setIcon(icon);this.windows.get(row.id)?.update(row,group);}
+      if(marker){marker.options.title=title;marker.setLatLng([row.latitude!,row.longitude!]);marker.setIcon(icon);this.windows.get(row.id)?.update(row,group);}
       else {
-        marker=L.marker([row.latitude!,row.longitude!],{title:row.name,alt:row.name,icon}).addTo(this.layer);this.markers.set(row.id,marker);
+        marker=L.marker([row.latitude!,row.longitude!],{title,alt:row.name,icon}).addTo(this.layer);this.markers.set(row.id,marker);
         this.windows.set(row.id,new VehicleWindow(this.map,marker,row,group,this.http,()=>{this.stopFollowing();this.transportTree()?.folderSelection.set(null);this.selectedId.set(row.id);},()=>{
           this.snapshot.set({vehicles:[],groups:[],memberships:[],geozones:[]});this.selectedId.set(null);this.stopFollowing();this.error.set('Транспорт більше недоступний. Оновіть карту.');
         }));
       }
+      // Leaflet reuses the div when only the rejection count changes.
+      const element=marker.getElement();
+      if(element){element.title=title;element.setAttribute('aria-label',title);}
     }
     if (!this.fitted && rows.length) { this.fit(); this.fitted = true; }
   }
