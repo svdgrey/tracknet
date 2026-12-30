@@ -32,7 +32,7 @@ public sealed class MonitoringReader(TrackNetDbContext db, VehicleReader visibil
 
     public async Task<object> Read(int actor, CancellationToken ct, UserRights? access = null)
     {
-        var online = connections == null ? [] : await connections.Read(ct);
+        var online = connections == null ? [] : await connections.ReadDetails(ct);
         var visible = visibility.VisibleVehicles(actor);
         var pattern = await VehicleTreeLabel.Pattern(db, actor, ct);
         var groups = await visibility.Groups(actor, ct);
@@ -44,7 +44,10 @@ public sealed class MonitoringReader(TrackNetDbContext db, VehicleReader visibil
             labelValues = row.Values
         }).ToArrayAsync(ct);
         var alerts = await ActiveAntiSpoof(db, rows.Where(v => v.ModuleId.HasValue &&
-            v.LatestPosTime.HasValue && v.Speed == null).Select(v => v.Id).ToArray(), ct);
+            v.LatestPosTime.HasValue && v.Speed == null &&
+            online.TryGetValue(v.ModuleId.Value, out var issue) &&
+            (issue == null || (issue.Code == "invalid" && issue.Reasons.Contains("anti-spoof"))))
+            .Select(v => v.Id).ToArray(), ct);
         var links = await db.VehicleGroupLinks.Where(l => groupIds.Contains(l.GroupId) && visible.Any(v => v.Id == l.VehicleId))
             .Select(l => new { l.VehicleId, l.GroupId }).Distinct().ToArrayAsync(ct);
         var zones = access?.Geozones.View == false ? [] : await db.Geozones.AsNoTracking().OrderBy(g => g.Name).ThenBy(g => g.Id)
@@ -56,7 +59,8 @@ public sealed class MonitoringReader(TrackNetDbContext db, VehicleReader visibil
             return new { g.Id, g.Name, shapes };
         }).ToArray();
         var vehicles = rows.Select(v => new { v.Id, v.Name, v.LicenseNo, v.Latitude, v.Longitude, v.Direction,
-            v.Speed, v.LatestPosTime, v.ImageId, v.ImageViewId, moduleState = v.ModuleId.HasValue ? (bool?)online.Contains(v.ModuleId.Value) : null, v.moduleUpdateTime,
+            v.Speed, v.LatestPosTime, v.ImageId, v.ImageViewId, moduleState = v.ModuleId.HasValue ? (bool?)online.ContainsKey(v.ModuleId.Value) : null, v.moduleUpdateTime,
+            gpsIssue = v.ModuleId.HasValue ? online.GetValueOrDefault(v.ModuleId.Value) : null,
             antiSpoof = alerts.GetValueOrDefault(v.Id),
             searchValues = VehicleTreeLabel.SearchValues(v.labelValues),
             displayName = VehicleTreeLabel.Format(pattern, v.labelValues) }).ToArray();

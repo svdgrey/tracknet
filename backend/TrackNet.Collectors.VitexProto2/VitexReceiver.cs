@@ -13,6 +13,7 @@ public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connect
 
     public async Task Run(Stream stream, CancellationToken ct)
     {
+        var reception = new GpsReception();
         await using var connection = new PacketConnection(stream, leaveOpen: true);
         GpsDevice? device = null;
         var registered = await DeviceRegistration.AcceptAsync(connection, async (registration, packet, token) =>
@@ -26,16 +27,16 @@ public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connect
             var identity = imei == null ? new GpsIdentity(IdentityKind.SerialNumber, serial, details.Manufacturer, details.DeviceName) : new GpsIdentity(IdentityKind.Imei, imei);
             device = await store.Register(identity, details, token);
             if (device == null) return AuthorizationResult.Denied;
-            var errors = await Process(device, packet, registrationPacket: true, token);
+            var errors = await Process(device, packet, registrationPacket: true, token, reception);
             return errors.Length == 0 ? AuthorizationResult.Accepted : AuthorizationResult.AcceptedDataRejected;
         }, ct);
         if (registered == null || device == null) return;
         await using IProtocolSession session = new ProtocolSession(connection, DeviceRegistration.Options(registered));
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        using var presence = await registry.ConnectedAsync(device.ModuleId, lifetime);
+        using var presence = await registry.ConnectedAsync(device.ModuleId, lifetime, reception);
         var receive = session.RunAsync(async (packet, token) =>
         {
-            var errors = await Process(device, packet, registrationPacket: false, token);
+            var errors = await Process(device, packet, registrationPacket: false, token, reception);
             return new(errors.Length == 0 ? [] : [Blocks.Errors(errors)]);
         }, lifetime.Token);
         var dispatch = messages?.RunConnected(new Proto2CommandSession(device, store, session), lifetime.Token);
@@ -68,7 +69,7 @@ public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connect
         return new("Vitex", model + " (HW " + registration.HardwareVersion.ToString(CultureInfo.InvariantCulture) + ")",
             registration.FirmwareVersion.ToString(CultureInfo.InvariantCulture));
     }
-    public async Task<ErrorEntry[]> Process(GpsDevice device, Packet packet, bool registrationPacket, CancellationToken ct)
+    public async Task<ErrorEntry[]> Process(GpsDevice device, Packet packet, bool registrationPacket, CancellationToken ct, GpsReception? reception = null)
     {
         if (await store.Resolve(device.Identity, ct) != device) throw new InvalidDataException("Device assignment is no longer valid.");
         var errors = new List<ErrorEntry>();
@@ -94,7 +95,7 @@ public sealed class VitexReceiver(IGpsStore store, CollectorConnections? connect
         catch (Exception ex) when (ex is ArgumentException or ProtocolException or InvalidDataException or OverflowException)
         { return [..errors, new(0x25, OperationError.Failed)]; }
         // DB failures propagate: neither a successful ACK nor authorization result 0x00 is sent.
-        await store.Save(device, [record], ct);
+        await store.SaveWithCount(device, [record], ct, reception);
         return errors.ToArray();
     }
 }

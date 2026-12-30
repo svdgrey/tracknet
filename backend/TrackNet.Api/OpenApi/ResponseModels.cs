@@ -34,7 +34,7 @@ internal sealed record MapZone(int Id, string Name, string? Shapes);
 internal sealed record MapVehicle(int Id, string Name, string? LicenseNo, decimal? Latitude, decimal? Longitude,
     int? Direction, int? Speed, DateTime? LatestPosTime, int ImageId, int? ImageViewId,
     bool? ModuleState, DateTime? ModuleUpdateTime, string?[] SearchValues, string DisplayName,
-    Monitoring.AntiSpoofStatus? AntiSpoof);
+    Monitoring.AntiSpoofStatus? AntiSpoof, TrackNet.Data.GpsIssue? GpsIssue);
 internal sealed record MonitoringSnapshot(MapVehicle[] Vehicles, VehicleGroupRow[] Groups,
     VehicleMembership[] Memberships, MapZone[] Geozones);
 internal sealed record JobStatus(Guid Id, ReportRequest Request, string Status, DateTime CreatedAt,

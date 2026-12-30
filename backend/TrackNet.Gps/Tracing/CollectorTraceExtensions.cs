@@ -99,10 +99,10 @@ public static class CollectorTraceExtensions
         public Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct) =>
             SaveWithCount(device, records, ct);
 
-        public async Task<int> SaveWithCount(GpsDevice device, GpsRecord[] records, CancellationToken ct)
+        public async Task<int> SaveWithCount(GpsDevice device, GpsRecord[] records, CancellationToken ct, GpsReception? reception = null)
         {
             DeviceTraceContext.Identify(device.ModuleId);
-            var count = await inner.SaveWithCount(device, records, ct);
+            var count = await inner.SaveWithCount(device, records, ct, reception);
             if (count > 0 || device.VehicleId == null)
                 DeviceTraceContext.Message(device.VehicleId == null ? "GPS прийнято без запису: транспорт не призначено" : $"GPS збережено: {count}",
                     new { count, device.VehicleId });

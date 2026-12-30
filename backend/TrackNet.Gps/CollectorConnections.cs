@@ -1,3 +1,4 @@
+using TrackNet.Data;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
@@ -10,10 +11,16 @@ public sealed class CollectorConnections
     private readonly Dictionary<int, Registration> owners = new();
     public int[] Snapshot() { lock (gate) return owners.Keys.Order().ToArray(); }
 
-    // Register once per socket after authorization. Dispose before disposing its lifetime.
-    public async ValueTask<IDisposable> ConnectedAsync(int moduleId, CancellationTokenSource lifetime)
+    public ModuleReception[] Details()
     {
-        var current = new Registration(this, moduleId, lifetime);
+        lock (gate)
+            return owners.Select(pair => new ModuleReception(pair.Key, pair.Value.Reception?.Snapshot())).ToArray();
+    }
+
+    // Register once per socket after authorization. Dispose before disposing its lifetime.
+    public async ValueTask<IDisposable> ConnectedAsync(int moduleId, CancellationTokenSource lifetime, GpsReception? reception = null)
+    {
+        var current = new Registration(this, moduleId, lifetime) { Reception = reception };
         Task cancellation;
         lock (gate)
         {
@@ -38,6 +45,7 @@ public sealed class CollectorConnections
 
     private sealed class Registration(CollectorConnections owner, int id, CancellationTokenSource lifetime) : IDisposable
     {
+        public GpsReception? Reception { get; init; }
         public CancellationTokenSource Lifetime => lifetime;
 
         public void Dispose()
@@ -59,6 +67,7 @@ public static class CollectorConnectionEndpoints
             var key = config["Connections:Key"];
             if (string.IsNullOrEmpty(key) || context.Request.Headers["X-Collector-Key"] != key) return Results.Unauthorized();
             context.Response.Headers.CacheControl = "no-store";
+            if (context.Request.Query["details"] == "true") return Results.Ok(connections.Details());
             return Results.Ok(connections.Snapshot());
         });
 }

@@ -11,6 +11,7 @@ public sealed class TeltonikaSession(IGpsStore store, CollectorConnections? conn
 
     public async Task Run(Stream stream, CancellationToken ct)
     {
+        var reception = new GpsReception();
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ct = lifetime.Token;
         var length = new byte[2]; await Read(stream, length, ct);
@@ -20,7 +21,7 @@ public sealed class TeltonikaSession(IGpsStore store, CollectorConnections? conn
         var imei = Encoding.ASCII.GetString(identity);
         var accepted = await store.Register(new GpsIdentity(IdentityKind.Imei, imei), new("Teltonika", null, null, Imei: imei), ct); await stream.WriteAsync(new byte[] { accepted != null ? (byte)1 : (byte)0 }, ct);
         if (accepted == null) return;
-        using var presence = await registry.ConnectedAsync(accepted.ModuleId, lifetime);
+        using var presence = await registry.ConnectedAsync(accepted.ModuleId, lifetime, reception);
         while (!ct.IsCancellationRequested)
         {
             var header = new byte[8]; await Read(stream, header, ct);
@@ -29,7 +30,7 @@ public sealed class TeltonikaSession(IGpsStore store, CollectorConnections? conn
             var body = new byte[(int)size + 4]; await Read(stream, body, ct);
             var records = Codec8.Decode(body.AsSpan(0, (int)size), BinaryPrimitives.ReadUInt32BigEndian(body.AsSpan((int)size)));
             // Never acknowledge a batch before the transaction commits. Retries are deduplicated by the store.
-            await store.Save(accepted, records, ct);
+            await store.SaveWithCount(accepted, records, ct, reception);
             var reply = new byte[4]; BinaryPrimitives.WriteInt32BigEndian(reply, records.Length); await stream.WriteAsync(reply, ct);
         }
     }

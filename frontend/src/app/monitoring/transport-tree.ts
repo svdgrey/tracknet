@@ -2,17 +2,18 @@ import {enterprise,vehicleBranches,vehicleLabel} from '../vehicles/vehicle-tree'
 import {Component,computed,effect,input,output,signal} from '@angular/core';
 import {Tree} from '@openng/optimus-ui/tree';
 import {PrimeTemplate,TreeNode} from '@openng/optimus-ui/api';
-import type {AntiSpoofStatus} from './vehicle-window';
+import {gpsNotice,vehicleStatus,type VehicleSignal} from './gps-status';
 
-export interface TreeVehicle {id:number;name:string;displayName?:string;licenseNo:string|null;speed:number|null;moduleState:boolean|null;antiSpoof?:AntiSpoofStatus|null}
+export interface TreeVehicle extends VehicleSignal {id:number;name:string;displayName?:string;licenseNo:string|null}
 interface Counts {moving:number;stopped:number;offline:number;blocked:number;total:number}
 interface Branch {key:string;name:string;counts:Counts;children:Branch[];vehicles:TreeVehicle[]}
 const counts=(rows:TreeVehicle[]):Counts=>{
   const result={moving:0,stopped:0,offline:0,blocked:0,total:rows.length};
   for(const row of rows) {
-    if(row.antiSpoof)result.blocked++;
-    else if(row.moduleState!==true)result.offline++;
-    else if((row.speed??0)>1)result.moving++;
+    const {color}=vehicleStatus(row);
+    if(row.moduleState!==true)result.offline++;
+    else if(color==='red')result.blocked++;
+    else if(color==='green')result.moving++;
     else result.stopped++;
   }
   return result;
@@ -49,6 +50,7 @@ export class TransportTree {
   });
   expand(node:TreeNode,open:boolean):void{this.expanded.update(previous=>{const next=new Set(previous);if(open)next.add(node.key!);else next.delete(node.key!);return next;});}
   choose(node:TreeNode):void{if(node.data?.vehicle){this.folderSelection.set(null);this.selected.emit(node.data.vehicle.id);}else this.folderSelection.set(node.key!);}
-  color(v:TreeVehicle):string {return v.moduleState!==true?'grey':(v.speed??0)>1?'green':'orange';}
+  readonly notice=gpsNotice;
+  color(v:TreeVehicle):string {return vehicleStatus(v).color;}
   open(event:MouseEvent|KeyboardEvent,id:number):void {this.context.emit({event,id});}
 }

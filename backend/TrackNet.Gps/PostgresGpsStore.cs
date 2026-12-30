@@ -22,7 +22,7 @@ public sealed partial class PostgresGpsStore(
     public Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct) =>
         SaveWithCount(device, records, ct);
 
-    public async Task<int> SaveWithCount(GpsDevice device, GpsRecord[] records, CancellationToken ct)
+    public async Task<int> SaveWithCount(GpsDevice device, GpsRecord[] records, CancellationToken ct, GpsReception? reception = null)
     {
         if (registrationScope != DeviceRegistrationScope.Vehicles)
             throw new InvalidOperationException("Module-only registration cannot write GPS positions.");
@@ -64,6 +64,8 @@ public sealed partial class PostgresGpsStore(
             ? await BeginScreening(connection, transaction, vehicle, ct) : null;
         var rejected = 0;
         var resumed = 0;
+        GpsRecord? latestFix = null;
+        string[] rejection = accepted.Length == 0 ? ["future-time"] : [];
         var nextServerTime = receivedAt;
         foreach (var point in accepted.OrderBy(p => p.Time))
         {
@@ -80,6 +82,7 @@ public sealed partial class PostgresGpsStore(
                 var result = await Screen(connection, transaction, vehicle, screening, fix, record, ct);
                 if (result is FixDecision.Jump or FixDecision.Impossible or FixDecision.Recovering)
                 {
+                    rejection = ["anti-spoof"];
                     rejected++;
                     continue;
                 }
@@ -90,6 +93,13 @@ public sealed partial class PostgresGpsStore(
                 }
             }
             record = await SavePosition(connection, transaction, vehicle, record, ct);
+            if (record.Quality is { CoordinatesValid: false } invalid)
+                rejection = invalid.Reasons;
+            else
+            {
+                latestFix = record;
+                rejection = [];
+            }
             if (messagingProtocol != null)
             {
                 var packet = GpsMessages.CreatePacket(messagingProtocol, device, record);
@@ -107,6 +117,8 @@ public sealed partial class PostgresGpsStore(
         }
         await UpdateModuleTimestamp(connection, transaction, device.ModuleId, ct);
         await transaction.CommitAsync(ct);
+        reception?.Observe(receivedAt, latestFix, rejection,
+            (accepted.Length == 0 ? records : accepted).Max(p => p.Quality?.DeviceTime ?? p.Time), legacyZone);
         if (screening != null)
         {
             if (screening.Live.Active) activeFilters[vehicle] = screening.Live;

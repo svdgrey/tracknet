@@ -31,7 +31,7 @@ public interface IDeviceRegistry
 public interface IGpsStore : IDeviceRegistry
 {
     Task Save(GpsDevice device, GpsRecord[] records, CancellationToken ct);
-    async Task<int> SaveWithCount(GpsDevice device, GpsRecord[] records, CancellationToken ct)
+    async Task<int> SaveWithCount(GpsDevice device, GpsRecord[] records, CancellationToken ct, GpsReception? reception = null)
     {
         await Save(device, records, ct);
         return records.Length;

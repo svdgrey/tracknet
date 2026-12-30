@@ -20,6 +20,7 @@ import { RulerControl } from './ruler';
 import { AddressSearchControl } from './address-search';
 import { MapPrintControl } from './map-print';
 import { TransportTree } from './transport-tree';
+import {gpsNotice,vehicleStatus} from './gps-status';
 import { VehicleWindow, type WindowVehicle } from './vehicle-window';
 
 interface Vehicle extends WindowVehicle { licenseNo: string | null; direction: number | null; imageId: number; moduleUpdateTime: string | null }
@@ -209,8 +210,12 @@ export class MonitoringPage {
     } finally { this.loading.set(false); }
   }
   hasPosition(v: Vehicle): boolean { return v.latitude !== null && v.longitude !== null && Number.isFinite(v.latitude) && Number.isFinite(v.longitude) && Math.abs(v.latitude) <= 90 && Math.abs(v.longitude) <= 180; }
-  status(v: Vehicle): string { return v.moduleState === null ? 'Немає даних модуля' : !v.moduleState ? 'Не в мережі' : v.speed === null ? 'Немає даних руху' : v.speed > 0 ? 'Рухається' : 'Стоїть'; }
-  color(v: Vehicle): string { return v.moduleState !== true || v.speed === null ? 'grey' : v.speed > 0 ? 'green' : 'orange'; }
+  status(v: Vehicle): string { return vehicleStatus(v).text; }
+  color(v: Vehicle): string { return vehicleStatus(v).color; }
+  currentSpeed(v: Vehicle): number|null {
+    const color=this.color(v);
+    return v.gpsIssue?.code!=='archive' && (color==='green'||color==='orange') ? v.speed : null;
+  }
   timestamp(value: string | null): string { return value ? value.replace('T', ' ').substring(0, 19) : 'відсутнє'; }
   selectTreeVehicle(id:number):void {const vehicle=this.filtered().find(v=>v.id===id);if(vehicle)this.select(vehicle);}
   treeContext(value:{event:MouseEvent|KeyboardEvent;id:number}):void {const vehicle=this.filtered().find(v=>v.id===value.id);if(vehicle)this.openVehicleMenu(value.event,vehicle);}
@@ -276,10 +281,12 @@ export class MonitoringPage {
     for (const row of rows) {
       const imageId = row.imageId >= 1 && row.imageId <= 8 ? row.imageId : 1;
       const frame = Math.max(1, Math.min(45, Math.round((row.direction ?? 0) / 8)));
-      const state = row.moduleState !== true || row.speed === null ? 'off' : row.speed > 0 ? 'move' : 'stay';
+      const notice=gpsNotice(row);
+      const color=this.color(row);
+      const state=color==='green'?'move':color==='orange'?'stay':'off';
       const iconUrl=`/assets/images/cars/${Number(imageId)}/${state}/${frame}.png`;
-      const title=row.antiSpoof ? `${row.name} — Активний антиспуфінг GPS. Відхилено позицій: ${row.antiSpoof.rejectedCount}` : row.name;
-      const icon=row.antiSpoof
+      const title=notice || row.gpsIssue?.code==='archive' ? `${row.name} — ${this.status(row)}` : row.name;
+      const icon=notice
         ? L.divIcon({className:'gps-warning-marker',iconSize:[50,50],iconAnchor:[25,25],
             html:`<img src="${iconUrl}" width="50" height="50" alt=""><span aria-hidden="true">!</span>`})
         : L.icon({iconUrl,iconSize:[50,50],iconAnchor:[25,25]});

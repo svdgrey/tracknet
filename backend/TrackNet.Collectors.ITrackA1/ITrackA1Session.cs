@@ -6,6 +6,7 @@ public sealed class ITrackA1Session(IGpsStore store, CollectorConnections connec
 {
     public async Task Run(Stream stream, CancellationToken ct)
     {
+        var reception = new GpsReception();
         using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(ct);
         ct = lifetime.Token;
         GpsDevice? device = null;
@@ -44,14 +45,14 @@ public sealed class ITrackA1Session(IGpsStore store, CollectorConnections connec
                     var delta = (long)packet.Odometer - previous;
                     int distance = previous != 0 && point.Time > last && delta is > 0 and <= int.MaxValue
                         ? (int)delta : 0;
-                    var saved = await store.SaveWithCount(device, [point with { DistanceMeters = distance }], ct);
+                    var saved = await store.SaveWithCount(device, [point with { DistanceMeters = distance }], ct, reception);
                     if (saved > 0 && point.Time > last && point.Time <= DateTimeOffset.UtcNow && point.Satellites > 0)
                     {
                         last = point.Time;
                         previous = packet.Odometer;
                     }
                 }
-                presence ??= await connections.ConnectedAsync(device.ModuleId, lifetime);
+                presence ??= await connections.ConnectedAsync(device.ModuleId, lifetime, reception);
                 deadline.CancelAfter(TimeSpan.FromSeconds(10));
                 await stream.WriteAsync(packet.Ack(), deadline.Token);
             }

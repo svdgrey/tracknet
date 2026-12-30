@@ -1,9 +1,10 @@
+import {currentAntiSpoof,gpsNotice,vehicleStatus,type GpsIssue} from './gps-status';
 import * as L from 'leaflet/dist/leaflet-src.esm.js';
 import {HttpClient} from '@angular/common/http';
 import {Subscription,timeout} from 'rxjs';
 
 export interface AntiSpoofStatus {startedAt:string;rejectedCount:number}
-export interface WindowVehicle {id:number;name:string;displayName?:string;latitude:number|null;longitude:number|null;speed:number|null;moduleState:boolean|null;latestPosTime:string|null;imageViewId?:number|null;antiSpoof?:AntiSpoofStatus|null}
+export interface WindowVehicle {id:number;name:string;displayName?:string;latitude:number|null;longitude:number|null;speed:number|null;moduleState:boolean|null;latestPosTime:string|null;imageViewId?:number|null;antiSpoof?:AntiSpoofStatus|null;gpsIssue?:GpsIssue|null}
 
 function displayTime(raw:string|null):string {
   return raw ? raw.slice(0,19).replace(/^(\d{4})-(\d{2})-(\d{2})T?/,'$3.$2.$1 ').trim() : 'немає даних';
@@ -110,22 +111,25 @@ export class VehicleWindow {
     const v=this.vehicle;this.info.replaceChildren();const name=document.createElement('b');name.textContent=v.displayName??v.name;this.info.append(name);
     if(this.group){const group=document.createElement('div');group.textContent=`Група: ${this.group}`;this.info.append(group);}
     this.state.replaceChildren();
-    if(v.antiSpoof){
+    const notice=gpsNotice(v);
+    if(notice){
       const panel=document.createElement('section');
       panel.className='gps-warning';
       panel.setAttribute('role','status');
       const heading=document.createElement('strong');
-      heading.textContent='Активний антиспуфінг GPS';
+      heading.textContent=notice;
       const icon=document.createElement('i');
       icon.className='pi pi-exclamation-triangle';
       icon.setAttribute('aria-hidden','true');
       heading.prepend(icon);
       const link=document.createElement('div');
-      link.textContent=v.moduleState===true?'Пристрій на зв’язку':v.moduleState===false?'Пристрій не в мережі':'Стан зв’язку невідомий';
+      link.textContent='Пристрій на зв’язку';
+      const spoof=currentAntiSpoof(v);
       const details=document.createElement('dl');
       for(const [label,text] of [
-        ['Початок аномалії',displayTime(v.antiSpoof.startedAt)],
-        ['Відхилено позицій',v.antiSpoof.rejectedCount.toLocaleString('uk-UA')],
+        ...(spoof ? [['Початок аномалії',displayTime(spoof.startedAt)],
+        ['Відхилено позицій',spoof.rejectedCount.toLocaleString('uk-UA')]] : []),
+        ...(v.gpsIssue?.deviceTime ? [['Час GPS у пакеті',displayTime(v.gpsIssue.deviceTime)]] : []),
         ['Остання достовірна позиція',displayTime(v.latestPosTime)]
       ]){
         const term=document.createElement('dt'),data=document.createElement('dd');
@@ -134,11 +138,13 @@ export class VehicleWindow {
       panel.append(heading,link,details);this.state.append(panel);this.popup.update();return;
     }
     const status=document.createElement('div');status.append('Статус: ');const value=document.createElement('span');
-    value.textContent=v.moduleState!==true?'Не в мережі':v.speed===null?'Немає достовірних даних руху':v.speed>0?'Рухається':'Стоїть';value.style.color=v.moduleState!==true || v.speed===null?'grey':v.speed>0?'green':'orange';status.append(value);this.state.append(status);
-    if(v.speed===null && v.latitude!==null && v.longitude!==null){const location=document.createElement('div');location.textContent='Останні відомі координати. Актуальне положення не підтверджено.';this.state.append(location);}
-    if(v.speed!==null && v.speed!==undefined){const speed=document.createElement('div');speed.textContent=`Швидкість: ${v.speed} км/ч`;this.state.append(speed);}
+    const current=vehicleStatus(v);
+    value.textContent=current.text;value.style.color=current.color;status.append(value);this.state.append(status);
+    const archive=v.gpsIssue?.code==='archive' && v.moduleState===true;
+    if(current.color==='grey' && v.latitude!==null && v.longitude!==null){const location=document.createElement('div');location.textContent='Останні відомі координати. Актуальне положення не підтверджено.';this.state.append(location);}
+    if(!archive && (current.color==='green'||current.color==='orange')){const speed=document.createElement('div');speed.textContent=`Швидкість: ${v.speed} км/ч`;this.state.append(speed);}
     const time=document.createElement('div');
-    time.textContent='Остання телеметрія: '+displayTime(v.latestPosTime);this.state.append(time);this.popup.update();
+    time.textContent=archive?'Час GPS у пакеті: '+displayTime(v.gpsIssue?.deviceTime??null):'Остання телеметрія: '+displayTime(v.latestPosTime);this.state.append(time);this.popup.update();
   }
   private loadAddress():void {
     this.addressRequest?.unsubscribe();this.address.replaceChildren(document.createElement('br'),document.createTextNode('Адрес: визначається'));

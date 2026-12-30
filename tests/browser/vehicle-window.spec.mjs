@@ -21,8 +21,8 @@ test('GPS anti-spoof warning follows a live episode and clears on recovery',asyn
   state.vehicle.displayName='Renault Kangoo';
   state.vehicle.imageViewId=null;
   await monitoringAction(page,'Оновити');
-  await expect(page.locator('.vehicle-map-window')).toContainText('Актуальне положення не підтверджено');
-  await expect(badge).toHaveCount(0);
+  await expect(panel).toContainText('Немає достовірних даних руху');
+  await expect(badge).toBeVisible();
   state.vehicle.antiSpoof={startedAt:'2026-11-28T10:21:12',rejectedCount:157};
   await page.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));
   await expect(badge).toBeVisible();
@@ -33,14 +33,21 @@ test('GPS anti-spoof warning follows a live episode and clears on recovery',asyn
   await expect(panel.locator('dd')).toHaveText(['28.11.2026 10:21:12','157','28.11.2026 10:20:30']);
   await page.screenshot({path:'.local/screenshots/anti-spoof.png'});
   state.vehicle.antiSpoof.rejectedCount++;
-  state.vehicle.moduleState=false;
   await monitoringAction(page,'Оновити');
-  await expect(panel).toContainText('Пристрій не в мережі');
   await expect(panel).toContainText('158');
   await expect(marker).toHaveAttribute('title',/158/);
   await page.locator('.vehicle-map-window .leaflet-popup-close-button').click();
   await marker.click();
   await expect(panel).toBeVisible();
+  state.vehicle.moduleState=false;
+  state.vehicle.speed=12;
+  await monitoringAction(page,'Оновити');
+  await expect(panel).toHaveCount(0);
+  await expect(page.locator('.vehicle-map-window')).toContainText('Не в мережі');
+  await expect(page.locator('.vehicle-map-window')).not.toContainText('Швидкість');
+  await expect(page.locator('.leaflet-marker-icon[src*="/off/"]')).toHaveCount(1);
+  await expect(page.locator('.count-box.offline')).toHaveText(['1','1']);
+  await expect(page.locator('.gps-blocked')).toHaveCount(0);
   state.vehicle={...state.vehicle,moduleState:true,speed:12,antiSpoof:null};
   await monitoringAction(page,'Оновити');
   await expect(page.locator('.vehicle-map-window')).toContainText('Рухається');
@@ -48,6 +55,58 @@ test('GPS anti-spoof warning follows a live episode and clears on recovery',asyn
   await expect(badge).toHaveCount(0);
   await expect(marker).toHaveCount(0);
   await expect(page.locator('.gps-blocked')).toHaveCount(0);
+});
+test('live device clock error supersedes an old anti-spoof episode',async({page})=>{
+  const state=await setup(page,'Київ');
+  Object.assign(state.vehicle,{displayName:'МАЗ-5334 КА3623АВ',imageViewId:null,speed:null,latestPosTime:'2026-12-25T20:33:27',
+    antiSpoof:{startedAt:'2026-12-25T20:33:28',rejectedCount:3},
+    gpsIssue:{code:'invalid',reasons:['future-time'],deviceTime:'2028-03-10T06:05:21'}});
+  await monitoringAction(page,'Оновити');
+  const panel=page.locator('.vehicle-map-window .gps-warning');
+  await expect(panel).toContainText('час пристрою випереджає сервер');
+  await expect(panel).toContainText('10.03.2028 06:05:21');
+  await expect(panel).not.toContainText('антиспуфінг');
+  await expect(panel).not.toContainText('Початок аномалії');
+  await page.screenshot({path:'.local/screenshots/gps-clock-error.png'});
+});
+test('GPS diagnostics replace stale movement and clear on a fresh packet',async({page})=>{
+  const state=await setup(page,'Київ, Україна');
+  const panel=page.locator('.vehicle-map-window .gps-warning');
+  const popup=page.locator('.vehicle-map-window');
+  state.vehicle.imageViewId=null;
+  state.vehicle.displayName='RENAULT Kangoo АА6179ІС';
+  state.vehicle.latestPosTime='2026-12-29T20:37:40';
+  const issue={intervalSeconds:60,silenceSeconds:83,reasons:[]};
+  for(const [data,message] of [
+    [{code:'missing'},'Не надходять GPS-пакети'],
+    [{code:'invalid',reasons:['satellites','outside-ukraine']},'недостатньо супутників, поза межами України'],
+    [{code:'stale'},'застарілі GPS-позиції'],
+    [{code:'invalid',reasons:['satellites'],archiveDays:1,deviceTime:'2026-12-29T20:37:40'},'недостатньо супутників. Архівні дані'],
+    [{code:'archive',archiveDays:0,deviceTime:'2026-12-30T03:37:40'},'Архівні дані'],
+    [{code:'archive',archiveDays:1,deviceTime:'2026-12-29T20:37:40'},'Архівні дані'],
+    [{code:'archive',archiveDays:2,deviceTime:'2026-12-28T20:37:40'},'Архівні дані']
+  ]){
+    state.vehicle.gpsIssue={...issue,...data};
+    await monitoringAction(page,'Оновити');
+    const archive=data.code==='archive';
+    await expect(archive?popup:panel).toContainText(message);
+    await expect(popup).not.toContainText('Рухається');
+    await expect(popup).not.toContainText('Швидкість');
+    if(archive){
+      await expect(popup).toContainText(data.deviceTime.slice(0,10).split('-').reverse().join('.'));
+      await expect(page.locator('.count-box.gps-blocked')).toHaveCount(0);
+      await expect(page.locator('.count-box.stopped')).toHaveText(['1','1']);
+      await expect(page.locator('.gps-warning-marker')).toHaveCount(0);
+      await expect(panel).toHaveCount(0);
+    } else await expect(page.locator('.count-box.gps-blocked').first()).toHaveCSS('background-color','rgb(183, 25, 51)');
+    await expect(page.locator('.count-box.moving')).toHaveText(['0','0']);
+    await expect(page.locator(archive?'.leaflet-marker-icon[src*="/stay/"]':'.gps-warning-marker')).toHaveAttribute('title',new RegExp(message));
+    if(archive && data.archiveDays===1)await page.screenshot({path:'.local/screenshots/gps-archive.png'});
+  }
+  state.vehicle.gpsIssue=null;
+  await monitoringAction(page,'Оновити');
+  await expect(popup).toContainText('Рухається');
+  await expect(panel).toHaveCount(0);
 });
 test('legacy content, photo, draggable red connector and persistent updates',async({page})=>{
   const state=await setup(page),popup=page.locator('.vehicle-map-window');

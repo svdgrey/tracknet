@@ -10,8 +10,9 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
 {
     private readonly ILogger<LegacySession> log = logger ?? NullLogger<LegacySession>.Instance;
 
-    public async Task Run(Stream stream,CancellationToken ct)
+    public async Task Run(Stream stream, CancellationToken ct)
     {
+        var reception = new GpsReception();
         var connectionId = Guid.NewGuid().ToString("N")[..12];
         var stage = "read";
         LegacyPacket? currentPacket = null;
@@ -76,6 +77,8 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
                         if (resolved == null || (device != null && device.ModuleId != resolved.ModuleId))
                             throw new InvalidDataException("Disabled, ambiguous or changed legacy device.");
                         device = resolved;
+                        var settings = packet.Settings();
+                        reception.Configure(settings.TimeSendSeconds, settings.TimeStopSendSeconds);
                         var reportedWait = packet.AnswerWaitTime();
                         var reportedConfiguration = packet.Configuration();
                         if (configured && (reportedWait != answerWaitTime || reportedConfiguration.SyncSeconds != syncSeconds))
@@ -90,7 +93,7 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
                         foreach (var held in waiting)
                             if (held.Number > 0x7f) await Acknowledge(held);
                         waiting.Clear();
-                        presence ??= await connections.ConnectedAsync(device.ModuleId, lifetime);
+                        presence ??= await connections.ConnectedAsync(device.ModuleId, lifetime, reception);
                         // Identity/registration and buffered persistence must succeed before a
                         // configuration command can be marked completed by its waiting worker.
                         transactions.TryComplete(packet);
@@ -190,7 +193,7 @@ public sealed class LegacySession(IGpsStore store, CollectorConnections connecti
         {
             log.LogDebug("Legacy {ConnectionId}: processing {Count} GPS records, module {ModuleId}, vehicle {VehicleId}, UTC {From:O}..{To:O}",
                 connectionId, records.Length, device!.ModuleId, device.VehicleId, records[0].Time, records[^1].Time);
-            await store.Save(device, records, lifetime.Token);
+            await store.SaveWithCount(device, records, lifetime.Token, reception);
             log.LogDebug("Legacy {ConnectionId}: GPS processing complete, result {Result}", connectionId,
                 device.VehicleId.HasValue ? "committed (including any duplicates)" : "not stored: no vehicle assigned");
         }

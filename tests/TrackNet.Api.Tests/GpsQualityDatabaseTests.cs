@@ -350,6 +350,32 @@ public sealed class GpsQualityDatabaseTests
             Assert.Equal(1L, await Scalar(source, "SELECT count(*) FROM position"));
         });
 
+    [ManagementDatabaseFact]
+    public Task ReceptionReportsActualReasonsAndRecoversAfterFreshFix() =>
+        OtherCollectorRegistrationTests.Database(async source =>
+        {
+            await Setup(source);
+            var clock = new Clock();
+            var reception = new GpsReception(clock);
+            reception.Configure(30, 120);
+            var store = new PostgresGpsStore(source, TimeZoneInfo.Utc, timeProvider: clock);
+            var device = (await store.Resolve(new(IdentityKind.SerialNumber, "123"), default))!;
+            var fix = new GpsRecord(clock.Now, 50.45m, 30.52m, 90, 5, 3, 10);
+            await store.SaveWithCount(device, [fix with { Time = clock.Now.AddDays(1) }], default, reception);
+            Assert.Contains("future-time", reception.Snapshot()!.Reasons);
+            await store.SaveWithCount(device, [fix with { Time = clock.Now.AddDays(-1), Satellites = 0 }], default, reception);
+            var invalid = reception.Snapshot()!;
+            Assert.Equal("invalid", invalid.Code);
+            Assert.Contains("satellites", invalid.Reasons);
+            Assert.Equal(1, invalid.ArchiveDays);
+            await store.SaveWithCount(device, [fix], default, reception);
+            Assert.Null(reception.Snapshot());
+            clock.Now = clock.Now.AddSeconds(41);
+            Assert.Equal("missing", reception.Snapshot()!.Code);
+            await store.SaveWithCount(device, [fix], default, reception);
+            Assert.Equal("stale", reception.Snapshot()!.Code);
+        });
+
     private static async Task Setup(NpgsqlDataSource source)
     {
         await using var command = source.CreateCommand("""

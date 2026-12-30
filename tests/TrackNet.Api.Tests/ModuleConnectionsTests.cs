@@ -166,14 +166,54 @@ public sealed class ModuleConnectionsTests
         Assert.Empty(registry.Snapshot());
     }
 
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now = new(2026, 12, 29, 22, 1, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    [Fact]
+    public async Task MonitoringUsesTrackerIntervalsLocalCalendarAndOnlyTheCurrentSocket()
+    {
+        var clock = new Clock();
+        var reception = new GpsReception(clock);
+        var registry = new CollectorConnections();
+        using var first = new CancellationTokenSource();
+        using var owner = await registry.ConnectedAsync(12, first, reception);
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("Europe/Kyiv");
+        reception.Configure(30, 180);
+        Assert.Equal("waiting", registry.Details().Single().GpsIssue!.Code);
+        var fix = new GpsRecord(clock.Now.AddMinutes(-2), 50, 30, 0, 5, 0, 0);
+        reception.Observe(clock.Now, fix, [], fix.Time, zone);
+        var previous = registry.Details().Single().GpsIssue!;
+        Assert.Equal("archive", previous.Code);
+        Assert.Equal(1, previous.ArchiveDays);
+        Assert.Equal(23, previous.DeviceTime!.Value.Hour);
+        var today = fix with { Time = clock.Now.AddSeconds(-50), Speed = 5 };
+        reception.Observe(clock.Now, today, [], today.Time, zone);
+        Assert.Equal("archive", reception.Snapshot()!.Code);
+        Assert.Equal(0, reception.Snapshot()!.ArchiveDays);
+        reception.Observe(clock.Now, fix with { Time = clock.Now }, [], clock.Now, zone);
+        clock.Now = clock.Now.AddSeconds(100);
+        Assert.Null(reception.Snapshot());
+        clock.Now = clock.Now.AddSeconds(91);
+        Assert.Equal(180, reception.Snapshot()!.IntervalSeconds);
+        using var next = new CancellationTokenSource();
+        using var replacement = await registry.ConnectedAsync(12, next, new GpsReception(clock));
+        Assert.Null(registry.Details().Single().GpsIssue);
+        replacement.Dispose();
+        Assert.Empty(registry.Details());
+    }
+
     private sealed class Handler : HttpMessageHandler
     {
         public bool Available = true;
+        public string Body = "[12,13]";
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Assert.Equal("test-secret", request.Headers.GetValues("X-Collector-Key").Single());
             return Task.FromResult(new HttpResponseMessage(Available ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable)
-                { Content = new StringContent("[12,13]", System.Text.Encoding.UTF8, "application/json") });
+                { Content = new StringContent(Body, System.Text.Encoding.UTF8, "application/json") });
         }
     }
     [Fact]
@@ -188,5 +228,7 @@ public sealed class ModuleConnectionsTests
         Assert.Empty(await service.Read(default));
         handler.Available = true;
         Assert.Equal(2, (await service.Read(default)).Count);
+        handler.Body = """[{"moduleId":12,"gpsIssue":{"code":"missing","reasons":[],"intervalSeconds":30,"silenceSeconds":51}}]""";
+        Assert.Equal("missing", (await service.ReadDetails(default))[12]!.Code);
     }
 }
