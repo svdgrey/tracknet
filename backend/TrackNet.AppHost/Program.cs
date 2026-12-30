@@ -200,6 +200,11 @@ var gl200 = gl200Enabled ? builder.AddDotnetProject("gl200", "../TrackNet.Collec
 
 GpsQualityConfiguration.Apply(builder, api, vitex, teltonika, legacy, gl200, itrack);
 var automate = AutomateCollector.Add(builder, publishing);
+foreach (var collector in new[] { vitex, teltonika, legacy, gl200, itrack, automate })
+{
+    collector?.WithEnvironment("Receiver__MaxConnections", builder.Configuration.GetValue("Collectors:MaxConnections", 1024).ToString())
+        .WithEnvironment("Receiver__Backlog", builder.Configuration.GetValue("Collectors:Backlog", 1024).ToString());
+}
 
 // Runtime status is private to collectors; the API only reads authenticated snapshots.
 var connectionKey = builder.AddParameter("collector-connection-key",

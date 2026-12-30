@@ -35,7 +35,8 @@ public static class LegacyProgram
         builder.Services.AddSingleton<LegacySession>();
         builder.Services.AddSingleton(services => new GpsHealthCheck(services.GetRequiredService<NpgsqlDataSource>(), requireTelemetry: true));
         builder.Services.AddHealthChecks().AddCheck<GpsHealthCheck>("gps-database");
-        builder.Services.AddHostedService(services => new TcpCollector(IPAddress.Parse(builder.Configuration["Receiver:Address"] ?? "127.0.0.1"), builder.Configuration.GetValue("Receiver:Port", 5029), services.GetRequiredService<LegacySession>().Run, services.GetRequiredService<ILogger<TcpCollector>>(), trace: services.GetRequiredService<DeviceTraceHub>()));
+        builder.Services.AddHostedService(services => new TcpCollector(IPAddress.Parse(builder.Configuration["Receiver:Address"] ?? "127.0.0.1"), builder.Configuration.GetValue("Receiver:Port", 5029), services.GetRequiredService<LegacySession>().Run, services.GetRequiredService<ILogger<TcpCollector>>(), trace: services.GetRequiredService<DeviceTraceHub>(),
+            configuration: builder.Configuration));
         var app = builder.Build(); app.MapDefaultEndpoints(); app.MapCollectorConnections(); app.MapDeviceTrace(); app.Run();
     }
 }

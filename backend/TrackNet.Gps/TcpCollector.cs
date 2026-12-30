@@ -1,19 +1,34 @@
 using System.Collections.Concurrent;
 using System.Net;
 using System.Net.Sockets;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 
 namespace TrackNet.Gps;
 
 public sealed class TcpCollector(IPAddress address, int port, Func<Stream,CancellationToken,Task> session,
-    ILogger<TcpCollector> logger, string protocol = "GPS", Tracing.DeviceTraceHub? trace = null) : BackgroundService
+    ILogger<TcpCollector> logger, string protocol = "GPS", Tracing.DeviceTraceHub? trace = null,
+    IConfiguration? configuration = null) : BackgroundService
 {
+    private static int ReadLimit(IConfiguration? configuration, string key)
+    {
+        var value = configuration?.GetValue(key, 1024) ?? 1024;
+        return value > 0 ? value : throw new InvalidOperationException($"{key} must be positive.");
+    }
+
+    public int MaxConnections { get; } = ReadLimit(configuration, "Receiver:MaxConnections");
+    public int Backlog { get; } = ReadLimit(configuration, "Receiver:Backlog");
+
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        var listener = new TcpListener(address, port); listener.Start(128);
-        using var slots = new SemaphoreSlim(128); var active = new ConcurrentDictionary<int,Task>(); var sequence = 0;
-        logger.LogInformation("{Protocol} receiver listening on {Address}:{Port}", protocol, address, port);
+        var listener = new TcpListener(address, port);
+        listener.Start(Backlog);
+        using var slots = new SemaphoreSlim(MaxConnections, MaxConnections);
+        var active = new ConcurrentDictionary<int,Task>();
+        var sequence = 0;
+        logger.LogInformation("{Protocol} receiver listening on {Address}:{Port}, max connections {MaxConnections}, backlog {Backlog}",
+            protocol, address, port, MaxConnections, Backlog);
         try
         {
             while (!stoppingToken.IsCancellationRequested)

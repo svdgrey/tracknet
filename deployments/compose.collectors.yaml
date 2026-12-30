@@ -31,6 +31,8 @@ services:
       Gps__Quality__HabitatArea__Enabled: "${GPS_HABITAT_ENABLED:-false}"
       Gps__Quality__HabitatArea__TopLeft: "${GPS_HABITAT_TOP_LEFT:-50.65,30.20}"
       Gps__Quality__HabitatArea__BottomRight: "${GPS_HABITAT_BOTTOM_RIGHT:-50.20,31.10}"
+      Receiver__MaxConnections: "${RECEIVER_MAX_CONNECTIONS:-1024}"
+      Receiver__Backlog: "${RECEIVER_BACKLOG:-1024}"
       Receiver__Address: 0.0.0.0
       Receiver__Port: "20042"
     ports:

@@ -35,7 +35,8 @@ public static class AutomateProgram
             IPAddress.Parse(builder.Configuration["Receiver:Address"] ?? "127.0.0.1"),
             builder.Configuration.GetValue("Receiver:Port", 5031),
             services.GetRequiredService<AutomateReceiver>().Run,
-            services.GetRequiredService<ILogger<TcpCollector>>(), "Automate", services.GetRequiredService<DeviceTraceHub>()));
+            services.GetRequiredService<ILogger<TcpCollector>>(), "Automate", services.GetRequiredService<DeviceTraceHub>(),
+            configuration: builder.Configuration));
         var app = builder.Build();
         app.MapDefaultEndpoints();
         app.MapCollectorConnections();
